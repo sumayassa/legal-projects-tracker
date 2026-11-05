@@ -1,0 +1,38 @@
+import { Controller, Get } from '@nestjs/common';
+import { AuthUser } from '../auth/auth.types';
+import { CurrentUser, Public } from '../auth/decorators';
+import { PrismaService } from '../prisma/prisma.service';
+
+@Controller()
+export class LookupsController {
+  constructor(private readonly prisma: PrismaService) {}
+
+  @Public()
+  @Get('health')
+  async health() {
+    await this.prisma.$queryRaw`SELECT 1`;
+    return { ok: true };
+  }
+
+  @Get('me')
+  me(@CurrentUser() user: AuthUser) {
+    return user;
+  }
+
+  /** Lists for forms and filters. */
+  @Get('lookups')
+  async lookups() {
+    const active = { where: { active: true }, orderBy: { nameAr: 'asc' as const } };
+    const [types, statuses, channels, entities, sectors, teamMembers, users, slaRules] = await Promise.all([
+      this.prisma.projectType.findMany({ orderBy: { sortOrder: 'asc' } }),
+      this.prisma.status.findMany({ orderBy: { sortOrder: 'asc' } }),
+      this.prisma.channel.findMany(active),
+      this.prisma.entity.findMany(active),
+      this.prisma.sector.findMany(active),
+      this.prisma.teamMember.findMany({ ...active, select: { id: true, nameAr: true, userId: true } }),
+      this.prisma.user.findMany({ where: { active: true }, orderBy: { displayName: 'asc' }, select: { id: true, displayName: true, email: true } }),
+      this.prisma.slaRule.findMany(),
+    ]);
+    return { types, statuses, channels, entities, sectors, teamMembers, users, slaRules };
+  }
+}

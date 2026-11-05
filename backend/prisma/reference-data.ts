@@ -1,0 +1,46 @@
+// Reference data: project types, statuses and response-time targets.
+// Entities, intake channels and status names come from the "data" sheet of tracker_2026_v1.xlsx
+// (cleaned: trimmed, double spaces collapsed, duplicates removed) in data/workbook-lists.json.
+import { Holder } from '@prisma/client';
+
+export const PROJECT_TYPES = [
+  { code: 'LAWS', nameAr: 'القوانين', layout: 'A', refPrefix: 'ق', hasNature: false },
+  { code: 'EMIRI_DECREES', nameAr: 'المراسيم الأميرية', layout: 'A', refPrefix: 'م', hasNature: true },
+  { code: 'RULER', nameAr: 'حاكم أبوظبي', layout: 'A', refPrefix: 'ح', hasNature: false },
+  { code: 'CHAIRMAN_DECISIONS', nameAr: 'قرارات رئيس المجلس التنفيذي', layout: 'A', refPrefix: 'ر', hasNature: true },
+  { code: 'COUNCIL_DECISIONS', nameAr: 'قرارات المجلس التنفيذي', layout: 'A', refPrefix: 'ت', hasNature: true },
+  { code: 'REGULATIONS', nameAr: 'اللوائح', layout: 'A', refPrefix: 'ل', hasNature: false },
+  { code: 'POLICIES', nameAr: 'السياسات', layout: 'A', refPrefix: 'س', hasNature: false },
+  { code: 'GUIDES', nameAr: 'الأدلة', layout: 'A', refPrefix: 'د', hasNature: false },
+  { code: 'CIRCULARS', nameAr: 'التعاميم', layout: 'A', refPrefix: 'ع', hasNature: false },
+  { code: 'INTERNAL', nameAr: 'تشريعات داخلية في المكتب', layout: 'A', refPrefix: 'ن', hasNature: false },
+  { code: 'OTHER', nameAr: 'موضوعات أخرى', layout: 'A', refPrefix: 'خ', hasNature: false },
+  { code: 'MEETINGS', nameAr: 'الاجتماعات', layout: 'B', refPrefix: 'اج', hasNature: false },
+  { code: 'STUDIES', nameAr: 'الدراسات المقارنة', layout: 'C', refPrefix: 'در', hasNature: false },
+  { code: 'SOLUTIONS', nameAr: 'الحلول القانونية المبتكرة', layout: 'C', refPrefix: 'حل', hasNature: false },
+] as const;
+
+/** Status names exactly as in the workbook, with where the project is waiting. */
+export const STATUS_HOLDERS: Record<string, { code: string; holder: Holder }> = {
+  'قيد الدراسة': { code: 'UNDER_STUDY', holder: 'OFFICE' },
+  'قيد الإجراء': { code: 'IN_PROGRESS', holder: 'OFFICE' },
+  'مع الجهة': { code: 'WITH_ENTITY', holder: 'ENTITY' },
+  'مع القطاع': { code: 'WITH_SECTOR', holder: 'SECTOR' },
+  'موقوف': { code: 'STOPPED', holder: 'STOPPED' },
+  'مغلق': { code: 'CLOSED', holder: 'CLOSED' },
+  'صدر': { code: 'ISSUED', holder: 'CLOSED' },
+  'انتهى': { code: 'FINISHED', holder: 'CLOSED' },
+};
+
+/**
+ * مؤشر مدة الرد على الموضوع (agreed 5 Nov 2026):
+ * 20 working days for all legislation; 5 working days for Emiri decrees, Chairman of the Executive
+ * Council decisions and Executive Council decisions of a non-legislative nature.
+ * Assumption to confirm: "other topics", meetings, studies and innovative solutions have no target.
+ */
+export const LEGISLATION_TYPES = [
+  'LAWS', 'EMIRI_DECREES', 'RULER', 'CHAIRMAN_DECISIONS', 'COUNCIL_DECISIONS',
+  'REGULATIONS', 'POLICIES', 'GUIDES', 'CIRCULARS', 'INTERNAL',
+];
+export const LEGISLATION_TARGET_DAYS = 20;
+export const NON_LEGISLATIVE_TARGET_DAYS = 5;
