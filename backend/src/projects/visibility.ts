@@ -7,6 +7,7 @@ import { AuthUser } from '../auth/auth.types';
  * Every read (lists, details, dashboard totals, chat tools) must go through this filter.
  */
 export function visibleTo(user: AuthUser): Prisma.ProjectWhereInput {
+  if (user.system) return {};
   return {
     OR: [
       { confidential: false },

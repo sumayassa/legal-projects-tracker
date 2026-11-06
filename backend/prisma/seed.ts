@@ -4,6 +4,7 @@ import lists from './data/workbook-lists.json';
 import {
   LEGISLATION_TARGET_DAYS, LEGISLATION_TYPES, NON_LEGISLATIVE_TARGET_DAYS, PROJECT_TYPES, STATUS_HOLDERS,
 } from './reference-data';
+import { AGENT_EMAIL } from '../src/common/constants';
 
 export async function seedReference(prisma: PrismaClient) {
   for (const [i, t] of PROJECT_TYPES.entries()) {
@@ -23,6 +24,13 @@ export async function seedReference(prisma: PrismaClient) {
     await upsertRule(prisma, t.id, null, LEGISLATION_TARGET_DAYS);
     if (t.hasNature) await upsertRule(prisma, t.id, 'NON_LEGISLATIVE', NON_LEGISLATIVE_TARGET_DAYS);
   }
+
+  // The mailbox agent acts through this account (events show it as «المساعد الذكي»).
+  await prisma.user.upsert({
+    where: { email: AGENT_EMAIL },
+    update: {},
+    create: { email: AGENT_EMAIL, displayName: 'المساعد الذكي', role: 'ASSISTANT' },
+  });
 
   const adminEmail = process.env.BOOTSTRAP_ADMIN_EMAIL;
   if (adminEmail) {

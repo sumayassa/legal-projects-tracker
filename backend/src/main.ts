@@ -5,7 +5,7 @@ import { APP_CONFIG, AppConfig } from './config';
 import { configureApp } from './setup';
 
 async function bootstrap() {
-  const app = await NestFactory.create(AppModule);
+  const app = await NestFactory.create(AppModule, { rawBody: true });
   const cfg = app.get<AppConfig>(APP_CONFIG);
   configureApp(app, cfg);
   await app.listen(cfg.port);

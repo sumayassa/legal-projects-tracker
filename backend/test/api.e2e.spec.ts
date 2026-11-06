@@ -10,8 +10,10 @@ import { PrismaClient } from '@prisma/client';
 import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { seedReference } from '../prisma/seed';
+import { agentSignature } from '../src/agent/agent-signature.guard';
 
 const DB = process.env.TEST_DATABASE_URL;
+const SECRET = 'test-secret-0123456789';
 
 describe.skipIf(!DB)('API', () => {
   let app: INestApplication;
@@ -30,7 +32,7 @@ describe.skipIf(!DB)('API', () => {
   };
 
   beforeAll(async () => {
-    Object.assign(process.env, { DATABASE_URL: DB, AUTH_MODE: 'dev', NODE_ENV: 'test', TODAY_OVERRIDE: '2026-11-05' });
+    Object.assign(process.env, { DATABASE_URL: DB, AUTH_MODE: 'dev', NODE_ENV: 'test', TODAY_OVERRIDE: '2026-11-05', AGENT_WEBHOOK_SECRET: SECRET, AGENT_AUTO_APPLY_CONFIDENCE: '0.85' });
     execSync('npx prisma migrate deploy', { env: process.env, stdio: 'ignore' });
     prisma = new PrismaClient();
     const tables = await prisma.$queryRaw<{ tablename: string }[]>`SELECT tablename FROM pg_tables WHERE schemaname = 'public' AND tablename <> '_prisma_migrations'`;
@@ -50,7 +52,7 @@ describe.skipIf(!DB)('API', () => {
     const { configureApp } = await import('../src/setup');
     const { loadConfig } = await import('../src/config');
     const mod = await Test.createTestingModule({ imports: [AppModule] }).compile();
-    app = mod.createNestApplication();
+    app = mod.createNestApplication({ rawBody: true });
     configureApp(app, loadConfig());
     await app.init();
   });
@@ -178,5 +180,116 @@ describe.skipIf(!DB)('API', () => {
   it('records every change in the audit log', async () => {
     const count = await prisma.auditLog.count();
     expect(count).toBeGreaterThan(5);
+  });
+  describe('mailbox agent (n8n)', () => {
+    const signed = (method: 'get' | 'post', url: string, body?: object, opts: { secret?: string; ts?: number } = {}) => {
+      const raw = body ? JSON.stringify(body) : '';
+      const ts = String(opts.ts ?? Math.floor(Date.now() / 1000));
+      const req = request(app.getHttpServer())[method](url)
+        .set('x-agent-timestamp', ts)
+        .set('x-agent-signature', agentSignature(opts.secret ?? SECRET, ts, raw));
+      return body ? req.set('content-type', 'application/json').send(raw) : req;
+    };
+    const email = (id: string, subject = 'مشروع قانون') => ({ messageId: id, from: 'entity@gov.ae', subject, receivedAt: '2026-11-04T06:00:00Z', bodyText: 'نص' });
+    const extraction = (over: Record<string, unknown> = {}) => ({
+      intent: 'new_project', confidence: 0.95, matchRef: null,
+      project: { title: 'قانون حماية المستهلك', typeCode: 'LAWS', entityName: 'دائرة التنمية الاقتصادية', channelName: 'البريد الإلكتروني', nature: null },
+      update: { statusCode: null, receivedAt: '2026-11-04', repliedAt: null, action: 'ورد مشروع القانون من الجهة للمراجعة' },
+      confidentialHint: false, reason: 'مشروع جديد', ...over,
+    });
+
+    it('refuses unsigned, wrongly signed and stale calls', async () => {
+      await request(app.getHttpServer()).get('/api/agent/context').expect(401);
+      await signed('get', '/api/agent/context', undefined, { secret: 'wrong' }).expect(401);
+      await signed('get', '/api/agent/context', undefined, { ts: Math.floor(Date.now() / 1000) - 3600 }).expect(401);
+      // A signed-in user cannot call the agent routes either.
+      await as('admin').get('/api/agent/context').expect(401);
+    });
+
+    it('serves the prompt, schema and lists', async () => {
+      const res = await signed('get', '/api/agent/context').expect(200);
+      expect(res.body.systemPrompt).toContain('دائرة التنمية الاقتصادية');
+      expect(res.body.systemPrompt).toContain('مشروع سري'); // confidential titles are matchable by the agent
+      expect(res.body.responseFormat.json_schema.schema.required).toContain('intent');
+    });
+
+    it('creates a project from a confident extraction, once per message', async () => {
+      const res = await signed('post', '/api/agent/email-updates', { email: email('m1'), extraction: extraction(), model: 'deepseek' }).expect(200);
+      expect(res.body).toMatchObject({ status: 'APPLIED', duplicate: false });
+      const ref = res.body.projectRef;
+      expect(ref).toMatch(/^ق-2026-\d{4}$/);
+      const p = await as('exec').get(`/api/projects/${encodeURIComponent(ref)}`).expect(200);
+      expect(p.body.entity.nameAr).toBe('دائرة التنمية الاقتصادية');
+      expect(p.body.channel.nameAr).toBe('البريد الإلكتروني');
+      expect(p.body.rounds[0].receivedAt).toBe('2026-11-04');
+      expect(p.body.lastAction).toBe('ورد مشروع القانون من الجهة للمراجعة');
+      expect(p.body.events.every((e: { source: string }) => e.source === 'AGENT')).toBe(true);
+
+      const again = await signed('post', '/api/agent/email-updates', { email: email('m1'), extraction: extraction() }).expect(200);
+      expect(again.body).toMatchObject({ duplicate: true, projectRef: ref });
+    });
+
+    it('updates a matched project: reply, status and action', async () => {
+      const ref = 'ق-2026-0001';
+      const res = await signed('post', '/api/agent/email-updates', {
+        email: email('m2', 'ملاحظات المكتب'),
+        extraction: extraction({ intent: 'update_project', matchRef: ref, update: { statusCode: 'WITH_ENTITY', receivedAt: null, repliedAt: null, action: 'أُرسلت ملاحظات المكتب إلى الجهة' } }),
+      }).expect(200);
+      expect(res.body.status).toBe('APPLIED');
+      const p = await as('exec').get(`/api/projects/${encodeURIComponent(ref)}`).expect(200);
+      expect(p.body.status.code).toBe('WITH_ENTITY');
+      expect(p.body.lastAction).toBe('أُرسلت ملاحظات المكتب إلى الجهة');
+    });
+
+    it('queues low-confidence, unknown-entity, confidential and unreadable emails for review', async () => {
+      const low = await signed('post', '/api/agent/email-updates', { email: email('m3'), extraction: extraction({ confidence: 0.4 }) }).expect(200);
+      expect(low.body.status).toBe('PENDING_REVIEW');
+      const unknown = await signed('post', '/api/agent/email-updates', {
+        email: email('m4'), extraction: extraction({ project: { ...extraction().project, entityName: 'جهة غير موجودة' } }),
+      }).expect(200);
+      expect(unknown.body.status).toBe('PENDING_REVIEW');
+      expect(unknown.body.reason).toContain('جهة غير موجودة');
+      const conf = await signed('post', '/api/agent/email-updates', { email: email('m5'), extraction: extraction({ confidentialHint: true }) }).expect(200);
+      expect(conf.body.status).toBe('PENDING_REVIEW');
+      const bad = await signed('post', '/api/agent/email-updates', { email: email('m6'), error: 'invalid JSON' }).expect(200);
+      expect(bad.body.status).toBe('FAILED');
+      const spam = await signed('post', '/api/agent/email-updates', { email: email('m7'), extraction: extraction({ intent: 'not_relevant' }) }).expect(200);
+      expect(spam.body.status).toBe('IGNORED');
+    });
+
+    it('hides queued emails about confidential projects from people who cannot see them', async () => {
+      const secretRef = (await prisma.project.findFirstOrThrow({ where: { confidential: true } })).ref;
+      await signed('post', '/api/agent/email-updates', {
+        email: email('m8'), extraction: extraction({ intent: 'update_project', matchRef: secretRef, confidence: 0.5 }),
+      }).expect(200);
+      const outsider = await prisma.user.update({ where: { id: ids.outsider }, data: { role: 'ASSISTANT' } });
+      const seenByAssistant = await as('assistant').get('/api/review').expect(200);
+      expect(seenByAssistant.body.some((r: { subject: string; id: number }) => r.subject && r.id)).toBe(true);
+      const canSee = await as('outsider').get('/api/review').expect(200); // outsider is now on the access list
+      const exec = await prisma.user.update({ where: { id: ids.exec }, data: { role: 'ASSISTANT' } });
+      const cannot = await as('exec').get('/api/review').expect(200); // exec was removed from the list
+      expect(canSee.body.length).toBe(cannot.body.length + 1);
+      await prisma.user.update({ where: { id: outsider.id }, data: { role: 'EXECUTIVE' } });
+      await prisma.user.update({ where: { id: exec.id }, data: { role: 'EXECUTIVE' } });
+    });
+
+    it('applies a corrected item from the review queue and tracks the edit', async () => {
+      await as('exec').get('/api/review').expect(403);
+      const queue = await as('assistant').get('/api/review').expect(200);
+      const item = queue.body.find((r: { reason: string }) => r.reason?.includes('جهة غير موجودة'));
+      const fixed = { ...item.extraction, project: { ...item.extraction.project, entityName: 'دائرة الصحة' } };
+      const res = await as('assistant').post(`/api/review/${item.id}/apply`).send({ extraction: fixed }).expect(200);
+      expect(res.body).toMatchObject({ status: 'APPLIED', edited: true });
+      await as('assistant').post(`/api/review/${item.id}/apply`).send({}).expect(400);
+
+      const low = queue.body.find((r: { confidence: number }) => r.confidence === 0.4);
+      await as('assistant').post(`/api/review/${low.id}/dismiss`).expect(200);
+
+      const q = await as('assistant').get('/api/agent-quality').expect(200);
+      expect(q.body.total).toBe(8);
+      expect(q.body.byStatus).toMatchObject({ APPLIED: 3, IGNORED: 1, DISMISSED: 1, FAILED: 1, PENDING_REVIEW: 2 });
+      expect(q.body.correctionsByField.entityName).toBe(1);
+      expect(q.body.editedRate).toBe(100);
+    });
   });
 });

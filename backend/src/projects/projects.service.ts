@@ -33,6 +33,8 @@ const FIELD_LABELS: Record<string, string> = {
 export interface ActorContext {
   user: AuthUser;
   source?: EventSource;
+  /** The inbound email that caused the change, when it came from the mailbox. */
+  emailId?: number;
 }
 
 @Injectable()
@@ -114,7 +116,7 @@ export class ProjectsService {
           extra: dto.extra as Prisma.InputJsonValue | undefined,
           members: { create: memberIds.map((teamMemberId) => ({ teamMemberId, isLead: teamMemberId === dto.leadMemberId })) },
           access: dto.accessUserIds?.length
-            ? { create: unique([...dto.accessUserIds, actor.user.id]).map((userId) => ({ userId, grantedById: actor.user.id })) }
+            ? { create: unique([...dto.accessUserIds, ...(actor.user.system ? [] : [actor.user.id])]).map((userId) => ({ userId, grantedById: actor.user.id })) }
             : dto.confidential
               ? { create: [{ userId: actor.user.id, grantedById: actor.user.id }] }
               : undefined,
@@ -320,7 +322,7 @@ export class ProjectsService {
   }
 
   private event(tx: Tx, projectId: number, actor: ActorContext, kind: EventKind, text: string, data?: Prisma.InputJsonValue) {
-    return tx.projectEvent.create({ data: { projectId, kind, text, data, source: actor.source ?? EventSource.USER, actorUserId: actor.user.id } });
+    return tx.projectEvent.create({ data: { projectId, kind, text, data, source: actor.source ?? EventSource.USER, actorUserId: actor.user.id, emailId: actor.emailId } });
   }
 }
 

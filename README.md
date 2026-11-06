@@ -47,9 +47,21 @@ All routes are under `/api` and need a signed-in user, except `/api/health`.
 | PUT | `/api/projects/:ref/access` | project lead or admin |
 | GET | `/api/dashboard/summary` | all roles |
 | GET | `/api/admin/holidays` | all roles |
+| GET | `/api/review?status=PENDING_REVIEW,FAILED` · POST `/api/review/:id/apply` · POST `/api/review/:id/dismiss` | assistant, admin |
+| GET | `/api/agent-quality?since=YYYY-MM-DD` | assistant, admin |
+| GET | `/api/agent/context` · POST `/api/agent/email-updates` | n8n only, HMAC-signed |
 | PUT | `/api/admin/holidays` · DELETE `/api/admin/holidays/:date` · PUT `/api/admin/sla-rules` · POST `/api/admin/lists/:entities\|channels\|sectors` · POST `/api/admin/team-members` | admin |
 
 Dates are Gregorian `YYYY-MM-DD`. "Today" is the Abu Dhabi date.
+
+### Mailbox agent (n8n)
+
+[`n8n/mailbox-ingestion.workflow.json`](n8n/mailbox-ingestion.workflow.json) reads unread emails from the Microsoft 365 mailbox every 10 minutes, asks DeepSeek (SGLang) to extract the update, and posts it to `/api/agent/email-updates`. Setup steps are in [`n8n/README.md`](n8n/README.md).
+
+- Calls are signed: header `x-agent-timestamp` (Unix seconds) and `x-agent-signature` = hex HMAC-SHA256 of `"<timestamp>.<raw body>"` with `AGENT_WEBHOOK_SECRET`. Requests older than 5 minutes are refused.
+- The prompt, JSON schema and lists (types, statuses, entities, open projects) are served by `/api/agent/context`, so they change with the code, not inside n8n.
+- Each email is stored once (by Graph message id). Confident extractions (`AGENT_AUTO_APPLY_CONFIDENCE`, default 0.85) with known type and entity are applied; the rest go to the review queue. Possible confidential new projects always wait for review. Emails about a confidential project appear in the queue only for people who can see that project.
+- `/api/agent-quality` reports the auto-apply rate, review edits, dismissals, unreadable answers and which fields assistants corrected most (intent, matched project, type, entity, dates, status).
 
 ### Run locally
 
@@ -79,4 +91,4 @@ npm run typecheck
 
 ### Not in phase 1
 
-The Next.js screens, the n8n workflows (mailbox reader, extraction, review queue, chat agent, weekly email), the agent quality tracker and the signed webhook endpoints for n8n come in phases 2 and 3.
+The Next.js screens (including the review queue and quality pages), the chat agent workflow and the weekly email workflow come next.

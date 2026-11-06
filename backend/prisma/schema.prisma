@@ -61,6 +61,7 @@ model User {
   grants     ProjectAccess[] @relation("AccessGrantedBy")
   events     ProjectEvent[]
   audit      AuditLog[]
+  reviewed   InboundEmail[]  @relation("EmailReviewer")
 }
 
 model ProjectType {
@@ -147,6 +148,7 @@ model Project {
   access  ProjectAccess[]
   rounds  Round[]
   events  ProjectEvent[]
+  emails  InboundEmail[]
 
   @@index([statusId])
   @@index([typeId])
@@ -222,6 +224,41 @@ model SlaRule {
   workingDays Int
 
   @@unique([typeId, nature])
+}
+
+enum EmailStatus {
+  APPLIED // applied automatically or after review
+  PENDING_REVIEW // waiting for an assistant in the review queue
+  IGNORED // not about a project
+  FAILED // could not be read or applied; shown in the review queue
+  DISMISSED // an assistant decided not to apply it
+}
+
+/// Every email the n8n workflow reads, with the model's extraction and what happened to it.
+/// Feeds the review queue and the agent quality tracker.
+model InboundEmail {
+  id              Int         @id @default(autoincrement())
+  messageId       String      @unique /// Microsoft Graph message id; makes ingestion idempotent
+  fromAddress     String
+  subject         String
+  receivedAt      DateTime
+  bodyText        String?
+  model           String?
+  extraction      Json? /// what the model proposed
+  finalExtraction Json? /// what was applied (differs when an assistant edited it)
+  edited          Boolean     @default(false)
+  confidence      Float?
+  intent          String?
+  status          EmailStatus
+  reason          String?
+  projectId       Int?
+  project         Project?    @relation(fields: [projectId], references: [id], onDelete: SetNull)
+  reviewedById    Int?
+  reviewedBy      User?       @relation("EmailReviewer", fields: [reviewedById], references: [id])
+  reviewedAt      DateTime?
+  createdAt       DateTime    @default(now())
+
+  @@index([status, createdAt])
 }
 
 model RefCounter {

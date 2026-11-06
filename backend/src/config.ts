@@ -14,6 +14,12 @@ export interface AppConfig {
   };
   weekend: number[];
   corsOrigin?: string;
+  agent: {
+    /** Shared secret for HMAC-signed calls between n8n and the API. Agent routes are off without it. */
+    secret?: string;
+    /** Extractions at or above this confidence are applied without review. */
+    autoApplyConfidence: number;
+  };
 }
 
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
@@ -37,6 +43,10 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     },
     weekend: parseWeekend(env.WEEKEND_DAYS),
     corsOrigin: env.CORS_ORIGIN,
+    agent: {
+      secret: env.AGENT_WEBHOOK_SECRET || undefined,
+      autoApplyConfidence: Number(env.AGENT_AUTO_APPLY_CONFIDENCE ?? 0.85),
+    },
   };
 }
 
