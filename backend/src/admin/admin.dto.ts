@@ -15,6 +15,12 @@ export class ListItemDto {
   @IsString() @IsNotEmpty() @MaxLength(300) nameAr: string;
 }
 
+/** One external sector with its departments, for importing the list in one go. */
+export class SectorTreeItemDto {
+  @IsString() @IsNotEmpty() @MaxLength(300) nameAr: string;
+  @IsOptional() @IsString({ each: true }) departments?: string[];
+}
+
 export class TeamMemberDto {
   @IsString() @IsNotEmpty() @MaxLength(200) nameAr: string;
   @IsOptional() @IsString() email?: string;

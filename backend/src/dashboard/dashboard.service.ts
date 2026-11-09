@@ -48,6 +48,39 @@ export class DashboardService {
       unassigned: stats(open.filter((p) => !p.unit || (!p.unit.sector && !p.unit.department))),
     };
 
+    // «مع القطاع» broken down by external sector and department.
+    const withSector = open.filter((p) => p.status.holder === 'SECTOR');
+    const avg = (g: typeof open) => {
+      const a = g.map((p) => p.ageDays).filter((d): d is number => d !== null);
+      return a.length ? Math.round(a.reduce((x, y) => x + y, 0) / a.length) : null;
+    };
+    const tops = new Map<number, { id: number; nameAr: string; items: typeof open }>();
+    for (const p of withSector) {
+      if (!p.sector) continue;
+      const t = tops.get(p.sector.top.id) ?? { id: p.sector.top.id, nameAr: p.sector.top.nameAr, items: [] };
+      t.items.push(p);
+      tops.set(t.id, t);
+    }
+    const byExternalSector = {
+      count: withSector.length,
+      avgAgeDays: avg(withSector),
+      sectors: [...tops.values()].sort((a, b) => b.items.length - a.items.length).map((t) => {
+        const depts = new Map<number, { id: number; nameAr: string; items: typeof open }>();
+        for (const p of t.items) {
+          if (!p.sector?.department) continue;
+          const d = depts.get(p.sector.department.id) ?? { id: p.sector.department.id, nameAr: p.sector.department.nameAr, items: [] };
+          d.items.push(p);
+          depts.set(d.id, d);
+        }
+        return {
+          id: t.id, nameAr: t.nameAr, count: t.items.length, avgAgeDays: avg(t.items),
+          departments: [...depts.values()].map((d) => ({ id: d.id, nameAr: d.nameAr, count: d.items.length, avgAgeDays: avg(d.items) })),
+          noDepartment: t.items.filter((p) => !p.sector?.department).length,
+        };
+      }),
+      unspecified: withSector.filter((p) => !p.sector).length,
+    };
+
     const types = new Map<string, { code: string; nameAr: string; open: number; closed: number }>();
     for (const p of items) {
       const t = types.get(p.type.code) ?? { code: p.type.code, nameAr: p.type.nameAr, open: 0, closed: 0 };
@@ -80,6 +113,7 @@ export class DashboardService {
       },
       byHolder,
       byUnit,
+      byExternalSector,
       byType: [...types.values()],
       responseTarget: {
         repliedRounds: replied.length,

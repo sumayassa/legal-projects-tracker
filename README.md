@@ -29,7 +29,8 @@ NestJS 11 · TypeScript · Prisma 6 · PostgreSQL. Folder: [`backend/`](backend/
 - **Roles** from Microsoft Entra ID security groups: executive (read), assistant (read and edit), admin (also holidays, targets, lists).
 - **History and audit**: every change writes a project event (shown on the project page) and an audit log row.
 - **Legal office structure**: الشؤون القانونية والتشريعات → قطاع الاستشارات القانونية (إدارة الاستشارات القانونية، إدارة القرارات) and قطاع التشريعات (إدارة التشريعات المحلية، إدارة التشريعات الاتحادية). Each project has a handling department (`orgUnitCode`); moving it records a TRANSFERRED event. `/api/projects?unit=` filters by sector or department.
-- **Dashboard summary**: totals, open projects at the office by sector and department (`byUnit`), «حالة الانتظار حسب الجهة» (counts and average age by holder), by type, response-target rate and open rounds over target, aging buckets.
+- **External sectors** («مع القطاع»): a sector can have departments under it. Admins load the list with `PUT /api/admin/sectors` and `[{"nameAr": "قطاع …", "departments": ["إدارة …"]}]`; nothing is deleted. A project's `sectorId` may point at a sector or one of its departments.
+- **Dashboard summary**: totals, open projects at the office by sector and department (`byUnit`), projects «مع القطاع» by external sector and department (`byExternalSector`), «حالة الانتظار حسب الجهة» (counts and average age by holder), by type, response-target rate and open rounds over target, aging buckets.
 
 ### API
 
@@ -51,7 +52,7 @@ All routes are under `/api` and need a signed-in user, except `/api/health`.
 | GET | `/api/review?status=PENDING_REVIEW,FAILED` · POST `/api/review/:id/apply` · POST `/api/review/:id/dismiss` | assistant, admin |
 | GET | `/api/agent-quality?since=YYYY-MM-DD` | assistant, admin |
 | GET | `/api/agent/context` · POST `/api/agent/email-updates` | n8n only, HMAC-signed |
-| PUT | `/api/admin/holidays` · DELETE `/api/admin/holidays/:date` · PUT `/api/admin/sla-rules` · POST `/api/admin/lists/:entities\|channels\|sectors` · POST `/api/admin/team-members` | admin |
+| PUT | `/api/admin/holidays` · DELETE `/api/admin/holidays/:date` · PUT `/api/admin/sla-rules` · POST `/api/admin/lists/:entities\|channels\|sectors` · PUT `/api/admin/sectors` · POST `/api/admin/team-members` | admin |
 
 Dates are Gregorian `YYYY-MM-DD`. "Today" is the Abu Dhabi date.
 

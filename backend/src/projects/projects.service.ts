@@ -15,7 +15,7 @@ const listInclude = {
   type: true,
   status: true,
   entity: true,
-  sector: true,
+  sector: { include: { parent: true } },
   channel: true,
   orgUnit: { include: { parent: true } },
   members: { include: { teamMember: { select: { id: true, nameAr: true, userId: true } } } },
@@ -317,7 +317,14 @@ export class ProjectsService {
       type: { code: p.type.code, nameAr: p.type.nameAr, layout: p.type.layout, hasNature: p.type.hasNature },
       status: { code: p.status.code, nameAr: p.status.nameAr, holder: p.status.holder },
       entity: p.entity ? { id: p.entity.id, nameAr: p.entity.nameAr } : null,
-      sector: p.sector ? { id: p.sector.id, nameAr: p.sector.nameAr } : null,
+      /** External sector the project may be waiting with: the sector and, when known, its department. */
+      sector: p.sector
+        ? {
+            id: p.sector.id, nameAr: p.sector.nameAr, level: p.sector.level,
+            top: p.sector.level === 'DEPARTMENT' && p.sector.parent ? { id: p.sector.parent.id, nameAr: p.sector.parent.nameAr } : { id: p.sector.id, nameAr: p.sector.nameAr },
+            department: p.sector.level === 'DEPARTMENT' ? { id: p.sector.id, nameAr: p.sector.nameAr } : null,
+          }
+        : null,
       channel: p.channel ? { id: p.channel.id, nameAr: p.channel.nameAr } : null,
       /** Where the project sits inside the legal office. */
       unit: unitPath(p.orgUnit),

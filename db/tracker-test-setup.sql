@@ -109,6 +109,16 @@ CREATE TYPE public."Role" AS ENUM (
 );
 
 
+--
+-- Name: SectorLevel; Type: TYPE; Schema: public; Owner: -
+--
+
+CREATE TYPE public."SectorLevel" AS ENUM (
+    'SECTOR',
+    'DEPARTMENT'
+);
+
+
 SET default_tablespace = '';
 
 SET default_table_access_method = heap;
@@ -494,7 +504,10 @@ ALTER SEQUENCE public."Round_id_seq" OWNED BY public."Round".id;
 CREATE TABLE public."Sector" (
     id integer NOT NULL,
     "nameAr" text NOT NULL,
-    active boolean DEFAULT true NOT NULL
+    active boolean DEFAULT true NOT NULL,
+    level public."SectorLevel" DEFAULT 'SECTOR'::public."SectorLevel" NOT NULL,
+    "parentId" integer,
+    "sortOrder" integer DEFAULT 0 NOT NULL
 );
 
 
@@ -994,16 +1007,17 @@ INSERT INTO public."Status" VALUES (8, 'FINISHED', 'انتهى', 'CLOSED', 8);
 -- Data for Name: User; Type: TABLE DATA; Schema: public; Owner: -
 --
 
-INSERT INTO public."User" VALUES (1, NULL, 'agent@system.local', 'المساعد الذكي', 'ASSISTANT', true, '2026-11-09 09:46:46.717');
+INSERT INTO public."User" VALUES (1, NULL, 'agent@system.local', 'المساعد الذكي', 'ASSISTANT', true, '2026-11-09 10:07:11.814');
 
 
 --
 -- Data for Name: _prisma_migrations; Type: TABLE DATA; Schema: public; Owner: -
 --
 
-INSERT INTO public._prisma_migrations VALUES ('0d607891-626a-4221-b8ab-e1839af5ac63', 'efe475cfd673b24c69c372f6ccaea4ff334cbee95d11583eef807117b56381cc', '2026-11-09 09:46:45.888125+00', '20261105095210_init', NULL, NULL, '2026-11-09 09:46:45.812869+00', 1);
-INSERT INTO public._prisma_migrations VALUES ('2a0cd265-982f-4c88-83f0-f4cf614922cc', 'e4406aa0fa3f7b5003327dfd00dd3cccb91a0e55844532d102220f235ae0a427', '2026-11-09 09:46:45.899213+00', '20261106053011_inbound_email', NULL, NULL, '2026-11-09 09:46:45.889428+00', 1);
-INSERT INTO public._prisma_migrations VALUES ('52337e8a-b0f4-4853-a183-961133201442', 'fa8744cee8124c093c830d879de39870931f2e5fca34b263ba5a00e52796ee5b', '2026-11-09 09:46:45.909757+00', '20261109094455_org_units', NULL, NULL, '2026-11-09 09:46:45.899752+00', 1);
+INSERT INTO public._prisma_migrations VALUES ('6a7b8d65-582e-409b-96e7-5480cebdf5e8', 'efe475cfd673b24c69c372f6ccaea4ff334cbee95d11583eef807117b56381cc', '2026-11-09 10:07:10.949281+00', '20261105095210_init', NULL, NULL, '2026-11-09 10:07:10.894387+00', 1);
+INSERT INTO public._prisma_migrations VALUES ('fae59118-e6c3-4dda-b5e0-8389644f8703', 'e4406aa0fa3f7b5003327dfd00dd3cccb91a0e55844532d102220f235ae0a427', '2026-11-09 10:07:10.961097+00', '20261106053011_inbound_email', NULL, NULL, '2026-11-09 10:07:10.950448+00', 1);
+INSERT INTO public._prisma_migrations VALUES ('b971d61f-6c53-465a-8194-7b0d53be2122', 'fa8744cee8124c093c830d879de39870931f2e5fca34b263ba5a00e52796ee5b', '2026-11-09 10:07:10.969788+00', '20261109094455_org_units', NULL, NULL, '2026-11-09 10:07:10.962073+00', 1);
+INSERT INTO public._prisma_migrations VALUES ('b7129a6e-e96b-428f-9847-7af03f157c5d', '3988e535b49fec62544fc4e265c9ca8a94061fbcd892f18f1b7971ea53161075', '2026-11-09 10:07:10.974242+00', '20261109100343_sector_tree', NULL, NULL, '2026-11-09 10:07:10.970904+00', 1);
 
 
 --
@@ -1580,6 +1594,14 @@ ALTER TABLE ONLY public."Project"
 
 ALTER TABLE ONLY public."Round"
     ADD CONSTRAINT "Round_projectId_fkey" FOREIGN KEY ("projectId") REFERENCES public."Project"(id) ON UPDATE CASCADE ON DELETE CASCADE;
+
+
+--
+-- Name: Sector Sector_parentId_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public."Sector"
+    ADD CONSTRAINT "Sector_parentId_fkey" FOREIGN KEY ("parentId") REFERENCES public."Sector"(id) ON UPDATE CASCADE ON DELETE SET NULL;
 
 
 --

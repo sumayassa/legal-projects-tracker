@@ -159,6 +159,35 @@ describe.skipIf(!DB)('API', () => {
     expect(dash.body.byUnit.unassigned.open).toBe(dash.body.byUnit.open - 1);
   });
 
+  it('imports external sectors with departments and breaks «مع القطاع» down by them', async () => {
+    const tree = [{ nameAr: 'قطاع الشؤون التشغيلية', departments: ['إدارة جودة الحياة', ' إدارة   الخدمات المساندة '] }];
+    await as('assistant').put('/api/admin/sectors').send(tree).expect(403);
+    await as('admin').put('/api/admin/sectors').send([{ departments: ['x'] }]).expect(400);
+    const put = await as('admin').put('/api/admin/sectors').send(tree).expect(200);
+    const top = put.body.find((s: { nameAr: string }) => s.nameAr === 'قطاع الشؤون التشغيلية');
+    const dept = put.body.find((s: { nameAr: string }) => s.nameAr === 'إدارة جودة الحياة');
+    expect(top).toMatchObject({ level: 'SECTOR', parentId: null });
+    expect(dept).toMatchObject({ level: 'DEPARTMENT', parentId: top.id });
+    expect(put.body.some((s: { nameAr: string }) => s.nameAr === 'إدارة الخدمات المساندة')).toBe(true);
+    await as('admin').put('/api/admin/sectors').send(tree).expect(200); // running it again changes nothing
+
+    const lookups = await as('exec').get('/api/lookups').expect(200);
+    expect(lookups.body.sectors.find((s: { id: number }) => s.id === dept.id)).toMatchObject({ level: 'DEPARTMENT', parentId: top.id });
+
+    const base = { typeCode: 'LAWS', statusCode: 'WITH_SECTOR', firstReceivedAt: '2026-11-02' };
+    const inDept = await as('assistant').post('/api/projects').send({ ...base, title: 'لدى إدارة', sectorId: dept.id }).expect(201);
+    expect(inDept.body.sector).toMatchObject({ level: 'DEPARTMENT', top: { id: top.id }, department: { id: dept.id } });
+    await as('assistant').post('/api/projects').send({ ...base, title: 'لدى القطاع', sectorId: top.id }).expect(201);
+    await as('assistant').post('/api/projects').send({ ...base, title: 'قطاع غير محدد' }).expect(201);
+
+    const dash = await as('exec').get('/api/dashboard/summary').expect(200);
+    const ext = dash.body.byExternalSector;
+    expect(ext.count).toBe(dash.body.byHolder.find((h: { holder: string }) => h.holder === 'SECTOR')?.count ?? ext.count);
+    const s = ext.sectors.find((x: { id: number }) => x.id === top.id);
+    expect(s).toMatchObject({ count: 2, noDepartment: 1, departments: [{ id: dept.id, nameAr: 'إدارة جودة الحياة', count: 1 }] });
+    expect(ext.unspecified).toBeGreaterThanOrEqual(1);
+  });
+
   describe('confidential projects', () => {
     let ref: string;
 

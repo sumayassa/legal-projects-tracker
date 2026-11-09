@@ -125,11 +125,23 @@ model Entity {
   projects Project[]
 }
 
+enum SectorLevel {
+  SECTOR
+  DEPARTMENT
+}
+
+/// External government sectors a project may be waiting with («مع القطاع»), and the departments
+/// under them. A project points at the most specific one known (a department, or the sector itself).
 model Sector {
-  id       Int       @id @default(autoincrement())
-  nameAr   String    @unique
-  active   Boolean   @default(true)
-  projects Project[]
+  id        Int         @id @default(autoincrement())
+  nameAr    String      @unique
+  level     SectorLevel @default(SECTOR)
+  parentId  Int?
+  parent    Sector?     @relation("SectorTree", fields: [parentId], references: [id])
+  children  Sector[]    @relation("SectorTree")
+  sortOrder Int         @default(0)
+  active    Boolean     @default(true)
+  projects  Project[]
 }
 
 model TeamMember {

@@ -28,7 +28,7 @@ export class LookupsController {
       this.prisma.status.findMany({ orderBy: { sortOrder: 'asc' } }),
       this.prisma.channel.findMany(active),
       this.prisma.entity.findMany(active),
-      this.prisma.sector.findMany(active),
+      this.prisma.sector.findMany({ where: { active: true }, orderBy: [{ sortOrder: 'asc' }, { nameAr: 'asc' }], select: { id: true, nameAr: true, level: true, parentId: true } }),
       this.prisma.teamMember.findMany({ ...active, select: { id: true, nameAr: true, userId: true } }),
       this.prisma.user.findMany({ where: { active: true }, orderBy: { displayName: 'asc' }, select: { id: true, displayName: true, email: true } }),
       this.prisma.slaRule.findMany(),

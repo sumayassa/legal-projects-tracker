@@ -68,5 +68,10 @@ Limits of test mode: no review screen yet (read the queue with the query above),
 If you ran an earlier `db/tracker-test-setup.sql`, run the matching upgrade once, in date order: paste the ready-made n8n workflow (for example `upgrade-2026-11-09-departments.workflow.json`) and execute it with the tracker's Postgres credential, or run the SQL file from [`db/upgrades/`](../db/upgrades/) yourself:
 
 - `2026-11-09-departments.sql`: adds the legal office structure (الشؤون القانونية والتشريعات → sectors → departments) and each project's handling department, and updates the two test-mode functions.
+- `2026-11-09-sector-tree.sql` (`upgrade-2026-11-09-sector-tree.workflow.json`): lets an external sector have departments under it, for the «مع القطاع» drill-down. Run it after the departments upgrade.
 
 Then re-import `mailbox-test-postgres.workflow.json`, since its prompt now lists the departments.
+
+## Testing with your own mailbox
+
+The workflow reads unread emails in one folder and marks them as read. Do not point it at your Inbox while testing: create a folder such as «Tracker test», run `find-mail-folders.workflow.json` to get its id, put that id in Config `folder`, and set `batchSize` to 1.

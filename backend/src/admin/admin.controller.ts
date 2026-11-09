@@ -5,7 +5,8 @@ import { CurrentUser, Roles } from '../auth/decorators';
 import { parseDay } from '../common/calendar.service';
 import { toDay } from '../common/working-days';
 import { PrismaService } from '../prisma/prisma.service';
-import { HolidayDto, ListItemDto, SlaRuleDto, TeamMemberDto } from './admin.dto';
+import { ParseArrayPipe } from '@nestjs/common';
+import { HolidayDto, ListItemDto, SectorTreeItemDto, SlaRuleDto, TeamMemberDto } from './admin.dto';
 
 const LISTS = { entities: 'entity', channels: 'channel', sectors: 'sector' } as const;
 
@@ -63,6 +64,35 @@ export class AdminController {
     const row = await delegate.upsert({ where: { nameAr }, update: { active: true }, create: { nameAr } });
     await this.audit.log(this.prisma, { userId: user.id, action: 'list.add', entity: model, entityId: row.id, after: { nameAr } });
     return row;
+  }
+
+  /**
+   * Adds or updates external sectors and their departments, e.g.
+   * [{ "nameAr": "قطاع الشؤون التشغيلية", "departments": ["إدارة جودة الحياة"] }]. Nothing is deleted.
+   */
+  @Put('sectors')
+  @Roles('ADMIN')
+  async putSectors(@CurrentUser() user: AuthUser, @Body(new ParseArrayPipe({ items: SectorTreeItemDto })) items: SectorTreeItemDto[]) {
+    const clean = (s: string) => s.trim().replace(/\s+/g, ' ');
+    let order = 0;
+    await this.prisma.$transaction(async (tx) => {
+      for (const item of items) {
+        const nameAr = clean(item.nameAr);
+        const top = await tx.sector.upsert({
+          where: { nameAr }, update: { level: 'SECTOR', parentId: null, sortOrder: ++order, active: true },
+          create: { nameAr, level: 'SECTOR', sortOrder: order },
+        });
+        for (const d of item.departments ?? []) {
+          const dn = clean(d);
+          await tx.sector.upsert({
+            where: { nameAr: dn }, update: { level: 'DEPARTMENT', parentId: top.id, sortOrder: ++order, active: true },
+            create: { nameAr: dn, level: 'DEPARTMENT', parentId: top.id, sortOrder: order },
+          });
+        }
+      }
+      await this.audit.log(tx, { userId: user.id, action: 'sectors.put', entity: 'Sector', entityId: 'tree', after: items });
+    });
+    return this.prisma.sector.findMany({ where: { active: true }, orderBy: { sortOrder: 'asc' }, select: { id: true, nameAr: true, level: true, parentId: true } });
   }
 
   @Post('team-members')
