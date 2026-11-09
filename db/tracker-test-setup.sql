@@ -1007,17 +1007,17 @@ INSERT INTO public."Status" VALUES (8, 'FINISHED', 'انتهى', 'CLOSED', 8);
 -- Data for Name: User; Type: TABLE DATA; Schema: public; Owner: -
 --
 
-INSERT INTO public."User" VALUES (1, NULL, 'agent@system.local', 'المساعد الذكي', 'ASSISTANT', true, '2026-11-09 10:07:11.814');
+INSERT INTO public."User" VALUES (1, NULL, 'agent@system.local', 'المساعد الذكي', 'ASSISTANT', true, '2026-11-09 16:07:11.178');
 
 
 --
 -- Data for Name: _prisma_migrations; Type: TABLE DATA; Schema: public; Owner: -
 --
 
-INSERT INTO public._prisma_migrations VALUES ('6a7b8d65-582e-409b-96e7-5480cebdf5e8', 'efe475cfd673b24c69c372f6ccaea4ff334cbee95d11583eef807117b56381cc', '2026-11-09 10:07:10.949281+00', '20261105095210_init', NULL, NULL, '2026-11-09 10:07:10.894387+00', 1);
-INSERT INTO public._prisma_migrations VALUES ('fae59118-e6c3-4dda-b5e0-8389644f8703', 'e4406aa0fa3f7b5003327dfd00dd3cccb91a0e55844532d102220f235ae0a427', '2026-11-09 10:07:10.961097+00', '20261106053011_inbound_email', NULL, NULL, '2026-11-09 10:07:10.950448+00', 1);
-INSERT INTO public._prisma_migrations VALUES ('b971d61f-6c53-465a-8194-7b0d53be2122', 'fa8744cee8124c093c830d879de39870931f2e5fca34b263ba5a00e52796ee5b', '2026-11-09 10:07:10.969788+00', '20261109094455_org_units', NULL, NULL, '2026-11-09 10:07:10.962073+00', 1);
-INSERT INTO public._prisma_migrations VALUES ('b7129a6e-e96b-428f-9847-7af03f157c5d', '3988e535b49fec62544fc4e265c9ca8a94061fbcd892f18f1b7971ea53161075', '2026-11-09 10:07:10.974242+00', '20261109100343_sector_tree', NULL, NULL, '2026-11-09 10:07:10.970904+00', 1);
+INSERT INTO public._prisma_migrations VALUES ('2708da04-07cc-4abc-ad31-8b31c459bd3d', 'efe475cfd673b24c69c372f6ccaea4ff334cbee95d11583eef807117b56381cc', '2026-11-09 16:07:10.478981+00', '20261105095210_init', NULL, NULL, '2026-11-09 16:07:10.436704+00', 1);
+INSERT INTO public._prisma_migrations VALUES ('202de0f4-23e0-4c7f-957f-d250a8ac79fe', 'e4406aa0fa3f7b5003327dfd00dd3cccb91a0e55844532d102220f235ae0a427', '2026-11-09 16:07:10.486749+00', '20261106053011_inbound_email', NULL, NULL, '2026-11-09 16:07:10.479721+00', 1);
+INSERT INTO public._prisma_migrations VALUES ('8f508c51-fbe4-488d-9470-bf342eb2dedc', 'fa8744cee8124c093c830d879de39870931f2e5fca34b263ba5a00e52796ee5b', '2026-11-09 16:07:10.493986+00', '20261109094455_org_units', NULL, NULL, '2026-11-09 16:07:10.487304+00', 1);
+INSERT INTO public._prisma_migrations VALUES ('2b285cf5-d1d1-4d12-9d11-5273283d613e', '3988e535b49fec62544fc4e265c9ca8a94061fbcd892f18f1b7971ea53161075', '2026-11-09 16:07:10.497057+00', '20261109100343_sector_tree', NULL, NULL, '2026-11-09 16:07:10.494409+00', 1);
 
 
 --
@@ -1671,7 +1671,12 @@ DECLARE
 BEGIN
   SELECT id INTO v_email_id FROM "InboundEmail" WHERE "messageId" = em->>'messageId';
   IF FOUND THEN
-    RETURN jsonb_build_object('duplicate', true, 'id', v_email_id);
+    -- An email whose model answer could not be read is tried again; anything else is kept as it is.
+    IF EXISTS (SELECT 1 FROM "InboundEmail" ie WHERE ie.id = v_email_id AND ie.status = 'FAILED' AND ie.intent IS NULL AND ie."projectId" IS NULL AND ie."reviewedAt" IS NULL) THEN
+      DELETE FROM "InboundEmail" WHERE id = v_email_id;
+    ELSE
+      RETURN jsonb_build_object('duplicate', true, 'id', v_email_id);
+    END IF;
   END IF;
 
   INSERT INTO "InboundEmail" ("messageId", "fromAddress", subject, "receivedAt", "bodyText", model, extraction, confidence, intent, status, reason)

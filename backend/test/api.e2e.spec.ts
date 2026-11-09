@@ -349,5 +349,15 @@ describe.skipIf(!DB)('API', () => {
       expect(q.body.correctionsByField.entityName).toBe(1);
       expect(q.body.editedRate).toBe(100);
     });
+
+    it('tries an unreadable email again when it comes back, but nothing else', async () => {
+      const first = await signed('post', '/api/agent/email-updates', { email: email('m6r'), error: 'Unexpected end of JSON input' }).expect(200);
+      expect(first.body.status).toBe('FAILED');
+      const retry = await signed('post', '/api/agent/email-updates', { email: email('m6r'), extraction: extraction({ intent: 'not_relevant' }) }).expect(200);
+      expect(retry.body).toMatchObject({ duplicate: false, status: 'IGNORED' });
+      const again = await signed('post', '/api/agent/email-updates', { email: email('m6r'), error: 'x' }).expect(200);
+      expect(again.body).toMatchObject({ duplicate: true, status: 'IGNORED' });
+      expect(await prisma.inboundEmail.count({ where: { messageId: 'm6r' } })).toBe(1);
+    });
   });
 });

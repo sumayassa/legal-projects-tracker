@@ -62,10 +62,13 @@ export class AgentService {
     };
   }
 
-  /** Records one email and applies it, or queues it for review. Repeating a message id changes nothing. */
+  /** Records one email and applies it, or queues it for review. Repeating a message id changes nothing, except retrying an unreadable answer. */
   async ingest(dto: EmailUpdateDto) {
     const existing = await this.prisma.inboundEmail.findUnique({ where: { messageId: dto.email.messageId }, include: { project: true } });
-    if (existing) return { duplicate: true, id: existing.id, status: existing.status, projectRef: existing.project?.ref ?? null };
+    // An email whose model answer could not be read is tried again when it comes back; anything else is kept as it is.
+    const retry = existing && existing.status === EmailStatus.FAILED && !existing.intent && !existing.projectId && !existing.reviewedAt;
+    if (existing && !retry) return { duplicate: true, id: existing.id, status: existing.status, projectRef: existing.project?.ref ?? null };
+    if (existing) await this.prisma.inboundEmail.delete({ where: { id: existing.id } });
 
     const parsed = dto.extraction ? normalize(dto.extraction) : { error: dto.error ?? 'لا توجد مخرجات من النموذج' };
     let row;

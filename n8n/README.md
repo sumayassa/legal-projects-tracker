@@ -69,6 +69,7 @@ If you ran an earlier `db/tracker-test-setup.sql`, run the matching upgrade once
 
 - `2026-11-09-departments.sql`: adds the legal office structure (الشؤون القانونية والتشريعات → sectors → departments) and each project's handling department, and updates the two test-mode functions.
 - `2026-11-09-sector-tree.sql` (`upgrade-2026-11-09-sector-tree.workflow.json`): lets an external sector have departments under it, for the «مع القطاع» drill-down. Run it after the departments upgrade.
+- `2026-11-09-retry-unreadable.sql` (`upgrade-2026-11-09-retry-unreadable.workflow.json`): emails whose model answer could not be read are tried again on the next run. Safe to run more than once.
 
 Then re-import `mailbox-test-postgres.workflow.json`, since its prompt now lists the departments.
 

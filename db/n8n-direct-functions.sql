@@ -43,7 +43,12 @@ DECLARE
 BEGIN
   SELECT id INTO v_email_id FROM "InboundEmail" WHERE "messageId" = em->>'messageId';
   IF FOUND THEN
-    RETURN jsonb_build_object('duplicate', true, 'id', v_email_id);
+    -- An email whose model answer could not be read is tried again; anything else is kept as it is.
+    IF EXISTS (SELECT 1 FROM "InboundEmail" ie WHERE ie.id = v_email_id AND ie.status = 'FAILED' AND ie.intent IS NULL AND ie."projectId" IS NULL AND ie."reviewedAt" IS NULL) THEN
+      DELETE FROM "InboundEmail" WHERE id = v_email_id;
+    ELSE
+      RETURN jsonb_build_object('duplicate', true, 'id', v_email_id);
+    END IF;
   END IF;
 
   INSERT INTO "InboundEmail" ("messageId", "fromAddress", subject, "receivedAt", "bodyText", model, extraction, confidence, intent, status, reason)
