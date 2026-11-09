@@ -1,0 +1,376 @@
+{
+  "name": "Legal tracker · mailbox TEST (direct to Postgres)",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "minutes",
+              "minutesInterval": 10
+            }
+          ]
+        }
+      },
+      "id": "bc58e284-d883-5729-be74-bd1d08ee2844",
+      "name": "Every 10 minutes",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "manual",
+        "assignments": {
+          "assignments": [
+            {
+              "id": "5f5c00c3-dd70-5e0d-b586-8d9dc2b14ce5",
+              "name": "graphUrl",
+              "value": "https://graph.microsoft.com/v1.0",
+              "type": "string"
+            },
+            {
+              "id": "4b158197-b4ba-5cbc-8e80-f6a743b267b8",
+              "name": "mailbox",
+              "value": "me",
+              "type": "string"
+            },
+            {
+              "id": "c54690d6-ccef-5817-a021-0f71b79ea93a",
+              "name": "folder",
+              "value": "inbox",
+              "type": "string"
+            },
+            {
+              "id": "26c65e06-9367-51ec-93a4-38d38ec4bbac",
+              "name": "batchSize",
+              "value": "10",
+              "type": "string"
+            },
+            {
+              "id": "4f8c1652-e9f6-552d-a390-1f4322c6ce37",
+              "name": "llmUrl",
+              "value": "http://sglang.internal:30000/v1/chat/completions",
+              "type": "string"
+            },
+            {
+              "id": "72575c7d-2df3-57b6-bb26-61dab090e5ec",
+              "name": "llmModel",
+              "value": "deepseek-ai/DeepSeek-V4.1-Flash-101",
+              "type": "string"
+            },
+            {
+              "id": "b46ba58e-4840-5568-8488-4442150e9e85",
+              "name": "autoApplyConfidence",
+              "value": "0.85",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "61ab0ee0-d291-5e81-bb73-58d978068ad2",
+      "name": "Config",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        220,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT tracker_agent_context() AS ctx;",
+        "options": {}
+      },
+      "id": "12fc9b70-ff57-5be8-91f8-ce827f2cf3cc",
+      "name": "Load lists",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [
+        440,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "={{ $('Config').first().json.graphUrl }}/{{ $('Config').first().json.mailbox }}/mailFolders/{{ $('Config').first().json.folder }}/messages",
+        "options": {
+          "timeout": 120000
+        },
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "microsoftOutlookOAuth2Api",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "$filter",
+              "value": "isRead eq false"
+            },
+            {
+              "name": "$top",
+              "value": "={{ $('Config').first().json.batchSize }}"
+            },
+            {
+              "name": "$orderby",
+              "value": "receivedDateTime asc"
+            },
+            {
+              "name": "$select",
+              "value": "id,subject,from,receivedDateTime,body,hasAttachments"
+            }
+          ]
+        },
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Prefer",
+              "value": "outlook.body-content-type=\"text\""
+            }
+          ]
+        }
+      },
+      "id": "e758ef3d-8b6d-5038-82c1-392c68589a8c",
+      "name": "Read unread emails",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        660,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "fieldToSplitOut": "value",
+        "options": {}
+      },
+      "id": "9a1f1534-0889-5985-8d01-d85e6c52ced3",
+      "name": "One item per email",
+      "type": "n8n-nodes-base.splitOut",
+      "typeVersion": 1,
+      "position": [
+        880,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "// One request per email. Prompt and schema are copied from the tracker backend (prompt 2026-11-06.1).\nconst TEMPLATE = \"أنت مساعد يقرأ رسائل البريد الواردة إلى مكتب الشؤون القانونية ويستخرج منها تحديثات المشاريع التشريعية.\\nYou read one email sent to a government legal office and return ONE JSON object matching the schema. No prose.\\n\\nDecide the intent:\\n- \\\"update_project\\\": the email is about a project in the list below. Put its ref in matchRef. Match on subject, title, entity and reference numbers in the text. Only match when you are sure; otherwise use new_project or a low confidence.\\n- \\\"new_project\\\": a new draft or request reaches the office (a law, decree, decision, regulation, policy, guide, circular, meeting, study, legal solution...). matchRef = null.\\n- \\\"not_relevant\\\": newsletters, auto-replies, meeting invites without a project, spam.\\n\\nFields:\\n- project.title: the project subject in Arabic, as written in the email, without \\\"مشروع\\\" prefixes when possible.\\n- project.typeCode: one code from TYPES. project.nature: only for types marked hasNature; NON_LEGISLATIVE when the decree or decision is administrative / of a non-legislative nature, LEGISLATIVE when it creates or amends legal rules, null if unclear.\\n- project.entityName: the government entity concerned, copied EXACTLY from ENTITIES, or null if none fits.\\n- project.channelName: from CHANNELS; normally \\\"البريد الإلكتروني\\\".\\n- update.receivedAt: Gregorian date YYYY-MM-DD when the office RECEIVED a draft or a new version needing its reply (the email date if the email itself delivers it).\\n- update.repliedAt: YYYY-MM-DD when the email shows the office SENT its reply or comments.\\n- update.statusCode: from STATUSES when the email clearly shows a new status (e.g. sent back to the entity → WITH_ENTITY; issued/published → ISSUED). null if unchanged.\\n- update.action: one short Arabic sentence describing what happened (آخر إجراء).\\n- confidentialHint: true if the email says سري / confidential / restricted.\\n- confidence: 0 to 1, your certainty about intent, matchRef and type together.\\n- reason: one short Arabic sentence explaining your decision.\\nNever invent dates, refs or entities. Use null when the email does not say.\\n\\nTYPES: \\\"__TYPES__\\\"\\nSTATUSES: \\\"__STATUSES__\\\"\\nCHANNELS: \\\"__CHANNELS__\\\"\\nENTITIES: \\\"__ENTITIES__\\\"\\nPROJECTS (open and recent): \\\"__PROJECTS__\\\"\";\nconst SCHEMA = {\"type\": \"object\", \"additionalProperties\": false, \"required\": [\"intent\", \"confidence\", \"matchRef\", \"project\", \"update\", \"confidentialHint\", \"reason\"], \"properties\": {\"intent\": {\"type\": \"string\", \"enum\": [\"new_project\", \"update_project\", \"not_relevant\"]}, \"confidence\": {\"type\": \"number\", \"minimum\": 0, \"maximum\": 1}, \"matchRef\": {\"type\": [\"string\", \"null\"]}, \"project\": {\"type\": \"object\", \"additionalProperties\": false, \"required\": [\"title\", \"typeCode\", \"entityName\", \"channelName\", \"nature\"], \"properties\": {\"title\": {\"type\": [\"string\", \"null\"]}, \"typeCode\": {\"type\": [\"string\", \"null\"]}, \"entityName\": {\"type\": [\"string\", \"null\"]}, \"channelName\": {\"type\": [\"string\", \"null\"]}, \"nature\": {\"type\": [\"string\", \"null\"], \"enum\": [\"LEGISLATIVE\", \"NON_LEGISLATIVE\", null]}}}, \"update\": {\"type\": \"object\", \"additionalProperties\": false, \"required\": [\"statusCode\", \"receivedAt\", \"repliedAt\", \"action\"], \"properties\": {\"statusCode\": {\"type\": [\"string\", \"null\"]}, \"receivedAt\": {\"type\": [\"string\", \"null\"]}, \"repliedAt\": {\"type\": [\"string\", \"null\"]}, \"action\": {\"type\": [\"string\", \"null\"]}}}, \"confidentialHint\": {\"type\": \"boolean\"}, \"reason\": {\"type\": \"string\"}}};\nconst ctx = $('Load lists').first().json.ctx;\nconst cfg = $('Config').first().json;\nlet system = TEMPLATE;\nfor (const [key, field] of [['TYPES','types'],['STATUSES','statuses'],['ENTITIES','entities'],['CHANNELS','channels'],['PROJECTS','projects']]) {\n  system = system.split(JSON.stringify('__' + key + '__')).join(JSON.stringify(ctx[field] ?? []));\n}\nconst m = $json;\nconst user = [\n  `From: ${m.from?.emailAddress?.name ?? ''} <${m.from?.emailAddress?.address ?? ''}>`,\n  `Date: ${m.receivedDateTime}`,\n  `Subject: ${m.subject ?? ''}`,\n  `Attachments: ${m.hasAttachments ? 'yes' : 'no'}`,\n  '',\n  String(m.body?.content ?? '').slice(0, 12000),\n].join('\\n');\nreturn { json: { llmBody: {\n  model: cfg.llmModel,\n  temperature: 0,\n  max_tokens: 1500,\n  messages: [ { role: 'system', content: system }, { role: 'user', content: user } ],\n  response_format: { type: 'json_schema', json_schema: { name: 'project_update', strict: true, schema: SCHEMA } },\n} } };"
+      },
+      "id": "f767a468-a8f0-5091-a4af-4f6861729cc8",
+      "name": "Build model request",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1100,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $('Config').first().json.llmUrl }}",
+        "options": {
+          "timeout": 120000
+        },
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json.llmBody) }}"
+      },
+      "id": "83467878-ceb5-5aed-8ac8-dea8235b8474",
+      "name": "Ask DeepSeek",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1320,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "// Reads the model's JSON and builds the record for the database function.\nconst m = $('One item per email').item.json;\nconst cfg = $('Config').first().json;\nlet extraction = null, error = null;\ntry {\n  const content = String($json.choices?.[0]?.message?.content ?? '');\n  extraction = JSON.parse(content.replace(/^\\s*```(?:json)?\\s*/i, '').replace(/\\s*```\\s*$/, ''));\n} catch (e) {\n  error = 'Model answer is not valid JSON: ' + String(e.message ?? e).slice(0, 300);\n}\nconst payload = {\n  email: {\n    messageId: m.id,\n    from: m.from?.emailAddress?.address ?? '',\n    subject: m.subject ?? '',\n    receivedAt: m.receivedDateTime,\n    bodyText: String(m.body?.content ?? '').slice(0, 20000),\n  },\n  model: cfg.llmModel,\n};\nif (extraction) payload.extraction = extraction; else payload.error = error;\nreturn { json: { messageId: m.id, payload: JSON.stringify(payload), threshold: Number(cfg.autoApplyConfidence) || 0.85 } };"
+      },
+      "id": "4e475788-65c8-56f8-972a-d85d60b83c53",
+      "name": "Prepare record",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1540,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT tracker_ingest_email($1::jsonb, $2::numeric) AS result;",
+        "options": {
+          "queryReplacement": "={{ [$json.payload, $json.threshold] }}"
+        }
+      },
+      "id": "65649c34-6cf4-51a7-a56a-fd175dd73253",
+      "name": "Save to tracker database",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [
+        1760,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "method": "PATCH",
+        "url": "={{ $('Config').first().json.graphUrl }}/{{ $('Config').first().json.mailbox }}/messages/{{ $('Prepare record').item.json.messageId }}",
+        "options": {
+          "timeout": 120000
+        },
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "microsoftOutlookOAuth2Api",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "{\"isRead\": true}"
+      },
+      "id": "835806c5-116e-5a65-a5a5-b458a79cf275",
+      "name": "Mark email as read",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1980,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "width": 760,
+        "height": 600,
+        "content": "## TEST MODE · متتبع المشاريع: البريد ← قاعدة البيانات مباشرة\nWrites straight to PostgreSQL, no backend needed. For testing the mailbox and DeepSeek only.\n\n**Setup (once)**\n1. Create an empty database (e.g. `legal_tracker`) and run `db/tracker-test-setup.sql` in it once.\n2. **Load lists** and **Save to tracker database**: pick a Postgres credential that points to that database.\n3. **Read unread emails** and **Mark email as read**: pick your Microsoft Outlook OAuth2 credential.\n4. **Ask DeepSeek**: pick a Header Auth credential (`Authorization` = `Bearer <key>`) or set Authentication to None.\n5. **Config**: `llmUrl`, `llmModel`, `mailbox` (`me` or `users/<address>`).\n6. Send a test email, click **Execute workflow**, then check the tables `InboundEmail` and `Project`.\n\nConfident updates are applied; the rest stay in `InboundEmail` with status PENDING_REVIEW and the reason.\nWhen the backend is deployed, switch to mailbox-ingestion.workflow.json; the data stays."
+      },
+      "id": "33b08798-e13a-5e08-87f2-2ff5d99fe261",
+      "name": "Notes",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        0,
+        -360
+      ]
+    }
+  ],
+  "connections": {
+    "Every 10 minutes": {
+      "main": [
+        [
+          {
+            "node": "Config",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Config": {
+      "main": [
+        [
+          {
+            "node": "Load lists",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Load lists": {
+      "main": [
+        [
+          {
+            "node": "Read unread emails",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read unread emails": {
+      "main": [
+        [
+          {
+            "node": "One item per email",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "One item per email": {
+      "main": [
+        [
+          {
+            "node": "Build model request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build model request": {
+      "main": [
+        [
+          {
+            "node": "Ask DeepSeek",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ask DeepSeek": {
+      "main": [
+        [
+          {
+            "node": "Prepare record",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare record": {
+      "main": [
+        [
+          {
+            "node": "Save to tracker database",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Save to tracker database": {
+      "main": [
+        [
+          {
+            "node": "Mark email as read",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "saveManualExecutions": true
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": false
+  }
+}

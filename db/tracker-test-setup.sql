@@ -1,0 +1,1637 @@
+-- Legal projects tracker: full database setup in one script (tables, workbook lists, response-time
+-- targets, the mailbox agent's account) plus the test-mode functions for n8n.
+-- Run it ONCE in an EMPTY database, for example one created with:  CREATE DATABASE legal_tracker;
+-- Works from psql, pgAdmin, DBeaver, or an n8n Postgres node ("Execute a SQL query").
+-- Generated from the backend's migrations (db/tools/build-test-setup.sh), so the backend can later
+-- use this same database: it will see its migrations as already applied.
+
+--
+-- PostgreSQL database dump
+--
+
+
+-- Dumped from database version 16.15 (Ubuntu 16.15-0ubuntu0.24.04.1)
+-- Dumped by pg_dump version 16.15 (Ubuntu 16.15-0ubuntu0.24.04.1)
+
+SET search_path = public;
+SET statement_timeout = 0;
+SET lock_timeout = 0;
+SET idle_in_transaction_session_timeout = 0;
+SET client_encoding = 'UTF8';
+SET standard_conforming_strings = on;
+SET check_function_bodies = false;
+SET xmloption = content;
+SET client_min_messages = warning;
+SET row_security = off;
+
+--
+-- Name: EmailStatus; Type: TYPE; Schema: public; Owner: -
+--
+
+CREATE TYPE public."EmailStatus" AS ENUM (
+    'APPLIED',
+    'PENDING_REVIEW',
+    'IGNORED',
+    'FAILED',
+    'DISMISSED'
+);
+
+
+--
+-- Name: EventKind; Type: TYPE; Schema: public; Owner: -
+--
+
+CREATE TYPE public."EventKind" AS ENUM (
+    'CREATED',
+    'STATUS_CHANGED',
+    'ACTION',
+    'ROUND_OPENED',
+    'ROUND_REPLIED',
+    'FIELD_EDITED',
+    'ACCESS_CHANGED'
+);
+
+
+--
+-- Name: EventSource; Type: TYPE; Schema: public; Owner: -
+--
+
+CREATE TYPE public."EventSource" AS ENUM (
+    'USER',
+    'AGENT',
+    'SYSTEM'
+);
+
+
+--
+-- Name: Holder; Type: TYPE; Schema: public; Owner: -
+--
+
+CREATE TYPE public."Holder" AS ENUM (
+    'OFFICE',
+    'ENTITY',
+    'SECTOR',
+    'STOPPED',
+    'CLOSED'
+);
+
+
+--
+-- Name: Nature; Type: TYPE; Schema: public; Owner: -
+--
+
+CREATE TYPE public."Nature" AS ENUM (
+    'LEGISLATIVE',
+    'NON_LEGISLATIVE'
+);
+
+
+--
+-- Name: Role; Type: TYPE; Schema: public; Owner: -
+--
+
+CREATE TYPE public."Role" AS ENUM (
+    'EXECUTIVE',
+    'ASSISTANT',
+    'ADMIN'
+);
+
+
+SET default_tablespace = '';
+
+SET default_table_access_method = heap;
+
+--
+-- Name: AuditLog; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public."AuditLog" (
+    id integer NOT NULL,
+    "userId" integer,
+    action text NOT NULL,
+    entity text NOT NULL,
+    "entityId" text NOT NULL,
+    before jsonb,
+    after jsonb,
+    at timestamp(3) without time zone DEFAULT CURRENT_TIMESTAMP NOT NULL
+);
+
+
+--
+-- Name: AuditLog_id_seq; Type: SEQUENCE; Schema: public; Owner: -
+--
+
+CREATE SEQUENCE public."AuditLog_id_seq"
+    AS integer
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1;
+
+
+--
+-- Name: AuditLog_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: -
+--
+
+ALTER SEQUENCE public."AuditLog_id_seq" OWNED BY public."AuditLog".id;
+
+
+--
+-- Name: Channel; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public."Channel" (
+    id integer NOT NULL,
+    "nameAr" text NOT NULL,
+    active boolean DEFAULT true NOT NULL
+);
+
+
+--
+-- Name: Channel_id_seq; Type: SEQUENCE; Schema: public; Owner: -
+--
+
+CREATE SEQUENCE public."Channel_id_seq"
+    AS integer
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1;
+
+
+--
+-- Name: Channel_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: -
+--
+
+ALTER SEQUENCE public."Channel_id_seq" OWNED BY public."Channel".id;
+
+
+--
+-- Name: Entity; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public."Entity" (
+    id integer NOT NULL,
+    "nameAr" text NOT NULL,
+    active boolean DEFAULT true NOT NULL
+);
+
+
+--
+-- Name: Entity_id_seq; Type: SEQUENCE; Schema: public; Owner: -
+--
+
+CREATE SEQUENCE public."Entity_id_seq"
+    AS integer
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1;
+
+
+--
+-- Name: Entity_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: -
+--
+
+ALTER SEQUENCE public."Entity_id_seq" OWNED BY public."Entity".id;
+
+
+--
+-- Name: Holiday; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public."Holiday" (
+    date date NOT NULL,
+    "nameAr" text NOT NULL
+);
+
+
+--
+-- Name: InboundEmail; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public."InboundEmail" (
+    id integer NOT NULL,
+    "messageId" text NOT NULL,
+    "fromAddress" text NOT NULL,
+    subject text NOT NULL,
+    "receivedAt" timestamp(3) without time zone NOT NULL,
+    "bodyText" text,
+    model text,
+    extraction jsonb,
+    "finalExtraction" jsonb,
+    edited boolean DEFAULT false NOT NULL,
+    confidence double precision,
+    intent text,
+    status public."EmailStatus" NOT NULL,
+    reason text,
+    "projectId" integer,
+    "reviewedById" integer,
+    "reviewedAt" timestamp(3) without time zone,
+    "createdAt" timestamp(3) without time zone DEFAULT CURRENT_TIMESTAMP NOT NULL
+);
+
+
+--
+-- Name: InboundEmail_id_seq; Type: SEQUENCE; Schema: public; Owner: -
+--
+
+CREATE SEQUENCE public."InboundEmail_id_seq"
+    AS integer
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1;
+
+
+--
+-- Name: InboundEmail_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: -
+--
+
+ALTER SEQUENCE public."InboundEmail_id_seq" OWNED BY public."InboundEmail".id;
+
+
+--
+-- Name: Project; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public."Project" (
+    id integer NOT NULL,
+    ref text NOT NULL,
+    title text NOT NULL,
+    "typeId" integer NOT NULL,
+    "statusId" integer NOT NULL,
+    "entityId" integer,
+    "sectorId" integer,
+    "channelId" integer,
+    nature public."Nature",
+    "firstReceivedAt" date,
+    "targetDate" date,
+    "lastAction" text,
+    confidential boolean DEFAULT false NOT NULL,
+    extra jsonb,
+    "createdAt" timestamp(3) without time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
+    "updatedAt" timestamp(3) without time zone NOT NULL
+);
+
+
+--
+-- Name: ProjectAccess; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public."ProjectAccess" (
+    "projectId" integer NOT NULL,
+    "userId" integer NOT NULL,
+    "grantedById" integer,
+    "grantedAt" timestamp(3) without time zone DEFAULT CURRENT_TIMESTAMP NOT NULL
+);
+
+
+--
+-- Name: ProjectEvent; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public."ProjectEvent" (
+    id integer NOT NULL,
+    "projectId" integer NOT NULL,
+    kind public."EventKind" NOT NULL,
+    text text NOT NULL,
+    data jsonb,
+    source public."EventSource" DEFAULT 'USER'::public."EventSource" NOT NULL,
+    "actorUserId" integer,
+    "emailId" integer,
+    "createdAt" timestamp(3) without time zone DEFAULT CURRENT_TIMESTAMP NOT NULL
+);
+
+
+--
+-- Name: ProjectEvent_id_seq; Type: SEQUENCE; Schema: public; Owner: -
+--
+
+CREATE SEQUENCE public."ProjectEvent_id_seq"
+    AS integer
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1;
+
+
+--
+-- Name: ProjectEvent_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: -
+--
+
+ALTER SEQUENCE public."ProjectEvent_id_seq" OWNED BY public."ProjectEvent".id;
+
+
+--
+-- Name: ProjectMember; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public."ProjectMember" (
+    "projectId" integer NOT NULL,
+    "teamMemberId" integer NOT NULL,
+    "isLead" boolean DEFAULT false NOT NULL
+);
+
+
+--
+-- Name: ProjectType; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public."ProjectType" (
+    id integer NOT NULL,
+    code text NOT NULL,
+    "nameAr" text NOT NULL,
+    layout text NOT NULL,
+    "refPrefix" text NOT NULL,
+    "sortOrder" integer NOT NULL,
+    "hasNature" boolean DEFAULT false NOT NULL
+);
+
+
+--
+-- Name: ProjectType_id_seq; Type: SEQUENCE; Schema: public; Owner: -
+--
+
+CREATE SEQUENCE public."ProjectType_id_seq"
+    AS integer
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1;
+
+
+--
+-- Name: ProjectType_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: -
+--
+
+ALTER SEQUENCE public."ProjectType_id_seq" OWNED BY public."ProjectType".id;
+
+
+--
+-- Name: Project_id_seq; Type: SEQUENCE; Schema: public; Owner: -
+--
+
+CREATE SEQUENCE public."Project_id_seq"
+    AS integer
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1;
+
+
+--
+-- Name: Project_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: -
+--
+
+ALTER SEQUENCE public."Project_id_seq" OWNED BY public."Project".id;
+
+
+--
+-- Name: RefCounter; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public."RefCounter" (
+    prefix text NOT NULL,
+    year integer NOT NULL,
+    last integer NOT NULL
+);
+
+
+--
+-- Name: Round; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public."Round" (
+    id integer NOT NULL,
+    "projectId" integer NOT NULL,
+    number integer NOT NULL,
+    "receivedAt" date NOT NULL,
+    "repliedAt" date,
+    note text
+);
+
+
+--
+-- Name: Round_id_seq; Type: SEQUENCE; Schema: public; Owner: -
+--
+
+CREATE SEQUENCE public."Round_id_seq"
+    AS integer
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1;
+
+
+--
+-- Name: Round_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: -
+--
+
+ALTER SEQUENCE public."Round_id_seq" OWNED BY public."Round".id;
+
+
+--
+-- Name: Sector; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public."Sector" (
+    id integer NOT NULL,
+    "nameAr" text NOT NULL,
+    active boolean DEFAULT true NOT NULL
+);
+
+
+--
+-- Name: Sector_id_seq; Type: SEQUENCE; Schema: public; Owner: -
+--
+
+CREATE SEQUENCE public."Sector_id_seq"
+    AS integer
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1;
+
+
+--
+-- Name: Sector_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: -
+--
+
+ALTER SEQUENCE public."Sector_id_seq" OWNED BY public."Sector".id;
+
+
+--
+-- Name: SlaRule; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public."SlaRule" (
+    id integer NOT NULL,
+    "typeId" integer NOT NULL,
+    nature public."Nature",
+    "workingDays" integer NOT NULL
+);
+
+
+--
+-- Name: SlaRule_id_seq; Type: SEQUENCE; Schema: public; Owner: -
+--
+
+CREATE SEQUENCE public."SlaRule_id_seq"
+    AS integer
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1;
+
+
+--
+-- Name: SlaRule_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: -
+--
+
+ALTER SEQUENCE public."SlaRule_id_seq" OWNED BY public."SlaRule".id;
+
+
+--
+-- Name: Status; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public."Status" (
+    id integer NOT NULL,
+    code text NOT NULL,
+    "nameAr" text NOT NULL,
+    holder public."Holder" NOT NULL,
+    "sortOrder" integer NOT NULL
+);
+
+
+--
+-- Name: Status_id_seq; Type: SEQUENCE; Schema: public; Owner: -
+--
+
+CREATE SEQUENCE public."Status_id_seq"
+    AS integer
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1;
+
+
+--
+-- Name: Status_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: -
+--
+
+ALTER SEQUENCE public."Status_id_seq" OWNED BY public."Status".id;
+
+
+--
+-- Name: TeamMember; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public."TeamMember" (
+    id integer NOT NULL,
+    "nameAr" text NOT NULL,
+    email text,
+    "userId" integer,
+    active boolean DEFAULT true NOT NULL
+);
+
+
+--
+-- Name: TeamMember_id_seq; Type: SEQUENCE; Schema: public; Owner: -
+--
+
+CREATE SEQUENCE public."TeamMember_id_seq"
+    AS integer
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1;
+
+
+--
+-- Name: TeamMember_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: -
+--
+
+ALTER SEQUENCE public."TeamMember_id_seq" OWNED BY public."TeamMember".id;
+
+
+--
+-- Name: User; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public."User" (
+    id integer NOT NULL,
+    "entraOid" text,
+    email text NOT NULL,
+    "displayName" text NOT NULL,
+    role public."Role" DEFAULT 'EXECUTIVE'::public."Role" NOT NULL,
+    active boolean DEFAULT true NOT NULL,
+    "createdAt" timestamp(3) without time zone DEFAULT CURRENT_TIMESTAMP NOT NULL
+);
+
+
+--
+-- Name: User_id_seq; Type: SEQUENCE; Schema: public; Owner: -
+--
+
+CREATE SEQUENCE public."User_id_seq"
+    AS integer
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1;
+
+
+--
+-- Name: User_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: -
+--
+
+ALTER SEQUENCE public."User_id_seq" OWNED BY public."User".id;
+
+
+--
+-- Name: _prisma_migrations; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public._prisma_migrations (
+    id character varying(36) NOT NULL,
+    checksum character varying(64) NOT NULL,
+    finished_at timestamp with time zone,
+    migration_name character varying(255) NOT NULL,
+    logs text,
+    rolled_back_at timestamp with time zone,
+    started_at timestamp with time zone DEFAULT now() NOT NULL,
+    applied_steps_count integer DEFAULT 0 NOT NULL
+);
+
+
+--
+-- Name: AuditLog id; Type: DEFAULT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public."AuditLog" ALTER COLUMN id SET DEFAULT nextval('public."AuditLog_id_seq"'::regclass);
+
+
+--
+-- Name: Channel id; Type: DEFAULT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public."Channel" ALTER COLUMN id SET DEFAULT nextval('public."Channel_id_seq"'::regclass);
+
+
+--
+-- Name: Entity id; Type: DEFAULT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public."Entity" ALTER COLUMN id SET DEFAULT nextval('public."Entity_id_seq"'::regclass);
+
+
+--
+-- Name: InboundEmail id; Type: DEFAULT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public."InboundEmail" ALTER COLUMN id SET DEFAULT nextval('public."InboundEmail_id_seq"'::regclass);
+
+
+--
+-- Name: Project id; Type: DEFAULT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public."Project" ALTER COLUMN id SET DEFAULT nextval('public."Project_id_seq"'::regclass);
+
+
+--
+-- Name: ProjectEvent id; Type: DEFAULT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public."ProjectEvent" ALTER COLUMN id SET DEFAULT nextval('public."ProjectEvent_id_seq"'::regclass);
+
+
+--
+-- Name: ProjectType id; Type: DEFAULT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public."ProjectType" ALTER COLUMN id SET DEFAULT nextval('public."ProjectType_id_seq"'::regclass);
+
+
+--
+-- Name: Round id; Type: DEFAULT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public."Round" ALTER COLUMN id SET DEFAULT nextval('public."Round_id_seq"'::regclass);
+
+
+--
+-- Name: Sector id; Type: DEFAULT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public."Sector" ALTER COLUMN id SET DEFAULT nextval('public."Sector_id_seq"'::regclass);
+
+
+--
+-- Name: SlaRule id; Type: DEFAULT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public."SlaRule" ALTER COLUMN id SET DEFAULT nextval('public."SlaRule_id_seq"'::regclass);
+
+
+--
+-- Name: Status id; Type: DEFAULT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public."Status" ALTER COLUMN id SET DEFAULT nextval('public."Status_id_seq"'::regclass);
+
+
+--
+-- Name: TeamMember id; Type: DEFAULT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public."TeamMember" ALTER COLUMN id SET DEFAULT nextval('public."TeamMember_id_seq"'::regclass);
+
+
+--
+-- Name: User id; Type: DEFAULT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public."User" ALTER COLUMN id SET DEFAULT nextval('public."User_id_seq"'::regclass);
+
+
+--
+-- Data for Name: AuditLog; Type: TABLE DATA; Schema: public; Owner: -
+--
+
+
+
+--
+-- Data for Name: Channel; Type: TABLE DATA; Schema: public; Owner: -
+--
+
+INSERT INTO public."Channel" VALUES (1, 'البريد الإلكتروني', true);
+INSERT INTO public."Channel" VALUES (2, 'EACS', true);
+INSERT INTO public."Channel" VALUES (3, 'إعداد داخلي', true);
+INSERT INTO public."Channel" VALUES (4, 'كتاب رسمي', true);
+INSERT INTO public."Channel" VALUES (5, 'قرار لجنة فرعية', true);
+INSERT INTO public."Channel" VALUES (6, 'توجيه', true);
+
+
+--
+-- Data for Name: Entity; Type: TABLE DATA; Schema: public; Owner: -
+--
+
+INSERT INTO public."Entity" VALUES (1, 'الاسطبلات الأميرية', true);
+INSERT INTO public."Entity" VALUES (2, 'الأكاديمية الوطنية لتنمية الطفولة', true);
+INSERT INTO public."Entity" VALUES (3, 'الصندوق الدولي للحفاظ على الحبارى', true);
+INSERT INTO public."Entity" VALUES (4, 'القيادة العامة لشرطة أبوظبي', true);
+INSERT INTO public."Entity" VALUES (5, 'المجلس الأعلى للشؤون المالية والاقتصادية', true);
+INSERT INTO public."Entity" VALUES (6, 'المركز الوطني للتأهيل – أبوظبي', true);
+INSERT INTO public."Entity" VALUES (7, 'المؤسسة العامة لحديقة الحيوان والأحياء المائية بالعين', true);
+INSERT INTO public."Entity" VALUES (8, 'أكاديمية ربدان', true);
+INSERT INTO public."Entity" VALUES (9, 'بلدية مدينة العين', true);
+INSERT INTO public."Entity" VALUES (10, 'بلدية مدينة أبوظبي', true);
+INSERT INTO public."Entity" VALUES (11, 'بلدية منطقة الظفرة', true);
+INSERT INTO public."Entity" VALUES (12, 'جامعة السوربون أبوظبي', true);
+INSERT INTO public."Entity" VALUES (13, 'جامعة خليفة للعلوم والتكنولوجيا', true);
+INSERT INTO public."Entity" VALUES (14, 'جامعة محمد بن زايد للذكاء الاصطناعي', true);
+INSERT INTO public."Entity" VALUES (15, 'جامعة محمد بن زايد للعلوم الإنسانية', true);
+INSERT INTO public."Entity" VALUES (16, 'جهاز أبوظبي للاستثمار', true);
+INSERT INTO public."Entity" VALUES (17, 'جهاز أبوظبي للمحاسبة', true);
+INSERT INTO public."Entity" VALUES (18, 'دائرة البلديات والنقل', true);
+INSERT INTO public."Entity" VALUES (19, 'دائرة التعليم والمعرفة', true);
+INSERT INTO public."Entity" VALUES (20, 'دائرة التمكين الحكومي', true);
+INSERT INTO public."Entity" VALUES (21, 'دائرة التنمية الاقتصادية', true);
+INSERT INTO public."Entity" VALUES (22, 'دائرة الثقافة والسياحة', true);
+INSERT INTO public."Entity" VALUES (23, 'دائرة الصحة', true);
+INSERT INTO public."Entity" VALUES (24, 'دائرة الطاقة', true);
+INSERT INTO public."Entity" VALUES (25, 'دائرة القضاء – أبوظبي', true);
+INSERT INTO public."Entity" VALUES (26, 'دائرة المالية', true);
+INSERT INTO public."Entity" VALUES (27, 'دائرة تنمية المجتمع', true);
+INSERT INTO public."Entity" VALUES (28, 'ديوان ممثل الحاكم في منطقة الظفرة', true);
+INSERT INTO public."Entity" VALUES (29, 'ديوان ممثل الحاكم في منطقة العين', true);
+INSERT INTO public."Entity" VALUES (30, 'ديوان ولي العهد', true);
+INSERT INTO public."Entity" VALUES (31, 'سوق أبوظبي العالمي', true);
+INSERT INTO public."Entity" VALUES (32, 'شركة أبوظبي التنموية القابضة', true);
+INSERT INTO public."Entity" VALUES (33, 'شركة بترول أبوظبي الوطنية (أدنوك)', true);
+INSERT INTO public."Entity" VALUES (34, 'شركة مبادلة للاستثمار', true);
+INSERT INTO public."Entity" VALUES (35, 'صندوق أبوظبي للتقاعد', true);
+INSERT INTO public."Entity" VALUES (36, 'صندوق أبوظبي للتنمية', true);
+INSERT INTO public."Entity" VALUES (37, 'صندوق خليفة لتطوير المشاريع', true);
+INSERT INTO public."Entity" VALUES (38, 'غرفة تجارة وصناعة أبوظبي', true);
+INSERT INTO public."Entity" VALUES (39, 'كلية الإمارات للتطوير التربوي', true);
+INSERT INTO public."Entity" VALUES (40, 'مجلس الذكاء الاصطناعي والتكنولوجيا المتقدمة', true);
+INSERT INTO public."Entity" VALUES (41, 'مجلس أبحاث التكنولوجيا المتطورة', true);
+INSERT INTO public."Entity" VALUES (42, 'مجلس أبوظبي الرياضي', true);
+INSERT INTO public."Entity" VALUES (43, 'مجلس أبوظبي للجودة والمطابقة', true);
+INSERT INTO public."Entity" VALUES (44, 'مركز الإحصاء – أبوظبي', true);
+INSERT INTO public."Entity" VALUES (45, 'مركز النقل المتكامل', true);
+INSERT INTO public."Entity" VALUES (46, 'مركز إدارة الطوارئ والأزمات والكوارث لإمارة أبوظبي', true);
+INSERT INTO public."Entity" VALUES (47, 'مركز أبوظبي لإدارة المواد الخطرة', true);
+INSERT INTO public."Entity" VALUES (48, 'مركز أبوظبي للتعليم والتدريب التقني والمهني', true);
+INSERT INTO public."Entity" VALUES (49, 'مركز أبوظبي للصحة العامة', true);
+INSERT INTO public."Entity" VALUES (50, 'مركز أبوظبي للغة العربية', true);
+INSERT INTO public."Entity" VALUES (51, 'مركز أبوظبي للمشاريع والبنية التحتية', true);
+INSERT INTO public."Entity" VALUES (52, 'مركز بيت العائلة الإبراهيمية', true);
+INSERT INTO public."Entity" VALUES (53, 'معهد التكنولوجيا التطبيقية', true);
+INSERT INTO public."Entity" VALUES (54, 'معهد أبوظبي للتعليم والتدريب المهني', true);
+INSERT INTO public."Entity" VALUES (55, 'مكتب أبوظبي الإعلامي', true);
+INSERT INTO public."Entity" VALUES (56, 'مكتب أبوظبي التنفيذي', true);
+INSERT INTO public."Entity" VALUES (57, 'مكتب أبوظبي للاستثمار', true);
+INSERT INTO public."Entity" VALUES (58, 'مكتب رئيس المجلس التنفيذي', true);
+INSERT INTO public."Entity" VALUES (59, 'مؤسسة التنمية الأسرية', true);
+INSERT INTO public."Entity" VALUES (60, 'مؤسسة زايد العليا لأصحاب الهمم', true);
+INSERT INTO public."Entity" VALUES (61, 'نادي تراث الإمارات', true);
+INSERT INTO public."Entity" VALUES (62, 'نادي ربدان للفروسية', true);
+INSERT INTO public."Entity" VALUES (63, 'هيئة الإعلام الإبداعي', true);
+INSERT INTO public."Entity" VALUES (64, 'هيئة الأوقاف وإدارة أموال القصر', true);
+INSERT INTO public."Entity" VALUES (65, 'هيئة البيئة - أبوظبي', true);
+INSERT INTO public."Entity" VALUES (66, 'هيئة الرعاية الأسرية', true);
+INSERT INTO public."Entity" VALUES (67, 'هيئة المساهمات المجتمعية "معاً"', true);
+INSERT INTO public."Entity" VALUES (68, 'هيئة أبوظبي للإسكان', true);
+INSERT INTO public."Entity" VALUES (69, 'هيئة أبوظبي للتراث', true);
+INSERT INTO public."Entity" VALUES (70, 'هيئة أبوظبي للدعم الاجتماعي', true);
+INSERT INTO public."Entity" VALUES (71, 'هيئة أبوظبي للدفاع المدني', true);
+INSERT INTO public."Entity" VALUES (72, 'هيئة أبوظبي للزراعة والسلامة الغذائية', true);
+INSERT INTO public."Entity" VALUES (73, 'هيئة أبوظبي للطفولة المبكرة', true);
+INSERT INTO public."Entity" VALUES (74, 'الإدارة العامة للجمارك', true);
+INSERT INTO public."Entity" VALUES (75, 'هيئة حديقة العلوم - أبوظبي', true);
+
+
+--
+-- Data for Name: Holiday; Type: TABLE DATA; Schema: public; Owner: -
+--
+
+
+
+--
+-- Data for Name: InboundEmail; Type: TABLE DATA; Schema: public; Owner: -
+--
+
+
+
+--
+-- Data for Name: Project; Type: TABLE DATA; Schema: public; Owner: -
+--
+
+
+
+--
+-- Data for Name: ProjectAccess; Type: TABLE DATA; Schema: public; Owner: -
+--
+
+
+
+--
+-- Data for Name: ProjectEvent; Type: TABLE DATA; Schema: public; Owner: -
+--
+
+
+
+--
+-- Data for Name: ProjectMember; Type: TABLE DATA; Schema: public; Owner: -
+--
+
+
+
+--
+-- Data for Name: ProjectType; Type: TABLE DATA; Schema: public; Owner: -
+--
+
+INSERT INTO public."ProjectType" VALUES (1, 'LAWS', 'القوانين', 'A', 'ق', 1, false);
+INSERT INTO public."ProjectType" VALUES (2, 'EMIRI_DECREES', 'المراسيم الأميرية', 'A', 'م', 2, true);
+INSERT INTO public."ProjectType" VALUES (3, 'RULER', 'حاكم أبوظبي', 'A', 'ح', 3, false);
+INSERT INTO public."ProjectType" VALUES (4, 'CHAIRMAN_DECISIONS', 'قرارات رئيس المجلس التنفيذي', 'A', 'ر', 4, true);
+INSERT INTO public."ProjectType" VALUES (5, 'COUNCIL_DECISIONS', 'قرارات المجلس التنفيذي', 'A', 'ت', 5, true);
+INSERT INTO public."ProjectType" VALUES (6, 'REGULATIONS', 'اللوائح', 'A', 'ل', 6, false);
+INSERT INTO public."ProjectType" VALUES (7, 'POLICIES', 'السياسات', 'A', 'س', 7, false);
+INSERT INTO public."ProjectType" VALUES (8, 'GUIDES', 'الأدلة', 'A', 'د', 8, false);
+INSERT INTO public."ProjectType" VALUES (9, 'CIRCULARS', 'التعاميم', 'A', 'ع', 9, false);
+INSERT INTO public."ProjectType" VALUES (10, 'INTERNAL', 'تشريعات داخلية في المكتب', 'A', 'ن', 10, false);
+INSERT INTO public."ProjectType" VALUES (11, 'OTHER', 'موضوعات أخرى', 'A', 'خ', 11, false);
+INSERT INTO public."ProjectType" VALUES (12, 'MEETINGS', 'الاجتماعات', 'B', 'اج', 12, false);
+INSERT INTO public."ProjectType" VALUES (13, 'STUDIES', 'الدراسات المقارنة', 'C', 'در', 13, false);
+INSERT INTO public."ProjectType" VALUES (14, 'SOLUTIONS', 'الحلول القانونية المبتكرة', 'C', 'حل', 14, false);
+
+
+--
+-- Data for Name: RefCounter; Type: TABLE DATA; Schema: public; Owner: -
+--
+
+
+
+--
+-- Data for Name: Round; Type: TABLE DATA; Schema: public; Owner: -
+--
+
+
+
+--
+-- Data for Name: Sector; Type: TABLE DATA; Schema: public; Owner: -
+--
+
+
+
+--
+-- Data for Name: SlaRule; Type: TABLE DATA; Schema: public; Owner: -
+--
+
+INSERT INTO public."SlaRule" VALUES (1, 1, NULL, 20);
+INSERT INTO public."SlaRule" VALUES (2, 2, NULL, 20);
+INSERT INTO public."SlaRule" VALUES (3, 2, 'NON_LEGISLATIVE', 5);
+INSERT INTO public."SlaRule" VALUES (4, 3, NULL, 20);
+INSERT INTO public."SlaRule" VALUES (5, 4, NULL, 20);
+INSERT INTO public."SlaRule" VALUES (6, 4, 'NON_LEGISLATIVE', 5);
+INSERT INTO public."SlaRule" VALUES (7, 5, NULL, 20);
+INSERT INTO public."SlaRule" VALUES (8, 5, 'NON_LEGISLATIVE', 5);
+INSERT INTO public."SlaRule" VALUES (9, 6, NULL, 20);
+INSERT INTO public."SlaRule" VALUES (10, 7, NULL, 20);
+INSERT INTO public."SlaRule" VALUES (11, 8, NULL, 20);
+INSERT INTO public."SlaRule" VALUES (12, 9, NULL, 20);
+INSERT INTO public."SlaRule" VALUES (13, 10, NULL, 20);
+
+
+--
+-- Data for Name: Status; Type: TABLE DATA; Schema: public; Owner: -
+--
+
+INSERT INTO public."Status" VALUES (1, 'UNDER_STUDY', 'قيد الدراسة', 'OFFICE', 1);
+INSERT INTO public."Status" VALUES (2, 'IN_PROGRESS', 'قيد الإجراء', 'OFFICE', 2);
+INSERT INTO public."Status" VALUES (3, 'WITH_ENTITY', 'مع الجهة', 'ENTITY', 3);
+INSERT INTO public."Status" VALUES (4, 'WITH_SECTOR', 'مع القطاع', 'SECTOR', 4);
+INSERT INTO public."Status" VALUES (5, 'STOPPED', 'موقوف', 'STOPPED', 5);
+INSERT INTO public."Status" VALUES (6, 'CLOSED', 'مغلق', 'CLOSED', 6);
+INSERT INTO public."Status" VALUES (7, 'ISSUED', 'صدر', 'CLOSED', 7);
+INSERT INTO public."Status" VALUES (8, 'FINISHED', 'انتهى', 'CLOSED', 8);
+
+
+--
+-- Data for Name: TeamMember; Type: TABLE DATA; Schema: public; Owner: -
+--
+
+
+
+--
+-- Data for Name: User; Type: TABLE DATA; Schema: public; Owner: -
+--
+
+INSERT INTO public."User" VALUES (1, NULL, 'agent@system.local', 'المساعد الذكي', 'ASSISTANT', true, '2026-11-09 07:06:43.632');
+
+
+--
+-- Data for Name: _prisma_migrations; Type: TABLE DATA; Schema: public; Owner: -
+--
+
+INSERT INTO public._prisma_migrations VALUES ('b26f07c9-be66-468b-a25e-d792d59b5099', 'efe475cfd673b24c69c372f6ccaea4ff334cbee95d11583eef807117b56381cc', '2026-11-09 07:06:42.948373+00', '20261105095210_init', NULL, NULL, '2026-11-09 07:06:42.889601+00', 1);
+INSERT INTO public._prisma_migrations VALUES ('718ed975-5561-4ce5-8662-4b9650e369a2', 'e4406aa0fa3f7b5003327dfd00dd3cccb91a0e55844532d102220f235ae0a427', '2026-11-09 07:06:42.956303+00', '20261106053011_inbound_email', NULL, NULL, '2026-11-09 07:06:42.949015+00', 1);
+
+
+--
+-- Name: AuditLog_id_seq; Type: SEQUENCE SET; Schema: public; Owner: -
+--
+
+SELECT pg_catalog.setval('public."AuditLog_id_seq"', 1, false);
+
+
+--
+-- Name: Channel_id_seq; Type: SEQUENCE SET; Schema: public; Owner: -
+--
+
+SELECT pg_catalog.setval('public."Channel_id_seq"', 6, true);
+
+
+--
+-- Name: Entity_id_seq; Type: SEQUENCE SET; Schema: public; Owner: -
+--
+
+SELECT pg_catalog.setval('public."Entity_id_seq"', 75, true);
+
+
+--
+-- Name: InboundEmail_id_seq; Type: SEQUENCE SET; Schema: public; Owner: -
+--
+
+SELECT pg_catalog.setval('public."InboundEmail_id_seq"', 1, false);
+
+
+--
+-- Name: ProjectEvent_id_seq; Type: SEQUENCE SET; Schema: public; Owner: -
+--
+
+SELECT pg_catalog.setval('public."ProjectEvent_id_seq"', 1, false);
+
+
+--
+-- Name: ProjectType_id_seq; Type: SEQUENCE SET; Schema: public; Owner: -
+--
+
+SELECT pg_catalog.setval('public."ProjectType_id_seq"', 14, true);
+
+
+--
+-- Name: Project_id_seq; Type: SEQUENCE SET; Schema: public; Owner: -
+--
+
+SELECT pg_catalog.setval('public."Project_id_seq"', 1, false);
+
+
+--
+-- Name: Round_id_seq; Type: SEQUENCE SET; Schema: public; Owner: -
+--
+
+SELECT pg_catalog.setval('public."Round_id_seq"', 1, false);
+
+
+--
+-- Name: Sector_id_seq; Type: SEQUENCE SET; Schema: public; Owner: -
+--
+
+SELECT pg_catalog.setval('public."Sector_id_seq"', 1, false);
+
+
+--
+-- Name: SlaRule_id_seq; Type: SEQUENCE SET; Schema: public; Owner: -
+--
+
+SELECT pg_catalog.setval('public."SlaRule_id_seq"', 13, true);
+
+
+--
+-- Name: Status_id_seq; Type: SEQUENCE SET; Schema: public; Owner: -
+--
+
+SELECT pg_catalog.setval('public."Status_id_seq"', 8, true);
+
+
+--
+-- Name: TeamMember_id_seq; Type: SEQUENCE SET; Schema: public; Owner: -
+--
+
+SELECT pg_catalog.setval('public."TeamMember_id_seq"', 1, false);
+
+
+--
+-- Name: User_id_seq; Type: SEQUENCE SET; Schema: public; Owner: -
+--
+
+SELECT pg_catalog.setval('public."User_id_seq"', 1, true);
+
+
+--
+-- Name: AuditLog AuditLog_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public."AuditLog"
+    ADD CONSTRAINT "AuditLog_pkey" PRIMARY KEY (id);
+
+
+--
+-- Name: Channel Channel_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public."Channel"
+    ADD CONSTRAINT "Channel_pkey" PRIMARY KEY (id);
+
+
+--
+-- Name: Entity Entity_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public."Entity"
+    ADD CONSTRAINT "Entity_pkey" PRIMARY KEY (id);
+
+
+--
+-- Name: Holiday Holiday_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public."Holiday"
+    ADD CONSTRAINT "Holiday_pkey" PRIMARY KEY (date);
+
+
+--
+-- Name: InboundEmail InboundEmail_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public."InboundEmail"
+    ADD CONSTRAINT "InboundEmail_pkey" PRIMARY KEY (id);
+
+
+--
+-- Name: ProjectAccess ProjectAccess_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public."ProjectAccess"
+    ADD CONSTRAINT "ProjectAccess_pkey" PRIMARY KEY ("projectId", "userId");
+
+
+--
+-- Name: ProjectEvent ProjectEvent_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public."ProjectEvent"
+    ADD CONSTRAINT "ProjectEvent_pkey" PRIMARY KEY (id);
+
+
+--
+-- Name: ProjectMember ProjectMember_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public."ProjectMember"
+    ADD CONSTRAINT "ProjectMember_pkey" PRIMARY KEY ("projectId", "teamMemberId");
+
+
+--
+-- Name: ProjectType ProjectType_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public."ProjectType"
+    ADD CONSTRAINT "ProjectType_pkey" PRIMARY KEY (id);
+
+
+--
+-- Name: Project Project_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public."Project"
+    ADD CONSTRAINT "Project_pkey" PRIMARY KEY (id);
+
+
+--
+-- Name: RefCounter RefCounter_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public."RefCounter"
+    ADD CONSTRAINT "RefCounter_pkey" PRIMARY KEY (prefix, year);
+
+
+--
+-- Name: Round Round_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public."Round"
+    ADD CONSTRAINT "Round_pkey" PRIMARY KEY (id);
+
+
+--
+-- Name: Sector Sector_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public."Sector"
+    ADD CONSTRAINT "Sector_pkey" PRIMARY KEY (id);
+
+
+--
+-- Name: SlaRule SlaRule_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public."SlaRule"
+    ADD CONSTRAINT "SlaRule_pkey" PRIMARY KEY (id);
+
+
+--
+-- Name: Status Status_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public."Status"
+    ADD CONSTRAINT "Status_pkey" PRIMARY KEY (id);
+
+
+--
+-- Name: TeamMember TeamMember_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public."TeamMember"
+    ADD CONSTRAINT "TeamMember_pkey" PRIMARY KEY (id);
+
+
+--
+-- Name: User User_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public."User"
+    ADD CONSTRAINT "User_pkey" PRIMARY KEY (id);
+
+
+--
+-- Name: _prisma_migrations _prisma_migrations_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public._prisma_migrations
+    ADD CONSTRAINT _prisma_migrations_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: AuditLog_entity_entityId_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX "AuditLog_entity_entityId_idx" ON public."AuditLog" USING btree (entity, "entityId");
+
+
+--
+-- Name: Channel_nameAr_key; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX "Channel_nameAr_key" ON public."Channel" USING btree ("nameAr");
+
+
+--
+-- Name: Entity_nameAr_key; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX "Entity_nameAr_key" ON public."Entity" USING btree ("nameAr");
+
+
+--
+-- Name: InboundEmail_messageId_key; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX "InboundEmail_messageId_key" ON public."InboundEmail" USING btree ("messageId");
+
+
+--
+-- Name: InboundEmail_status_createdAt_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX "InboundEmail_status_createdAt_idx" ON public."InboundEmail" USING btree (status, "createdAt");
+
+
+--
+-- Name: ProjectEvent_projectId_createdAt_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX "ProjectEvent_projectId_createdAt_idx" ON public."ProjectEvent" USING btree ("projectId", "createdAt");
+
+
+--
+-- Name: ProjectType_code_key; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX "ProjectType_code_key" ON public."ProjectType" USING btree (code);
+
+
+--
+-- Name: ProjectType_nameAr_key; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX "ProjectType_nameAr_key" ON public."ProjectType" USING btree ("nameAr");
+
+
+--
+-- Name: ProjectType_refPrefix_key; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX "ProjectType_refPrefix_key" ON public."ProjectType" USING btree ("refPrefix");
+
+
+--
+-- Name: Project_entityId_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX "Project_entityId_idx" ON public."Project" USING btree ("entityId");
+
+
+--
+-- Name: Project_ref_key; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX "Project_ref_key" ON public."Project" USING btree (ref);
+
+
+--
+-- Name: Project_statusId_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX "Project_statusId_idx" ON public."Project" USING btree ("statusId");
+
+
+--
+-- Name: Project_typeId_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX "Project_typeId_idx" ON public."Project" USING btree ("typeId");
+
+
+--
+-- Name: Round_projectId_number_key; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX "Round_projectId_number_key" ON public."Round" USING btree ("projectId", number);
+
+
+--
+-- Name: Sector_nameAr_key; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX "Sector_nameAr_key" ON public."Sector" USING btree ("nameAr");
+
+
+--
+-- Name: SlaRule_typeId_nature_key; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX "SlaRule_typeId_nature_key" ON public."SlaRule" USING btree ("typeId", nature);
+
+
+--
+-- Name: Status_code_key; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX "Status_code_key" ON public."Status" USING btree (code);
+
+
+--
+-- Name: Status_nameAr_key; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX "Status_nameAr_key" ON public."Status" USING btree ("nameAr");
+
+
+--
+-- Name: TeamMember_email_key; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX "TeamMember_email_key" ON public."TeamMember" USING btree (email);
+
+
+--
+-- Name: TeamMember_nameAr_key; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX "TeamMember_nameAr_key" ON public."TeamMember" USING btree ("nameAr");
+
+
+--
+-- Name: TeamMember_userId_key; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX "TeamMember_userId_key" ON public."TeamMember" USING btree ("userId");
+
+
+--
+-- Name: User_email_key; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX "User_email_key" ON public."User" USING btree (email);
+
+
+--
+-- Name: User_entraOid_key; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX "User_entraOid_key" ON public."User" USING btree ("entraOid");
+
+
+--
+-- Name: AuditLog AuditLog_userId_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public."AuditLog"
+    ADD CONSTRAINT "AuditLog_userId_fkey" FOREIGN KEY ("userId") REFERENCES public."User"(id) ON UPDATE CASCADE ON DELETE SET NULL;
+
+
+--
+-- Name: InboundEmail InboundEmail_projectId_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public."InboundEmail"
+    ADD CONSTRAINT "InboundEmail_projectId_fkey" FOREIGN KEY ("projectId") REFERENCES public."Project"(id) ON UPDATE CASCADE ON DELETE SET NULL;
+
+
+--
+-- Name: InboundEmail InboundEmail_reviewedById_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public."InboundEmail"
+    ADD CONSTRAINT "InboundEmail_reviewedById_fkey" FOREIGN KEY ("reviewedById") REFERENCES public."User"(id) ON UPDATE CASCADE ON DELETE SET NULL;
+
+
+--
+-- Name: ProjectAccess ProjectAccess_grantedById_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public."ProjectAccess"
+    ADD CONSTRAINT "ProjectAccess_grantedById_fkey" FOREIGN KEY ("grantedById") REFERENCES public."User"(id) ON UPDATE CASCADE ON DELETE SET NULL;
+
+
+--
+-- Name: ProjectAccess ProjectAccess_projectId_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public."ProjectAccess"
+    ADD CONSTRAINT "ProjectAccess_projectId_fkey" FOREIGN KEY ("projectId") REFERENCES public."Project"(id) ON UPDATE CASCADE ON DELETE CASCADE;
+
+
+--
+-- Name: ProjectAccess ProjectAccess_userId_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public."ProjectAccess"
+    ADD CONSTRAINT "ProjectAccess_userId_fkey" FOREIGN KEY ("userId") REFERENCES public."User"(id) ON UPDATE CASCADE ON DELETE RESTRICT;
+
+
+--
+-- Name: ProjectEvent ProjectEvent_actorUserId_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public."ProjectEvent"
+    ADD CONSTRAINT "ProjectEvent_actorUserId_fkey" FOREIGN KEY ("actorUserId") REFERENCES public."User"(id) ON UPDATE CASCADE ON DELETE SET NULL;
+
+
+--
+-- Name: ProjectEvent ProjectEvent_projectId_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public."ProjectEvent"
+    ADD CONSTRAINT "ProjectEvent_projectId_fkey" FOREIGN KEY ("projectId") REFERENCES public."Project"(id) ON UPDATE CASCADE ON DELETE CASCADE;
+
+
+--
+-- Name: ProjectMember ProjectMember_projectId_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public."ProjectMember"
+    ADD CONSTRAINT "ProjectMember_projectId_fkey" FOREIGN KEY ("projectId") REFERENCES public."Project"(id) ON UPDATE CASCADE ON DELETE CASCADE;
+
+
+--
+-- Name: ProjectMember ProjectMember_teamMemberId_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public."ProjectMember"
+    ADD CONSTRAINT "ProjectMember_teamMemberId_fkey" FOREIGN KEY ("teamMemberId") REFERENCES public."TeamMember"(id) ON UPDATE CASCADE ON DELETE RESTRICT;
+
+
+--
+-- Name: Project Project_channelId_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public."Project"
+    ADD CONSTRAINT "Project_channelId_fkey" FOREIGN KEY ("channelId") REFERENCES public."Channel"(id) ON UPDATE CASCADE ON DELETE SET NULL;
+
+
+--
+-- Name: Project Project_entityId_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public."Project"
+    ADD CONSTRAINT "Project_entityId_fkey" FOREIGN KEY ("entityId") REFERENCES public."Entity"(id) ON UPDATE CASCADE ON DELETE SET NULL;
+
+
+--
+-- Name: Project Project_sectorId_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public."Project"
+    ADD CONSTRAINT "Project_sectorId_fkey" FOREIGN KEY ("sectorId") REFERENCES public."Sector"(id) ON UPDATE CASCADE ON DELETE SET NULL;
+
+
+--
+-- Name: Project Project_statusId_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public."Project"
+    ADD CONSTRAINT "Project_statusId_fkey" FOREIGN KEY ("statusId") REFERENCES public."Status"(id) ON UPDATE CASCADE ON DELETE RESTRICT;
+
+
+--
+-- Name: Project Project_typeId_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public."Project"
+    ADD CONSTRAINT "Project_typeId_fkey" FOREIGN KEY ("typeId") REFERENCES public."ProjectType"(id) ON UPDATE CASCADE ON DELETE RESTRICT;
+
+
+--
+-- Name: Round Round_projectId_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public."Round"
+    ADD CONSTRAINT "Round_projectId_fkey" FOREIGN KEY ("projectId") REFERENCES public."Project"(id) ON UPDATE CASCADE ON DELETE CASCADE;
+
+
+--
+-- Name: SlaRule SlaRule_typeId_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public."SlaRule"
+    ADD CONSTRAINT "SlaRule_typeId_fkey" FOREIGN KEY ("typeId") REFERENCES public."ProjectType"(id) ON UPDATE CASCADE ON DELETE RESTRICT;
+
+
+--
+-- Name: TeamMember TeamMember_userId_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public."TeamMember"
+    ADD CONSTRAINT "TeamMember_userId_fkey" FOREIGN KEY ("userId") REFERENCES public."User"(id) ON UPDATE CASCADE ON DELETE SET NULL;
+
+
+--
+-- PostgreSQL database dump complete
+--
+
+
+
+-- Test mode only: lets the n8n workflow write to the tracker database directly, before the
+-- backend API is deployed. Same tables as the backend, so the data stays when the API arrives.
+-- The rules follow the backend's /api/agent/email-updates (simplified); once the API runs,
+-- switch to n8n/mailbox-ingestion.workflow.json and drop these functions:
+--   DROP FUNCTION tracker_agent_context(); DROP FUNCTION tracker_ingest_email(jsonb, numeric);
+
+-- Lists the model needs to classify and match an email.
+CREATE OR REPLACE FUNCTION tracker_agent_context() RETURNS jsonb LANGUAGE sql STABLE AS $$
+  SELECT jsonb_build_object(
+    'types', (SELECT jsonb_agg(jsonb_build_object('code', code, 'nameAr', "nameAr", 'hasNature', "hasNature") ORDER BY "sortOrder") FROM "ProjectType"),
+    'statuses', (SELECT jsonb_agg(jsonb_build_object('code', code, 'nameAr', "nameAr") ORDER BY "sortOrder") FROM "Status"),
+    'entities', (SELECT jsonb_agg("nameAr" ORDER BY "nameAr") FROM "Entity" WHERE active),
+    'channels', (SELECT jsonb_agg("nameAr") FROM "Channel" WHERE active),
+    'projects', COALESCE((
+      SELECT jsonb_agg(jsonb_build_object('ref', p.ref, 'title', p.title, 'type', t.code, 'entity', e."nameAr", 'status', s.code))
+      FROM (SELECT * FROM "Project" ORDER BY "updatedAt" DESC LIMIT 400) p
+      JOIN "ProjectType" t ON t.id = p."typeId"
+      JOIN "Status" s ON s.id = p."statusId"
+      LEFT JOIN "Entity" e ON e.id = p."entityId"
+      WHERE s.holder <> 'CLOSED' OR p."updatedAt" > now() - interval '90 days'), '[]'::jsonb)
+  );
+$$;
+
+-- Records one email (once per message id) and applies the model's extraction when it is
+-- confident and complete; otherwise leaves it PENDING_REVIEW with the reasons.
+CREATE OR REPLACE FUNCTION tracker_ingest_email(payload jsonb, auto_apply numeric DEFAULT 0.85) RETURNS jsonb
+LANGUAGE plpgsql AS $$
+DECLARE
+  em jsonb := payload->'email';
+  x jsonb := payload->'extraction';
+  intent text := CASE WHEN jsonb_typeof(x) = 'object' THEN x->>'intent' END;
+  conf numeric := CASE WHEN jsonb_typeof(x->'confidence') = 'number' THEN (x->>'confidence')::numeric ELSE 0 END;
+  pr jsonb := COALESCE(x->'project', '{}');
+  up jsonb := COALESCE(x->'update', '{}');
+  email_day date := ((em->>'receivedAt')::timestamptz AT TIME ZONE 'Asia/Dubai')::date;
+  today date := (now() AT TIME ZONE 'Asia/Dubai')::date;
+  reasons text[] := '{}';
+  v_email_id int; v_agent int; v_type "ProjectType"%ROWTYPE; v_status_id int; v_status_name text;
+  v_entity int; v_channel int; v_project "Project"%ROWTYPE; v_ref text; v_n int; v_last "Round"%ROWTYPE;
+  v_received date; v_replied date; v_old_status text;
+BEGIN
+  SELECT id INTO v_email_id FROM "InboundEmail" WHERE "messageId" = em->>'messageId';
+  IF FOUND THEN
+    RETURN jsonb_build_object('duplicate', true, 'id', v_email_id);
+  END IF;
+
+  INSERT INTO "InboundEmail" ("messageId", "fromAddress", subject, "receivedAt", "bodyText", model, extraction, confidence, intent, status, reason)
+  VALUES (em->>'messageId', COALESCE(em->>'from', ''), COALESCE(em->>'subject', ''), (em->>'receivedAt')::timestamptz,
+          left(em->>'bodyText', 20000), payload->>'model', x, CASE WHEN x IS NULL THEN NULL ELSE conf END, intent,
+          'FAILED', COALESCE(payload->>'error', 'لا توجد مخرجات من النموذج'))
+  RETURNING id INTO v_email_id;
+  IF x IS NULL OR intent IS NULL OR intent NOT IN ('new_project', 'update_project', 'not_relevant') THEN
+    RETURN jsonb_build_object('id', v_email_id, 'status', 'FAILED');
+  END IF;
+
+  IF intent = 'not_relevant' THEN
+    UPDATE "InboundEmail" SET status = CASE WHEN conf >= auto_apply THEN 'IGNORED' ELSE 'PENDING_REVIEW' END::"EmailStatus",
+      reason = COALESCE(x->>'reason', 'غير متعلق بمشروع') WHERE id = v_email_id;
+    RETURN jsonb_build_object('id', v_email_id, 'status', CASE WHEN conf >= auto_apply THEN 'IGNORED' ELSE 'PENDING_REVIEW' END);
+  END IF;
+
+  -- Check everything before changing anything.
+  -- Dates must be YYYY-MM-DD; anything else (e.g. 05/11/2026, which is ambiguous) goes to review.
+  IF NULLIF(up->>'receivedAt', '') IS NOT NULL THEN
+    IF up->>'receivedAt' ~ '^\d{4}-\d{2}-\d{2}$' THEN
+      BEGIN v_received := (up->>'receivedAt')::date; EXCEPTION WHEN others THEN reasons := reasons || ('تاريخ ورود غير صالح: ' || (up->>'receivedAt')); END;
+    ELSE reasons := reasons || ('تاريخ ورود غير صالح: ' || (up->>'receivedAt')); END IF;
+  END IF;
+  IF NULLIF(up->>'repliedAt', '') IS NOT NULL THEN
+    IF up->>'repliedAt' ~ '^\d{4}-\d{2}-\d{2}$' THEN
+      BEGIN v_replied := (up->>'repliedAt')::date; EXCEPTION WHEN others THEN reasons := reasons || ('تاريخ رد غير صالح: ' || (up->>'repliedAt')); END;
+    ELSE reasons := reasons || ('تاريخ رد غير صالح: ' || (up->>'repliedAt')); END IF;
+  END IF;
+  IF v_received > today OR v_replied > today THEN reasons := reasons || 'تاريخ في المستقبل'::text; END IF;
+  IF NULLIF(up->>'statusCode', '') IS NOT NULL THEN
+    SELECT id, "nameAr" INTO v_status_id, v_status_name FROM "Status" WHERE code = up->>'statusCode';
+    IF NOT FOUND THEN reasons := reasons || ('حالة غير معروفة: ' || (up->>'statusCode')); END IF;
+  END IF;
+  IF conf < auto_apply THEN reasons := reasons || format('ثقة النموذج %s أقل من %s', conf, auto_apply); END IF;
+
+  IF intent = 'new_project' THEN
+    IF NULLIF(pr->>'title', '') IS NULL THEN reasons := reasons || 'لا يوجد عنوان للمشروع'::text; END IF;
+    SELECT * INTO v_type FROM "ProjectType" WHERE code = pr->>'typeCode';
+    IF NOT FOUND THEN reasons := reasons || ('نوع المشروع غير معروف: ' || COALESCE(pr->>'typeCode', '—')); END IF;
+    IF NULLIF(pr->>'entityName', '') IS NOT NULL THEN
+      SELECT id INTO v_entity FROM "Entity" WHERE "nameAr" = btrim(regexp_replace(pr->>'entityName', '\s+', ' ', 'g'));
+      IF NOT FOUND THEN reasons := reasons || ('الجهة غير موجودة في القائمة: ' || (pr->>'entityName')); END IF;
+    END IF;
+    IF x->'confidentialHint' = 'true'::jsonb THEN reasons := reasons || 'قد يكون المشروع سرياً؛ يلزم تحديد قائمة الاطلاع'::text; END IF;
+  ELSE
+    SELECT * INTO v_project FROM "Project" WHERE ref = x->>'matchRef';
+    IF NOT FOUND THEN reasons := reasons || ('المرجع غير موجود: ' || COALESCE(x->>'matchRef', '—')); END IF;
+  END IF;
+
+  IF array_length(reasons, 1) > 0 THEN
+    UPDATE "InboundEmail" SET status = 'PENDING_REVIEW', reason = array_to_string(reasons, ' · '), "projectId" = v_project.id WHERE id = v_email_id;
+    RETURN jsonb_build_object('id', v_email_id, 'status', 'PENDING_REVIEW', 'reason', array_to_string(reasons, ' · '));
+  END IF;
+
+  SELECT id INTO v_agent FROM "User" WHERE email = 'agent@system.local';
+
+  IF intent = 'new_project' THEN
+    SELECT id INTO v_channel FROM "Channel" WHERE "nameAr" = COALESCE(pr->>'channelName', 'البريد الإلكتروني');
+    IF NOT FOUND THEN SELECT id INTO v_channel FROM "Channel" WHERE "nameAr" = 'البريد الإلكتروني'; END IF;
+    v_received := COALESCE(v_received, email_day);
+    INSERT INTO "RefCounter" (prefix, year, last) VALUES (v_type."refPrefix", extract(year FROM v_received)::int, 1)
+      ON CONFLICT (prefix, year) DO UPDATE SET last = "RefCounter".last + 1 RETURNING last INTO v_n;
+    v_ref := format('%s-%s-%s', v_type."refPrefix", extract(year FROM v_received)::int, lpad(v_n::text, 4, '0'));
+    INSERT INTO "Project" (ref, title, "typeId", "statusId", "entityId", "channelId", nature, "firstReceivedAt", "lastAction", "updatedAt")
+    VALUES (v_ref, btrim(pr->>'title'), v_type.id, COALESCE(v_status_id, (SELECT id FROM "Status" WHERE code = 'UNDER_STUDY')),
+            v_entity, v_channel, CASE WHEN v_type."hasNature" AND pr->>'nature' IN ('LEGISLATIVE', 'NON_LEGISLATIVE') THEN (pr->>'nature')::"Nature" END,
+            v_received, NULLIF(up->>'action', ''), now())
+    RETURNING * INTO v_project;
+    INSERT INTO "Round" ("projectId", number, "receivedAt", "repliedAt") VALUES (v_project.id, 1, v_received, CASE WHEN v_replied >= v_received THEN v_replied END);
+    INSERT INTO "ProjectEvent" ("projectId", kind, text, source, "actorUserId", "emailId")
+    VALUES (v_project.id, 'CREATED', 'أُنشئ المشروع ' || v_ref, 'AGENT', v_agent, v_email_id);
+  ELSE
+    SELECT * INTO v_last FROM "Round" WHERE "projectId" = v_project.id ORDER BY number DESC LIMIT 1;
+    -- A reply closes the open round; a new receipt opens the next one.
+    IF v_replied IS NOT NULL AND v_last.id IS NOT NULL AND v_last."repliedAt" IS NULL AND v_replied >= v_last."receivedAt" THEN
+      UPDATE "Round" SET "repliedAt" = v_replied WHERE id = v_last.id;
+      INSERT INTO "ProjectEvent" ("projectId", kind, text, data, source, "actorUserId", "emailId")
+      VALUES (v_project.id, 'ROUND_REPLIED', format('تم الرد على الجولة %s بتاريخ %s', v_last.number, v_replied),
+              jsonb_build_object('number', v_last.number, 'repliedAt', v_replied), 'AGENT', v_agent, v_email_id);
+      v_last."repliedAt" := v_replied;
+    END IF;
+    IF v_received IS NOT NULL AND (v_last.id IS NULL OR (v_last."repliedAt" IS NOT NULL AND v_received >= v_last."repliedAt")) THEN
+      v_n := COALESCE(v_last.number, 0) + 1;
+      INSERT INTO "Round" ("projectId", number, "receivedAt") VALUES (v_project.id, v_n, v_received);
+      INSERT INTO "ProjectEvent" ("projectId", kind, text, data, source, "actorUserId", "emailId")
+      VALUES (v_project.id, 'ROUND_OPENED', format('ورد المشروع (الجولة %s) بتاريخ %s', v_n, v_received),
+              jsonb_build_object('number', v_n, 'receivedAt', v_received), 'AGENT', v_agent, v_email_id);
+    END IF;
+    IF v_status_id IS NOT NULL AND v_status_id <> v_project."statusId" THEN
+      SELECT "nameAr" INTO v_old_status FROM "Status" WHERE id = v_project."statusId";
+      INSERT INTO "ProjectEvent" ("projectId", kind, text, source, "actorUserId", "emailId")
+      VALUES (v_project.id, 'STATUS_CHANGED', format('تغيّرت الحالة من «%s» إلى «%s»', v_old_status, v_status_name), 'AGENT', v_agent, v_email_id);
+    END IF;
+    UPDATE "Project" SET "statusId" = COALESCE(v_status_id, "statusId"), "lastAction" = COALESCE(NULLIF(up->>'action', ''), "lastAction"),
+      "firstReceivedAt" = COALESCE("firstReceivedAt", v_received), "updatedAt" = now()
+    WHERE id = v_project.id;
+    v_ref := v_project.ref;
+  END IF;
+
+  IF NULLIF(up->>'action', '') IS NOT NULL THEN
+    INSERT INTO "ProjectEvent" ("projectId", kind, text, source, "actorUserId", "emailId")
+    VALUES (v_project.id, 'ACTION', up->>'action', 'AGENT', v_agent, v_email_id);
+  END IF;
+  UPDATE "InboundEmail" SET status = 'APPLIED', reason = x->>'reason', "projectId" = v_project.id, "finalExtraction" = x WHERE id = v_email_id;
+  RETURN jsonb_build_object('id', v_email_id, 'status', 'APPLIED', 'projectRef', v_ref);
+END;
+$$;

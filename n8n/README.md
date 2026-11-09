@@ -35,3 +35,26 @@ In n8n: **Workflows → Create workflow**, then paste the file's contents onto t
 - The tracker decides what to apply. Low confidence, an unknown entity or type, a reference that does not exist, or a possibly confidential new project all go to the review queue.
 - If the model's answer is not valid JSON, the email is still sent with the error and appears in the review queue as FAILED.
 - The secret sits in the Config node. Restrict who can open this workflow in n8n.
+
+## mailbox-test-postgres.workflow.json · وضع الاختبار (بدون الخادم)
+
+Test mode: the same mailbox and DeepSeek steps, but the result is written straight to PostgreSQL through the n8n Postgres node. Use it to try the mailbox and the model before the backend is deployed. Regenerate with `python3 n8n/tools/build-postgres-test-workflow.py` (it copies the prompt and schema from the backend code).
+
+1. Create an empty database, for example `CREATE DATABASE legal_tracker;`, and run [`db/tracker-test-setup.sql`](../db/tracker-test-setup.sql) in it once (pgAdmin, DBeaver, psql, or an n8n Postgres node with "Execute a SQL query"). It creates the tables, the workbook lists and two functions, `tracker_agent_context()` and `tracker_ingest_email()`.
+2. In n8n, create a Postgres credential for that database and pick it in **Load lists** and **Save to tracker database**.
+3. Outlook and DeepSeek credentials and the **Config** node as above (no backend address or secret needed).
+4. Send a test email and click **Execute workflow**.
+
+Useful queries:
+
+```sql
+-- What happened to each email
+SELECT id, "receivedAt", subject, status, intent, confidence, reason FROM "InboundEmail" ORDER BY id DESC;
+-- Projects created or updated
+SELECT p.ref, p.title, s."nameAr" AS status, e."nameAr" AS entity, p."lastAction" FROM "Project" p
+  JOIN "Status" s ON s.id = p."statusId" LEFT JOIN "Entity" e ON e.id = p."entityId" ORDER BY p."updatedAt" DESC;
+-- What the model proposed for emails waiting for review
+SELECT id, subject, reason, jsonb_pretty(extraction) FROM "InboundEmail" WHERE status = 'PENDING_REVIEW';
+```
+
+Limits of test mode: no review screen yet (read the queue with the query above), entity names must match the list exactly, and confidentiality is not managed. When the backend runs on the same database, switch to `mailbox-ingestion.workflow.json`; the data stays.
