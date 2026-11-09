@@ -7,7 +7,7 @@ Built and tested on n8n 2.27.5. To change it, edit `tools/build-mailbox-workflow
 ```
 Every 10 minutes → Config → sign → Get prompt and lists (tracker)
   → Read unread emails (Graph) → One item per email → Build model request
-  → Ask DeepSeek (SGLang) → Prepare tracker update → sign → Send to tracker → Mark email as read
+  → Ask DeepSeek (OpenAI node → SGLang) → Prepare tracker update → sign → Send to tracker → Mark email as read
 ```
 
 ### Import
@@ -22,11 +22,15 @@ In n8n: **Workflows → Create workflow**, then paste the file's contents onto t
    - `agentSecret`: the same value as `AGENT_WEBHOOK_SECRET`.
    - `mailbox`: `me` when the Outlook credential is signed in as the tracker mailbox; `users/legal-tracker@yourdomain.gov.ae` for a shared mailbox.
    - `folder`: `inbox`, or a folder id.
-   - `llmUrl`: your SGLang address ending in `/v1/chat/completions`.
    - `llmModel`: `deepseek-ai/DeepSeek-V4.1-Flash-101`.
    - `batchSize`: emails per run (default 10).
 3. **Read unread emails** and **Mark email as read**: choose a *Microsoft Outlook OAuth2 API* credential. It needs `Mail.ReadWrite` (and `Mail.ReadWrite.Shared` for a shared mailbox).
-4. **Ask DeepSeek**: choose a *Header Auth* credential with name `Authorization` and value `Bearer <key>`, or set Authentication to *None* if SGLang has no key.
+4. **Ask DeepSeek** is the n8n **OpenAI** node. Create an *OpenAI* credential (Credentials → Create → OpenAI):
+   - **API Key**: your SGLang key, or any text (for example `none`) if SGLang has no key.
+   - **Base URL**: your SGLang address ending in `/v1`, for example `http://sglang.internal:30000/v1`.
+   - Leave Organization ID empty. Pick this credential in the node.
+
+   The node is kept at version 1.8 on purpose: it calls `/v1/chat/completions`, which SGLang serves. The newer OpenAI node version calls OpenAI's Responses API instead. JSON output is switched on, and the JSON schema is written into the prompt.
 5. Click **Execute workflow** once and check the tracker (`/api/review`, the project list), then **Activate**.
 
 ### Behaviour
@@ -42,7 +46,7 @@ Test mode: the same mailbox and DeepSeek steps, but the result is written straig
 
 1. Create an empty database, for example `CREATE DATABASE legal_tracker;`, and run [`db/tracker-test-setup.sql`](../db/tracker-test-setup.sql) in it once (pgAdmin, DBeaver, psql, or an n8n Postgres node with "Execute a SQL query"). It creates the tables, the workbook lists and two functions, `tracker_agent_context()` and `tracker_ingest_email()`.
 2. In n8n, create a Postgres credential for that database and pick it in **Load lists** and **Save to tracker database**.
-3. Outlook and DeepSeek credentials and the **Config** node as above (no backend address or secret needed).
+3. Outlook and OpenAI (SGLang) credentials and the **Config** node as above (no backend address or secret needed).
 4. Send a test email and click **Execute workflow**.
 
 Useful queries:
@@ -58,3 +62,11 @@ SELECT id, subject, reason, jsonb_pretty(extraction) FROM "InboundEmail" WHERE s
 ```
 
 Limits of test mode: no review screen yet (read the queue with the query above), entity names must match the list exactly, and confidentiality is not managed. When the backend runs on the same database, switch to `mailbox-ingestion.workflow.json`; the data stays.
+
+## Upgrading a test database
+
+If you ran an earlier `db/tracker-test-setup.sql`, run the matching upgrade once, in date order: paste the ready-made n8n workflow (for example `upgrade-2026-11-09-departments.workflow.json`) and execute it with the tracker's Postgres credential, or run the SQL file from [`db/upgrades/`](../db/upgrades/) yourself:
+
+- `2026-11-09-departments.sql`: adds the legal office structure (الشؤون القانونية والتشريعات → sectors → departments) and each project's handling department, and updates the two test-mode functions.
+
+Then re-import `mailbox-test-postgres.workflow.json`, since its prompt now lists the departments.

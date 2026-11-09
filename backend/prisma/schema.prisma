@@ -45,6 +45,7 @@ enum EventKind {
   ROUND_REPLIED
   FIELD_EDITED
   ACCESS_CHANGED
+  TRANSFERRED // moved to another department inside the legal office
 }
 
 model User {
@@ -87,6 +88,27 @@ model Status {
   sortOrder Int
 
   projects Project[]
+}
+
+enum OrgLevel {
+  GENERAL // الشؤون القانونية والتشريعات
+  SECTOR // قطاع
+  DEPARTMENT // إدارة
+}
+
+/// The legal office's own structure: general department → sectors → departments.
+/// Not to be confused with Sector, which is the external government sector a project may be waiting with.
+model OrgUnit {
+  id        Int        @id @default(autoincrement())
+  code      String     @unique
+  nameAr    String     @unique
+  level     OrgLevel
+  parentId  Int?
+  parent    OrgUnit?   @relation("OrgTree", fields: [parentId], references: [id])
+  children  OrgUnit[]  @relation("OrgTree")
+  sortOrder Int
+  active    Boolean    @default(true)
+  projects  Project[]
 }
 
 model Channel {
@@ -134,6 +156,9 @@ model Project {
   sector          Sector?   @relation(fields: [sectorId], references: [id])
   channelId       Int?
   channel         Channel?  @relation(fields: [channelId], references: [id])
+  /// The department (or sector) inside the legal office that handles the project.
+  orgUnitId       Int?
+  orgUnit         OrgUnit?  @relation(fields: [orgUnitId], references: [id])
   nature          Nature?
   firstReceivedAt DateTime? @db.Date
   targetDate      DateTime? @db.Date
@@ -153,6 +178,7 @@ model Project {
   @@index([statusId])
   @@index([typeId])
   @@index([entityId])
+  @@index([orgUnitId])
 }
 
 model ProjectMember {

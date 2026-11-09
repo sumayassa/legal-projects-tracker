@@ -130,6 +130,35 @@ describe.skipIf(!DB)('API', () => {
     );
   });
 
+  it('assigns projects to departments, records transfers and breaks the dashboard down by sector', async () => {
+    const lookups = await as('exec').get('/api/lookups').expect(200);
+    expect(lookups.body.orgUnits).toHaveLength(7);
+    expect(lookups.body.orgUnits.find((u: { code: string }) => u.code === 'DEPT_LOCAL_LEGISLATION').parent).toBe('SECTOR_LEGISLATION');
+
+    const created = await as('assistant').post('/api/projects')
+      .send({ title: 'قانون اتحادي تجريبي', typeCode: 'LAWS', orgUnitCode: 'DEPT_LOCAL_LEGISLATION', firstReceivedAt: '2026-11-02' })
+      .expect(201);
+    expect(created.body.unit).toMatchObject({ department: { code: 'DEPT_LOCAL_LEGISLATION' }, sector: { nameAr: 'قطاع التشريعات' } });
+    await as('assistant').post('/api/projects').send({ title: 'x', typeCode: 'LAWS', orgUnitCode: 'NOPE' }).expect(400);
+
+    const ref = encodeURIComponent(created.body.ref);
+    const moved = await as('assistant').patch(`/api/projects/${ref}`).send({ orgUnitCode: 'DEPT_FEDERAL_LEGISLATION' }).expect(200);
+    expect(moved.body.unit.department.nameAr).toBe('إدارة التشريعات الاتحادية');
+    expect(moved.body.events[0]).toMatchObject({ kind: 'TRANSFERRED', data: { from: 'DEPT_LOCAL_LEGISLATION', to: 'DEPT_FEDERAL_LEGISLATION' } });
+    expect(moved.body.events[0].text).toContain('إدارة التشريعات المحلية');
+
+    const bySector = await as('exec').get('/api/projects?unit=SECTOR_LEGISLATION').expect(200);
+    expect(bySector.body.items.map((p: { ref: string }) => p.ref)).toEqual([created.body.ref]);
+    const byOther = await as('exec').get('/api/projects?unit=SECTOR_ADVISORY').expect(200);
+    expect(byOther.body.total).toBe(0);
+
+    const dash = await as('exec').get('/api/dashboard/summary').expect(200);
+    const leg = dash.body.byUnit.sectors.find((s: { code: string }) => s.code === 'SECTOR_LEGISLATION');
+    expect(leg).toMatchObject({ open: 1, atOffice: 1 });
+    expect(leg.departments.find((d: { code: string }) => d.code === 'DEPT_FEDERAL_LEGISLATION')).toMatchObject({ open: 1, atOffice: 1 });
+    expect(dash.body.byUnit.unassigned.open).toBe(dash.body.byUnit.open - 1);
+  });
+
   describe('confidential projects', () => {
     let ref: string;
 

@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { Holder } from '@prisma/client';
 import { AuthUser } from '../auth/auth.types';
+import { PrismaService } from '../prisma/prisma.service';
 import { ProjectsService } from '../projects/projects.service';
 
 const OPEN_HOLDERS: Holder[] = ['OFFICE', 'ENTITY', 'SECTOR', 'STOPPED'];
@@ -11,7 +12,7 @@ const OPEN_HOLDERS: Holder[] = ['OFFICE', 'ENTITY', 'SECTOR', 'STOPPED'];
  */
 @Injectable()
 export class DashboardService {
-  constructor(private readonly projects: ProjectsService) {}
+  constructor(private readonly projects: ProjectsService, private readonly prisma: PrismaService) {}
 
   async summary(user: AuthUser) {
     const { items } = await this.projects.list(user, {});
@@ -24,6 +25,28 @@ export class DashboardService {
       const ages = group.map((p) => p.ageDays).filter((d): d is number => d !== null);
       return { holder, count: group.length, avgAgeDays: ages.length ? Math.round(ages.reduce((a, b) => a + b, 0) / ages.length) : null };
     });
+
+    // «لدى الشؤون القانونية والتشريعات» broken down by sector and department.
+    const units = await this.prisma.orgUnit.findMany({ where: { active: true }, orderBy: { sortOrder: 'asc' } });
+    const stats = (group: typeof open) => {
+      const atOffice = group.filter((p) => p.status.holder === 'OFFICE');
+      const ages = atOffice.map((p) => p.ageDays).filter((d): d is number => d !== null);
+      return {
+        open: group.length,
+        atOffice: atOffice.length,
+        avgAgeDaysAtOffice: ages.length ? Math.round(ages.reduce((a, b) => a + b, 0) / ages.length) : null,
+        overTarget: group.filter((p) => p.currentRound?.sla.state === 'OVER' && p.currentRound.sla.open).length,
+      };
+    };
+    const inUnit = (code: string) => open.filter((p) => p.unit?.code === code || p.unit?.sector?.code === code);
+    const byUnit = {
+      ...stats(open),
+      sectors: units.filter((u) => u.level === 'SECTOR').map((s) => ({
+        code: s.code, nameAr: s.nameAr, ...stats(inUnit(s.code)),
+        departments: units.filter((d) => d.parentId === s.id).map((d) => ({ code: d.code, nameAr: d.nameAr, ...stats(inUnit(d.code)) })),
+      })),
+      unassigned: stats(open.filter((p) => !p.unit || (!p.unit.sector && !p.unit.department))),
+    };
 
     const types = new Map<string, { code: string; nameAr: string; open: number; closed: number }>();
     for (const p of items) {
@@ -56,6 +79,7 @@ export class DashboardService {
         receivedThisYear: items.filter((p) => p.firstReceivedAt?.startsWith(year)).length,
       },
       byHolder,
+      byUnit,
       byType: [...types.values()],
       responseTarget: {
         repliedRounds: replied.length,

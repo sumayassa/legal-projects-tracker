@@ -17,6 +17,7 @@ const listInclude = {
   entity: true,
   sector: true,
   channel: true,
+  orgUnit: { include: { parent: true } },
   members: { include: { teamMember: { select: { id: true, nameAr: true, userId: true } } } },
   rounds: { orderBy: { number: 'asc' } },
 } satisfies Prisma.ProjectInclude;
@@ -55,6 +56,7 @@ export class ProjectsService {
     else if (q.holder) and.push({ status: { holder: q.holder as never } });
     if (q.entityId) and.push({ entityId: q.entityId });
     if (q.confidential) and.push({ confidential: q.confidential === 'true' });
+    if (q.unit) and.push({ OR: [{ orgUnit: { code: q.unit } }, { orgUnit: { parent: { code: q.unit } } }] });
     if (q.q) and.push({ OR: [{ title: { contains: q.q, mode: 'insensitive' } }, { ref: { contains: q.q } }] });
 
     const rows = await this.prisma.project.findMany({ where: { AND: and }, include: listInclude, orderBy: { updatedAt: 'desc' } });
@@ -97,6 +99,7 @@ export class ProjectsService {
     if (!status) throw new BadRequestException('الحالة غير معروفة');
     if (dto.nature && !type.hasNature) throw new BadRequestException('طبيعة المشروع تنطبق فقط على المراسيم والقرارات');
     const memberIds = unique([...(dto.memberIds ?? []), ...(dto.leadMemberId ? [dto.leadMemberId] : [])]);
+    const unit = dto.orgUnitCode ? await this.orgUnit(dto.orgUnitCode) : null;
 
     const ref = await this.prisma.$transaction(async (tx) => {
       const ref = await this.nextRef(tx, type.refPrefix, dto.firstReceivedAt ? Number(dto.firstReceivedAt.slice(0, 4)) : Number(this.calendar.today().slice(0, 4)));
@@ -109,6 +112,7 @@ export class ProjectsService {
           entityId: dto.entityId,
           sectorId: dto.sectorId,
           channelId: dto.channelId,
+          orgUnitId: unit?.id,
           nature: dto.nature,
           firstReceivedAt: dto.firstReceivedAt ? parseDay(dto.firstReceivedAt) : undefined,
           targetDate: dto.targetDate ? parseDay(dto.targetDate) : undefined,
@@ -123,7 +127,7 @@ export class ProjectsService {
           rounds: dto.firstReceivedAt ? { create: [{ number: 1, receivedAt: parseDay(dto.firstReceivedAt) }] } : undefined,
         },
       });
-      await this.event(tx, project.id, actor, EventKind.CREATED, `أُنشئ المشروع ${ref}`);
+      await this.event(tx, project.id, actor, EventKind.CREATED, unit ? `أُنشئ المشروع ${ref} وأُسند إلى ${unit.nameAr}` : `أُنشئ المشروع ${ref}`);
       await this.audit.log(tx, { userId: actor.user.id, action: 'create', entity: 'Project', entityId: ref, after: dto });
       return ref;
     });
@@ -160,6 +164,13 @@ export class ProjectsService {
       data.statusId = newStatus.id;
     }
 
+    let transfer: { from: string | null; to: { id: number; code: string; nameAr: string } | null } | null = null;
+    if (dto.orgUnitCode !== undefined && dto.orgUnitCode !== (before.orgUnit?.code ?? null)) {
+      const to = dto.orgUnitCode ? await this.orgUnit(dto.orgUnitCode) : null;
+      transfer = { from: before.orgUnit?.nameAr ?? null, to };
+      data.orgUnitId = to?.id ?? null;
+    }
+
     const membersChanged = dto.memberIds !== undefined || dto.leadMemberId !== undefined;
     const currentLead = before.members.find((m) => m.isLead)?.teamMemberId ?? null;
     const lead = dto.leadMemberId !== undefined ? dto.leadMemberId : currentLead;
@@ -171,7 +182,7 @@ export class ProjectsService {
       changed.push(dto.leadMemberId !== undefined ? 'leadMemberId' : 'memberIds');
     }
 
-    if (!changed.length && !newStatus) return this.get(actor.user, ref);
+    if (!changed.length && !newStatus && !transfer) return this.get(actor.user, ref);
 
     await this.prisma.$transaction(async (tx) => {
       await tx.project.update({ where: { id: before.id }, data });
@@ -183,6 +194,12 @@ export class ProjectsService {
         await this.event(tx, before.id, actor, EventKind.STATUS_CHANGED, `تغيّرت الحالة من «${before.status.nameAr}» إلى «${newStatus.nameAr}»`, {
           from: before.status.code, to: dto.statusCode,
         });
+      }
+      if (transfer) {
+        const text = transfer.to
+          ? transfer.from ? `أُحيل المشروع من «${transfer.from}» إلى «${transfer.to.nameAr}»` : `أُسند المشروع إلى «${transfer.to.nameAr}»`
+          : `أُلغي إسناد المشروع إلى «${transfer.from}»`;
+        await this.event(tx, before.id, actor, EventKind.TRANSFERRED, text, { from: before.orgUnit?.code ?? null, to: transfer.to?.code ?? null });
       }
       if (changed.length) {
         await this.event(tx, before.id, actor, EventKind.FIELD_EDITED, `عُدّل: ${changed.map((c) => FIELD_LABELS[c]).join('، ')}`, { fields: changed });
@@ -267,6 +284,12 @@ export class ProjectsService {
     return p as Prisma.ProjectGetPayload<{ include: I }>;
   }
 
+  private async orgUnit(code: string) {
+    const unit = await this.prisma.orgUnit.findUnique({ where: { code } });
+    if (!unit || !unit.active) throw new BadRequestException('الإدارة أو القطاع غير معروف');
+    return unit;
+  }
+
   private canManageAccess(user: AuthUser, p: { members: { isLead: boolean; teamMember: { userId: number | null } }[] }) {
     return user.role === 'ADMIN' || p.members.some((m) => m.isLead && m.teamMember.userId === user.id);
   }
@@ -296,6 +319,8 @@ export class ProjectsService {
       entity: p.entity ? { id: p.entity.id, nameAr: p.entity.nameAr } : null,
       sector: p.sector ? { id: p.sector.id, nameAr: p.sector.nameAr } : null,
       channel: p.channel ? { id: p.channel.id, nameAr: p.channel.nameAr } : null,
+      /** Where the project sits inside the legal office. */
+      unit: unitPath(p.orgUnit),
       nature: p.nature,
       firstReceivedAt: p.firstReceivedAt ? toDay(p.firstReceivedAt) : null,
       targetDate: p.targetDate ? toDay(p.targetDate) : null,
@@ -332,4 +357,15 @@ function unique<T>(xs: T[]): T[] {
 
 function pick(obj: Record<string, unknown>, keys: string[]) {
   return Object.fromEntries(keys.filter((k) => k in obj).map((k) => [k, obj[k]]));
+}
+
+type UnitRow = { code: string; nameAr: string; level: 'GENERAL' | 'SECTOR' | 'DEPARTMENT'; parent: { code: string; nameAr: string } | null };
+
+/** Department and sector of the unit a project is assigned to. */
+export function unitPath(u: UnitRow | null) {
+  if (!u) return null;
+  const node = (x: { code: string; nameAr: string } | null) => (x ? { code: x.code, nameAr: x.nameAr } : null);
+  if (u.level === 'DEPARTMENT') return { code: u.code, nameAr: u.nameAr, department: node(u), sector: node(u.parent) };
+  if (u.level === 'SECTOR') return { code: u.code, nameAr: u.nameAr, department: null, sector: node(u) };
+  return { code: u.code, nameAr: u.nameAr, department: null, sector: null };
 }

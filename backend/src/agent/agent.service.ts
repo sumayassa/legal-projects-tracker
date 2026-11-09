@@ -33,7 +33,7 @@ export class AgentService {
 
   /** Everything n8n needs to build the prompt for this run. */
   async context() {
-    const [types, statuses, entities, channels, projects] = await Promise.all([
+    const [types, statuses, entities, channels, projects, units] = await Promise.all([
       this.prisma.projectType.findMany({ orderBy: { sortOrder: 'asc' }, select: { code: true, nameAr: true, hasNature: true } }),
       this.prisma.status.findMany({ orderBy: { sortOrder: 'asc' }, select: { code: true, nameAr: true } }),
       this.prisma.entity.findMany({ where: { active: true }, orderBy: { nameAr: 'asc' } }),
@@ -44,12 +44,14 @@ export class AgentService {
         take: 400,
         include: { type: true, entity: true, status: true },
       }),
+      this.prisma.orgUnit.findMany({ where: { active: true, level: { not: 'GENERAL' } }, orderBy: { sortOrder: 'asc' }, include: { parent: true } }),
     ]);
     const lists = {
       types,
       statuses,
       entities: entities.map((e) => e.nameAr),
       channels: channels.map((c) => c.nameAr),
+      departments: units.map((u) => ({ code: u.code, nameAr: u.nameAr, sector: u.level === 'DEPARTMENT' ? u.parent?.nameAr ?? null : null })),
       projects: projects.map((p) => ({ ref: p.ref, title: p.title, type: p.type.code, entity: p.entity?.nameAr ?? null, status: p.status.code })),
     };
     return {
@@ -217,6 +219,8 @@ export class AgentService {
       if (v && !DAY.test(v)) issues.push(`تاريخ غير صالح في ${k}: ${v}`);
       else if (v && v > todayInAbuDhabi()) issues.push(`تاريخ في المستقبل في ${k}: ${v}`);
     }
+    const dept = x.project?.departmentCode;
+    if (dept && !(await this.prisma.orgUnit.findUnique({ where: { code: dept } }))) issues.push(`إدارة غير معروفة: ${dept}`);
     if (u.statusCode && !(await this.prisma.status.findUnique({ where: { code: u.statusCode } }))) issues.push(`حالة غير معروفة: ${u.statusCode}`);
 
     if (x.intent === 'update_project') {
@@ -269,6 +273,7 @@ export class AgentService {
         entityId: r.entityId,
         channelId: r.channelId,
         nature: (p.nature as 'LEGISLATIVE' | 'NON_LEGISLATIVE' | null) ?? undefined,
+        orgUnitCode: p.departmentCode ?? undefined,
         firstReceivedAt: u.receivedAt ?? todayInAbuDhabi(new Date(emailReceivedAt)),
       });
       if (u.repliedAt) await this.projects.replyRound(actor, created.ref, 1, { repliedAt: u.repliedAt });
@@ -285,7 +290,8 @@ export class AgentService {
       const lastNow = (await this.prisma.round.findFirst({ where: { projectId: r.project!.id }, orderBy: { number: 'desc' } }));
       if (!lastNow || lastNow.repliedAt) await this.projects.openRound(actor, ref, { receivedAt: u.receivedAt });
     }
-    if (u.statusCode) await this.projects.update(actor, ref, { statusCode: u.statusCode });
+    const dept = x.project?.departmentCode;
+    if (u.statusCode || dept) await this.projects.update(actor, ref, { statusCode: u.statusCode ?? undefined, orgUnitCode: dept ?? undefined });
     if (u.action) await this.projects.addAction(actor, ref, { text: u.action });
     return { id: r.project!.id, ref };
   }

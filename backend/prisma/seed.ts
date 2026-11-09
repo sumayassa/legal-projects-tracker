@@ -2,7 +2,7 @@
 import { PrismaClient } from '@prisma/client';
 import lists from './data/workbook-lists.json';
 import {
-  LEGISLATION_TARGET_DAYS, LEGISLATION_TYPES, NON_LEGISLATIVE_TARGET_DAYS, PROJECT_TYPES, STATUS_HOLDERS,
+  LEGISLATION_TARGET_DAYS, LEGISLATION_TYPES, NON_LEGISLATIVE_TARGET_DAYS, ORG_UNITS, PROJECT_TYPES, STATUS_HOLDERS,
 } from './reference-data';
 import { AGENT_EMAIL } from '../src/common/constants';
 
@@ -17,6 +17,12 @@ export async function seedReference(prisma: PrismaClient) {
   }
   for (const nameAr of lists.channels) await prisma.channel.upsert({ where: { nameAr }, update: {}, create: { nameAr } });
   for (const nameAr of lists.entities) await prisma.entity.upsert({ where: { nameAr }, update: {}, create: { nameAr } });
+
+  for (const [i, u] of ORG_UNITS.entries()) {
+    const parentId = u.parent ? (await prisma.orgUnit.findUniqueOrThrow({ where: { code: u.parent } })).id : null;
+    const data = { nameAr: u.nameAr, level: u.level, parentId, sortOrder: i + 1 };
+    await prisma.orgUnit.upsert({ where: { code: u.code }, update: data, create: { code: u.code, ...data } });
+  }
 
   const types = await prisma.projectType.findMany();
   for (const t of types) {

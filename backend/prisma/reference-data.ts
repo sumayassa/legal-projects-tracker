@@ -44,3 +44,14 @@ export const LEGISLATION_TYPES = [
 ];
 export const LEGISLATION_TARGET_DAYS = 20;
 export const NON_LEGISLATIVE_TARGET_DAYS = 5;
+
+/** The legal office's structure (agreed 9 Nov 2026). Parents are listed before their children. */
+export const ORG_UNITS: { code: string; nameAr: string; level: 'GENERAL' | 'SECTOR' | 'DEPARTMENT'; parent: string | null }[] = [
+  { code: 'LEGAL_AFFAIRS', nameAr: 'الشؤون القانونية والتشريعات', level: 'GENERAL', parent: null },
+  { code: 'SECTOR_ADVISORY', nameAr: 'قطاع الاستشارات القانونية', level: 'SECTOR', parent: 'LEGAL_AFFAIRS' },
+  { code: 'DEPT_ADVISORY', nameAr: 'إدارة الاستشارات القانونية', level: 'DEPARTMENT', parent: 'SECTOR_ADVISORY' },
+  { code: 'DEPT_DECISIONS', nameAr: 'إدارة القرارات', level: 'DEPARTMENT', parent: 'SECTOR_ADVISORY' },
+  { code: 'SECTOR_LEGISLATION', nameAr: 'قطاع التشريعات', level: 'SECTOR', parent: 'LEGAL_AFFAIRS' },
+  { code: 'DEPT_LOCAL_LEGISLATION', nameAr: 'إدارة التشريعات المحلية', level: 'DEPARTMENT', parent: 'SECTOR_LEGISLATION' },
+  { code: 'DEPT_FEDERAL_LEGISLATION', nameAr: 'إدارة التشريعات الاتحادية', level: 'DEPARTMENT', parent: 'SECTOR_LEGISLATION' },
+];

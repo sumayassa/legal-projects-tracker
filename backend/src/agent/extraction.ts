@@ -4,7 +4,7 @@
  * from GET /api/agent/context on every run instead of keeping its own copy.
  */
 
-export const PROMPT_VERSION = '2026-11-06.1';
+export const PROMPT_VERSION = '2026-11-09.1';
 
 export type Intent = 'new_project' | 'update_project' | 'not_relevant';
 
@@ -12,7 +12,7 @@ export interface Extraction {
   intent: Intent;
   confidence: number;
   matchRef: string | null;
-  project?: { title?: string | null; typeCode?: string | null; entityName?: string | null; channelName?: string | null; nature?: string | null };
+  project?: { title?: string | null; typeCode?: string | null; entityName?: string | null; channelName?: string | null; nature?: string | null; departmentCode?: string | null };
   update?: { statusCode?: string | null; receivedAt?: string | null; repliedAt?: string | null; action?: string | null };
   confidentialHint?: boolean;
   reason?: string;
@@ -32,13 +32,14 @@ export const EXTRACTION_SCHEMA = {
     project: {
       type: 'object',
       additionalProperties: false,
-      required: ['title', 'typeCode', 'entityName', 'channelName', 'nature'],
+      required: ['title', 'typeCode', 'entityName', 'channelName', 'nature', 'departmentCode'],
       properties: {
         title: nullableString,
         typeCode: nullableString,
         entityName: nullableString,
         channelName: nullableString,
         nature: { type: ['string', 'null'], enum: ['LEGISLATIVE', 'NON_LEGISLATIVE', null] },
+        departmentCode: nullableString,
       },
     },
     update: {
@@ -62,6 +63,7 @@ export interface PromptLists {
   statuses: { code: string; nameAr: string }[];
   entities: string[];
   channels: string[];
+  departments: { code: string; nameAr: string; sector: string | null }[];
   projects: { ref: string; title: string; type: string; entity: string | null; status: string }[];
 }
 
@@ -80,6 +82,7 @@ export function systemPrompt(lists: PromptLists): string {
     '- project.typeCode: one code from TYPES. project.nature: only for types marked hasNature; NON_LEGISLATIVE when the decree or decision is administrative / of a non-legislative nature, LEGISLATIVE when it creates or amends legal rules, null if unclear.',
     '- project.entityName: the government entity concerned, copied EXACTLY from ENTITIES, or null if none fits.',
     '- project.channelName: from CHANNELS; normally "البريد الإلكتروني".',
+    '- project.departmentCode: the department of the legal office that handles or now receives the project, as a code from DEPARTMENTS, only when the email names it or it is assigned or transferred to it ("أحيل إلى", "إدارة التشريعات الاتحادية"...). null otherwise; never guess.',
     '- update.receivedAt: Gregorian date YYYY-MM-DD when the office RECEIVED a draft or a new version needing its reply (the email date if the email itself delivers it).',
     '- update.repliedAt: YYYY-MM-DD when the email shows the office SENT its reply or comments.',
     '- update.statusCode: from STATUSES when the email clearly shows a new status (e.g. sent back to the entity → WITH_ENTITY; issued/published → ISSUED). null if unchanged.',
@@ -92,6 +95,7 @@ export function systemPrompt(lists: PromptLists): string {
     `TYPES: ${JSON.stringify(lists.types)}`,
     `STATUSES: ${JSON.stringify(lists.statuses)}`,
     `CHANNELS: ${JSON.stringify(lists.channels)}`,
+    `DEPARTMENTS: ${JSON.stringify(lists.departments)}`,
     `ENTITIES: ${JSON.stringify(lists.entities)}`,
     `PROJECTS (open and recent): ${JSON.stringify(lists.projects)}`,
   ].join('\n');
@@ -123,7 +127,7 @@ export function normalize(raw: unknown): { value?: Extraction; error?: string } 
       intent,
       confidence,
       matchRef: str(r.matchRef),
-      project: { title: str(p.title), typeCode: str(p.typeCode), entityName: str(p.entityName), channelName: str(p.channelName), nature: str(p.nature) },
+      project: { title: str(p.title), typeCode: str(p.typeCode), entityName: str(p.entityName), channelName: str(p.channelName), nature: str(p.nature), departmentCode: str(p.departmentCode) },
       update: { statusCode: str(u.statusCode), receivedAt: str(u.receivedAt), repliedAt: str(u.repliedAt), action: str(u.action) },
       confidentialHint: r.confidentialHint === true,
       reason: str(r.reason) ?? undefined,
@@ -138,6 +142,7 @@ export const QUALITY_FIELDS = {
   typeCode: (e: Extraction) => e.project?.typeCode ?? null,
   entityName: (e: Extraction) => e.project?.entityName ?? null,
   nature: (e: Extraction) => e.project?.nature ?? null,
+  departmentCode: (e: Extraction) => e.project?.departmentCode ?? null,
   statusCode: (e: Extraction) => e.update?.statusCode ?? null,
   receivedAt: (e: Extraction) => e.update?.receivedAt ?? null,
   repliedAt: (e: Extraction) => e.update?.repliedAt ?? null,

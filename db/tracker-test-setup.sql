@@ -48,7 +48,8 @@ CREATE TYPE public."EventKind" AS ENUM (
     'ROUND_OPENED',
     'ROUND_REPLIED',
     'FIELD_EDITED',
-    'ACCESS_CHANGED'
+    'ACCESS_CHANGED',
+    'TRANSFERRED'
 );
 
 
@@ -83,6 +84,17 @@ CREATE TYPE public."Holder" AS ENUM (
 CREATE TYPE public."Nature" AS ENUM (
     'LEGISLATIVE',
     'NON_LEGISLATIVE'
+);
+
+
+--
+-- Name: OrgLevel; Type: TYPE; Schema: public; Owner: -
+--
+
+CREATE TYPE public."OrgLevel" AS ENUM (
+    'GENERAL',
+    'SECTOR',
+    'DEPARTMENT'
 );
 
 
@@ -256,6 +268,41 @@ ALTER SEQUENCE public."InboundEmail_id_seq" OWNED BY public."InboundEmail".id;
 
 
 --
+-- Name: OrgUnit; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public."OrgUnit" (
+    id integer NOT NULL,
+    code text NOT NULL,
+    "nameAr" text NOT NULL,
+    level public."OrgLevel" NOT NULL,
+    "parentId" integer,
+    "sortOrder" integer NOT NULL,
+    active boolean DEFAULT true NOT NULL
+);
+
+
+--
+-- Name: OrgUnit_id_seq; Type: SEQUENCE; Schema: public; Owner: -
+--
+
+CREATE SEQUENCE public."OrgUnit_id_seq"
+    AS integer
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1;
+
+
+--
+-- Name: OrgUnit_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: -
+--
+
+ALTER SEQUENCE public."OrgUnit_id_seq" OWNED BY public."OrgUnit".id;
+
+
+--
 -- Name: Project; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -275,7 +322,8 @@ CREATE TABLE public."Project" (
     confidential boolean DEFAULT false NOT NULL,
     extra jsonb,
     "createdAt" timestamp(3) without time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
-    "updatedAt" timestamp(3) without time zone NOT NULL
+    "updatedAt" timestamp(3) without time zone NOT NULL,
+    "orgUnitId" integer
 );
 
 
@@ -648,6 +696,13 @@ ALTER TABLE ONLY public."InboundEmail" ALTER COLUMN id SET DEFAULT nextval('publ
 
 
 --
+-- Name: OrgUnit id; Type: DEFAULT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public."OrgUnit" ALTER COLUMN id SET DEFAULT nextval('public."OrgUnit_id_seq"'::regclass);
+
+
+--
 -- Name: Project id; Type: DEFAULT; Schema: public; Owner: -
 --
 
@@ -822,6 +877,19 @@ INSERT INTO public."Entity" VALUES (75, 'هيئة حديقة العلوم - أب
 
 
 --
+-- Data for Name: OrgUnit; Type: TABLE DATA; Schema: public; Owner: -
+--
+
+INSERT INTO public."OrgUnit" VALUES (1, 'LEGAL_AFFAIRS', 'الشؤون القانونية والتشريعات', 'GENERAL', NULL, 1, true);
+INSERT INTO public."OrgUnit" VALUES (2, 'SECTOR_ADVISORY', 'قطاع الاستشارات القانونية', 'SECTOR', 1, 2, true);
+INSERT INTO public."OrgUnit" VALUES (3, 'DEPT_ADVISORY', 'إدارة الاستشارات القانونية', 'DEPARTMENT', 2, 3, true);
+INSERT INTO public."OrgUnit" VALUES (4, 'DEPT_DECISIONS', 'إدارة القرارات', 'DEPARTMENT', 2, 4, true);
+INSERT INTO public."OrgUnit" VALUES (5, 'SECTOR_LEGISLATION', 'قطاع التشريعات', 'SECTOR', 1, 5, true);
+INSERT INTO public."OrgUnit" VALUES (6, 'DEPT_LOCAL_LEGISLATION', 'إدارة التشريعات المحلية', 'DEPARTMENT', 5, 6, true);
+INSERT INTO public."OrgUnit" VALUES (7, 'DEPT_FEDERAL_LEGISLATION', 'إدارة التشريعات الاتحادية', 'DEPARTMENT', 5, 7, true);
+
+
+--
 -- Data for Name: Project; Type: TABLE DATA; Schema: public; Owner: -
 --
 
@@ -926,15 +994,16 @@ INSERT INTO public."Status" VALUES (8, 'FINISHED', 'انتهى', 'CLOSED', 8);
 -- Data for Name: User; Type: TABLE DATA; Schema: public; Owner: -
 --
 
-INSERT INTO public."User" VALUES (1, NULL, 'agent@system.local', 'المساعد الذكي', 'ASSISTANT', true, '2026-11-09 07:06:43.632');
+INSERT INTO public."User" VALUES (1, NULL, 'agent@system.local', 'المساعد الذكي', 'ASSISTANT', true, '2026-11-09 09:46:46.717');
 
 
 --
 -- Data for Name: _prisma_migrations; Type: TABLE DATA; Schema: public; Owner: -
 --
 
-INSERT INTO public._prisma_migrations VALUES ('b26f07c9-be66-468b-a25e-d792d59b5099', 'efe475cfd673b24c69c372f6ccaea4ff334cbee95d11583eef807117b56381cc', '2026-11-09 07:06:42.948373+00', '20261105095210_init', NULL, NULL, '2026-11-09 07:06:42.889601+00', 1);
-INSERT INTO public._prisma_migrations VALUES ('718ed975-5561-4ce5-8662-4b9650e369a2', 'e4406aa0fa3f7b5003327dfd00dd3cccb91a0e55844532d102220f235ae0a427', '2026-11-09 07:06:42.956303+00', '20261106053011_inbound_email', NULL, NULL, '2026-11-09 07:06:42.949015+00', 1);
+INSERT INTO public._prisma_migrations VALUES ('0d607891-626a-4221-b8ab-e1839af5ac63', 'efe475cfd673b24c69c372f6ccaea4ff334cbee95d11583eef807117b56381cc', '2026-11-09 09:46:45.888125+00', '20261105095210_init', NULL, NULL, '2026-11-09 09:46:45.812869+00', 1);
+INSERT INTO public._prisma_migrations VALUES ('2a0cd265-982f-4c88-83f0-f4cf614922cc', 'e4406aa0fa3f7b5003327dfd00dd3cccb91a0e55844532d102220f235ae0a427', '2026-11-09 09:46:45.899213+00', '20261106053011_inbound_email', NULL, NULL, '2026-11-09 09:46:45.889428+00', 1);
+INSERT INTO public._prisma_migrations VALUES ('52337e8a-b0f4-4853-a183-961133201442', 'fa8744cee8124c093c830d879de39870931f2e5fca34b263ba5a00e52796ee5b', '2026-11-09 09:46:45.909757+00', '20261109094455_org_units', NULL, NULL, '2026-11-09 09:46:45.899752+00', 1);
 
 
 --
@@ -963,6 +1032,13 @@ SELECT pg_catalog.setval('public."Entity_id_seq"', 75, true);
 --
 
 SELECT pg_catalog.setval('public."InboundEmail_id_seq"', 1, false);
+
+
+--
+-- Name: OrgUnit_id_seq; Type: SEQUENCE SET; Schema: public; Owner: -
+--
+
+SELECT pg_catalog.setval('public."OrgUnit_id_seq"', 7, true);
 
 
 --
@@ -1066,6 +1142,14 @@ ALTER TABLE ONLY public."Holiday"
 
 ALTER TABLE ONLY public."InboundEmail"
     ADD CONSTRAINT "InboundEmail_pkey" PRIMARY KEY (id);
+
+
+--
+-- Name: OrgUnit OrgUnit_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public."OrgUnit"
+    ADD CONSTRAINT "OrgUnit_pkey" PRIMARY KEY (id);
 
 
 --
@@ -1208,6 +1292,20 @@ CREATE INDEX "InboundEmail_status_createdAt_idx" ON public."InboundEmail" USING 
 
 
 --
+-- Name: OrgUnit_code_key; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX "OrgUnit_code_key" ON public."OrgUnit" USING btree (code);
+
+
+--
+-- Name: OrgUnit_nameAr_key; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX "OrgUnit_nameAr_key" ON public."OrgUnit" USING btree ("nameAr");
+
+
+--
 -- Name: ProjectEvent_projectId_createdAt_idx; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -1240,6 +1338,13 @@ CREATE UNIQUE INDEX "ProjectType_refPrefix_key" ON public."ProjectType" USING bt
 --
 
 CREATE INDEX "Project_entityId_idx" ON public."Project" USING btree ("entityId");
+
+
+--
+-- Name: Project_orgUnitId_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX "Project_orgUnitId_idx" ON public."Project" USING btree ("orgUnitId");
 
 
 --
@@ -1358,6 +1463,14 @@ ALTER TABLE ONLY public."InboundEmail"
 
 
 --
+-- Name: OrgUnit OrgUnit_parentId_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public."OrgUnit"
+    ADD CONSTRAINT "OrgUnit_parentId_fkey" FOREIGN KEY ("parentId") REFERENCES public."OrgUnit"(id) ON UPDATE CASCADE ON DELETE SET NULL;
+
+
+--
 -- Name: ProjectAccess ProjectAccess_grantedById_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -1430,6 +1543,14 @@ ALTER TABLE ONLY public."Project"
 
 
 --
+-- Name: Project Project_orgUnitId_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public."Project"
+    ADD CONSTRAINT "Project_orgUnitId_fkey" FOREIGN KEY ("orgUnitId") REFERENCES public."OrgUnit"(id) ON UPDATE CASCADE ON DELETE SET NULL;
+
+
+--
 -- Name: Project Project_sectorId_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -1496,6 +1617,8 @@ CREATE OR REPLACE FUNCTION tracker_agent_context() RETURNS jsonb LANGUAGE sql ST
     'statuses', (SELECT jsonb_agg(jsonb_build_object('code', code, 'nameAr', "nameAr") ORDER BY "sortOrder") FROM "Status"),
     'entities', (SELECT jsonb_agg("nameAr" ORDER BY "nameAr") FROM "Entity" WHERE active),
     'channels', (SELECT jsonb_agg("nameAr") FROM "Channel" WHERE active),
+    'departments', (SELECT jsonb_agg(jsonb_build_object('code', u.code, 'nameAr', u."nameAr", 'sector', CASE WHEN u.level = 'DEPARTMENT' THEN pu."nameAr" END) ORDER BY u."sortOrder")
+                    FROM "OrgUnit" u LEFT JOIN "OrgUnit" pu ON pu.id = u."parentId" WHERE u.active AND u.level <> 'GENERAL'),
     'projects', COALESCE((
       SELECT jsonb_agg(jsonb_build_object('ref', p.ref, 'title', p.title, 'type', t.code, 'entity', e."nameAr", 'status', s.code))
       FROM (SELECT * FROM "Project" ORDER BY "updatedAt" DESC LIMIT 400) p
@@ -1522,7 +1645,7 @@ DECLARE
   reasons text[] := '{}';
   v_email_id int; v_agent int; v_type "ProjectType"%ROWTYPE; v_status_id int; v_status_name text;
   v_entity int; v_channel int; v_project "Project"%ROWTYPE; v_ref text; v_n int; v_last "Round"%ROWTYPE;
-  v_received date; v_replied date; v_old_status text;
+  v_received date; v_replied date; v_old_status text; v_unit "OrgUnit"%ROWTYPE; v_old_unit text;
 BEGIN
   SELECT id INTO v_email_id FROM "InboundEmail" WHERE "messageId" = em->>'messageId';
   IF FOUND THEN
@@ -1561,6 +1684,10 @@ BEGIN
     SELECT id, "nameAr" INTO v_status_id, v_status_name FROM "Status" WHERE code = up->>'statusCode';
     IF NOT FOUND THEN reasons := reasons || ('حالة غير معروفة: ' || (up->>'statusCode')); END IF;
   END IF;
+  IF NULLIF(pr->>'departmentCode', '') IS NOT NULL THEN
+    SELECT * INTO v_unit FROM "OrgUnit" WHERE code = pr->>'departmentCode' AND active;
+    IF NOT FOUND THEN reasons := reasons || ('إدارة غير معروفة: ' || (pr->>'departmentCode')); END IF;
+  END IF;
   IF conf < auto_apply THEN reasons := reasons || format('ثقة النموذج %s أقل من %s', conf, auto_apply); END IF;
 
   IF intent = 'new_project' THEN
@@ -1591,14 +1718,14 @@ BEGIN
     INSERT INTO "RefCounter" (prefix, year, last) VALUES (v_type."refPrefix", extract(year FROM v_received)::int, 1)
       ON CONFLICT (prefix, year) DO UPDATE SET last = "RefCounter".last + 1 RETURNING last INTO v_n;
     v_ref := format('%s-%s-%s', v_type."refPrefix", extract(year FROM v_received)::int, lpad(v_n::text, 4, '0'));
-    INSERT INTO "Project" (ref, title, "typeId", "statusId", "entityId", "channelId", nature, "firstReceivedAt", "lastAction", "updatedAt")
+    INSERT INTO "Project" (ref, title, "typeId", "statusId", "entityId", "channelId", "orgUnitId", nature, "firstReceivedAt", "lastAction", "updatedAt")
     VALUES (v_ref, btrim(pr->>'title'), v_type.id, COALESCE(v_status_id, (SELECT id FROM "Status" WHERE code = 'UNDER_STUDY')),
-            v_entity, v_channel, CASE WHEN v_type."hasNature" AND pr->>'nature' IN ('LEGISLATIVE', 'NON_LEGISLATIVE') THEN (pr->>'nature')::"Nature" END,
+            v_entity, v_channel, v_unit.id, CASE WHEN v_type."hasNature" AND pr->>'nature' IN ('LEGISLATIVE', 'NON_LEGISLATIVE') THEN (pr->>'nature')::"Nature" END,
             v_received, NULLIF(up->>'action', ''), now())
     RETURNING * INTO v_project;
     INSERT INTO "Round" ("projectId", number, "receivedAt", "repliedAt") VALUES (v_project.id, 1, v_received, CASE WHEN v_replied >= v_received THEN v_replied END);
     INSERT INTO "ProjectEvent" ("projectId", kind, text, source, "actorUserId", "emailId")
-    VALUES (v_project.id, 'CREATED', 'أُنشئ المشروع ' || v_ref, 'AGENT', v_agent, v_email_id);
+    VALUES (v_project.id, 'CREATED', 'أُنشئ المشروع ' || v_ref || COALESCE(' وأُسند إلى ' || v_unit."nameAr", ''), 'AGENT', v_agent, v_email_id);
   ELSE
     SELECT * INTO v_last FROM "Round" WHERE "projectId" = v_project.id ORDER BY number DESC LIMIT 1;
     -- A reply closes the open round; a new receipt opens the next one.
@@ -1621,7 +1748,14 @@ BEGIN
       INSERT INTO "ProjectEvent" ("projectId", kind, text, source, "actorUserId", "emailId")
       VALUES (v_project.id, 'STATUS_CHANGED', format('تغيّرت الحالة من «%s» إلى «%s»', v_old_status, v_status_name), 'AGENT', v_agent, v_email_id);
     END IF;
-    UPDATE "Project" SET "statusId" = COALESCE(v_status_id, "statusId"), "lastAction" = COALESCE(NULLIF(up->>'action', ''), "lastAction"),
+    IF v_unit.id IS NOT NULL AND v_unit.id IS DISTINCT FROM v_project."orgUnitId" THEN
+      SELECT "nameAr" INTO v_old_unit FROM "OrgUnit" WHERE id = v_project."orgUnitId";
+      INSERT INTO "ProjectEvent" ("projectId", kind, text, data, source, "actorUserId", "emailId")
+      VALUES (v_project.id, 'TRANSFERRED',
+              CASE WHEN v_old_unit IS NULL THEN format('أُسند المشروع إلى «%s»', v_unit."nameAr") ELSE format('أُحيل المشروع من «%s» إلى «%s»', v_old_unit, v_unit."nameAr") END,
+              jsonb_build_object('from', (SELECT code FROM "OrgUnit" WHERE id = v_project."orgUnitId"), 'to', v_unit.code), 'AGENT', v_agent, v_email_id);
+    END IF;
+    UPDATE "Project" SET "statusId" = COALESCE(v_status_id, "statusId"), "orgUnitId" = COALESCE(v_unit.id, "orgUnitId"), "lastAction" = COALESCE(NULLIF(up->>'action', ''), "lastAction"),
       "firstReceivedAt" = COALESCE("firstReceivedAt", v_received), "updatedAt" = now()
     WHERE id = v_project.id;
     v_ref := v_project.ref;

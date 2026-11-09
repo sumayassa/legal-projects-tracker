@@ -14,7 +14,7 @@ ts = r"""
 const x = require('./src/agent/extraction');
 const ph = (k) => '__' + k + '__';
 console.log(JSON.stringify({
-  template: x.systemPrompt({ types: ph('TYPES'), statuses: ph('STATUSES'), entities: ph('ENTITIES'), channels: ph('CHANNELS'), projects: ph('PROJECTS') }),
+  template: x.systemPrompt({ types: ph('TYPES'), statuses: ph('STATUSES'), entities: ph('ENTITIES'), channels: ph('CHANNELS'), departments: ph('DEPARTMENTS'), projects: ph('PROJECTS') }),
   schema: x.EXTRACTION_SCHEMA, version: x.PROMPT_VERSION,
 }));
 """
@@ -39,7 +39,6 @@ config_values = [
     ("mailbox", "me"),
     ("folder", "inbox"),
     ("batchSize", "10"),
-    ("llmUrl", "http://sglang.internal:30000/v1/chat/completions"),
     ("llmModel", "deepseek-ai/DeepSeek-V4.1-Flash-101"),
     ("autoApplyConfidence", "0.85"),
 ]
@@ -50,7 +49,7 @@ const SCHEMA = %s;
 const ctx = $('Load lists').first().json.ctx;
 const cfg = $('Config').first().json;
 let system = TEMPLATE;
-for (const [key, field] of [['TYPES','types'],['STATUSES','statuses'],['ENTITIES','entities'],['CHANNELS','channels'],['PROJECTS','projects']]) {
+for (const [key, field] of [['TYPES','types'],['STATUSES','statuses'],['ENTITIES','entities'],['CHANNELS','channels'],['DEPARTMENTS','departments'],['PROJECTS','projects']]) {
   system = system.split(JSON.stringify('__' + key + '__')).join(JSON.stringify(ctx[field] ?? []));
 }
 const m = $json;
@@ -62,21 +61,21 @@ const user = [
   '',
   String(m.body?.content ?? '').slice(0, 12000),
 ].join('\\n');
-return { json: { llmBody: {
-  model: cfg.llmModel,
-  temperature: 0,
-  max_tokens: 1500,
-  messages: [ { role: 'system', content: system }, { role: 'user', content: user } ],
-  response_format: { type: 'json_schema', json_schema: { name: 'project_update', strict: true, schema: SCHEMA } },
-} } };""" % (src["version"], json.dumps(src["template"], ensure_ascii=False), json.dumps(src["schema"]))
+// SGLang gets plain JSON mode from the OpenAI node, so the schema is spelled out in the prompt.
+return { json: {
+  system: system + '\\n\\nAnswer with one JSON object only, matching this JSON schema:\\n' + JSON.stringify(SCHEMA),
+  user,
+} };""" % (src["version"], json.dumps(src["template"], ensure_ascii=False), json.dumps(src["schema"]))
 
 prepare_js = r"""// Reads the model's JSON and builds the record for the database function.
 const m = $('One item per email').item.json;
 const cfg = $('Config').first().json;
 let extraction = null, error = null;
 try {
-  const content = String($json.choices?.[0]?.message?.content ?? '');
-  extraction = JSON.parse(content.replace(/^\s*```(?:json)?\s*/i, '').replace(/\s*```\s*$/, ''));
+  // The OpenAI node already parses JSON answers; a string means it could not.
+  const content = $json.message?.content ?? $json.choices?.[0]?.message?.content ?? '';
+  extraction = typeof content === 'object' && content !== null ? content
+    : JSON.parse(String(content).replace(/^\s*```(?:json)?\s*/i, '').replace(/\s*```\s*$/, ''));
 } catch (e) {
   error = 'Model answer is not valid JSON: ' + String(e.message ?? e).slice(0, 300);
 }
@@ -111,9 +110,12 @@ nodes = [
     {"parameters": {"fieldToSplitOut": "value", "options": {}},
      "id": nid("One item per email"), "name": "One item per email", "type": "n8n-nodes-base.splitOut", "typeVersion": 1, "position": [880, 300]},
     code("Build model request", [1100, 300], build_js),
-    http("Ask DeepSeek", [1320, 300], "POST", "={{ " + CFG + ".llmUrl }}",
-         {"authentication": "genericCredentialType", "genericAuthType": "httpHeaderAuth",
-          "sendBody": True, "specifyBody": "json", "jsonBody": "={{ JSON.stringify($json.llmBody) }}"}),
+    {"parameters": {"resource": "text", "operation": "message",
+      "modelId": {"__rl": True, "mode": "id", "value": "={{ " + CFG + ".llmModel }}"},
+      "messages": {"values": [{"role": "system", "content": "={{ $json.system }}"}, {"content": "={{ $json.user }}"}]},
+      "simplify": True, "jsonOutput": True, "options": {"temperature": 0, "maxTokens": 1500}},
+     # Version 1.8 calls /chat/completions, which SGLang serves; version 2 uses the Responses API.
+     "id": nid("Ask DeepSeek"), "name": "Ask DeepSeek", "type": "@n8n/n8n-nodes-langchain.openAi", "typeVersion": 1.8, "position": [1320, 300]},
     code("Prepare record", [1540, 300], prepare_js),
     pg("Save to tracker database", [1760, 300], "SELECT tracker_ingest_email($1::jsonb, $2::numeric) AS result;",
        "={{ [$json.payload, $json.threshold] }}"),
@@ -127,8 +129,8 @@ Writes straight to PostgreSQL, no backend needed. For testing the mailbox and De
 1. Create an empty database (e.g. `legal_tracker`) and run `db/tracker-test-setup.sql` in it once.
 2. **Load lists** and **Save to tracker database**: pick a Postgres credential that points to that database.
 3. **Read unread emails** and **Mark email as read**: pick your Microsoft Outlook OAuth2 credential.
-4. **Ask DeepSeek**: pick a Header Auth credential (`Authorization` = `Bearer <key>`) or set Authentication to None.
-5. **Config**: `llmUrl`, `llmModel`, `mailbox` (`me` or `users/<address>`).
+4. **Ask DeepSeek** (OpenAI node): pick an *OpenAI* credential with **Base URL** = your SGLang address ending in `/v1`, API key = the SGLang key (any text if none).
+5. **Config**: `llmModel`, `mailbox` (`me` or `users/<address>`).
 6. Send a test email, click **Execute workflow**, then check the tables `InboundEmail` and `Project`.
 
 Confident updates are applied; the rest stay in `InboundEmail` with status PENDING_REVIEW and the reason.

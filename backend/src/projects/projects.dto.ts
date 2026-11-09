@@ -14,6 +14,8 @@ export class CreateProjectDto {
   @IsOptional() @IsInt() entityId?: number;
   @IsOptional() @IsInt() sectorId?: number;
   @IsOptional() @IsInt() channelId?: number;
+  /** Department (or sector) inside the legal office handling the project, by code, e.g. DEPT_LOCAL_LEGISLATION. */
+  @IsOptional() @IsString() orgUnitCode?: string;
   @IsOptional() @IsIn(NATURES) nature?: (typeof NATURES)[number];
   /** Date the office first received the draft; opens round 1 when given. */
   @IsOptional() @Matches(DAY, { message: DAY_MSG }) firstReceivedAt?: string;
@@ -32,6 +34,8 @@ export class UpdateProjectDto {
   @IsOptional() @ValidateIf((_, v) => v !== null) @IsInt() entityId?: number | null;
   @IsOptional() @ValidateIf((_, v) => v !== null) @IsInt() sectorId?: number | null;
   @IsOptional() @ValidateIf((_, v) => v !== null) @IsInt() channelId?: number | null;
+  /** Moving the project to another department records a TRANSFERRED event. null clears it. */
+  @IsOptional() @ValidateIf((_, v) => v !== null) @IsString() orgUnitCode?: string | null;
   @IsOptional() @ValidateIf((_, v) => v !== null) @IsIn(NATURES) nature?: (typeof NATURES)[number] | null;
   @IsOptional() @ValidateIf((_, v) => v !== null) @Matches(DAY, { message: DAY_MSG }) targetDate?: string | null;
   @IsOptional() @IsBoolean() confidential?: boolean;
@@ -66,4 +70,6 @@ export class ListProjectsQuery {
   @IsOptional() @IsString() @MaxLength(200) q?: string;
   @IsOptional() @IsIn(['true', 'false']) confidential?: string;
   @IsOptional() @IsIn(['true', 'false']) overdue?: string;
+  /** Department or sector code; a sector also matches its departments. */
+  @IsOptional() @IsString() unit?: string;
 }

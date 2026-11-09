@@ -28,7 +28,8 @@ NestJS 11 · TypeScript · Prisma 6 · PostgreSQL. Folder: [`backend/`](backend/
 - **Confidential projects**: visible only to people on the project's access list and its lead. Admins do not see them automatically. Hidden projects return 404 and are left out of every list and dashboard total. Only the lead or an admin who can see the project manages its list.
 - **Roles** from Microsoft Entra ID security groups: executive (read), assistant (read and edit), admin (also holidays, targets, lists).
 - **History and audit**: every change writes a project event (shown on the project page) and an audit log row.
-- **Dashboard summary**: totals, «حالة الانتظار حسب الجهة» (counts and average age by holder), by type, response-target rate and open rounds over target, aging buckets.
+- **Legal office structure**: الشؤون القانونية والتشريعات → قطاع الاستشارات القانونية (إدارة الاستشارات القانونية، إدارة القرارات) and قطاع التشريعات (إدارة التشريعات المحلية، إدارة التشريعات الاتحادية). Each project has a handling department (`orgUnitCode`); moving it records a TRANSFERRED event. `/api/projects?unit=` filters by sector or department.
+- **Dashboard summary**: totals, open projects at the office by sector and department (`byUnit`), «حالة الانتظار حسب الجهة» (counts and average age by holder), by type, response-target rate and open rounds over target, aging buckets.
 
 ### API
 

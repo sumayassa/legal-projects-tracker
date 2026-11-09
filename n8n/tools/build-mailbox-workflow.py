@@ -31,7 +31,6 @@ config_values = [
     ("mailbox", "me", ""),
     ("folder", "inbox", ""),
     ("batchSize", "10", ""),
-    ("llmUrl", "http://sglang.internal:30000/v1/chat/completions", ""),
     ("llmModel", "deepseek-ai/DeepSeek-V4.1-Flash-101", ""),
 ]
 
@@ -67,23 +66,27 @@ const user = [
   '',
   String(m.body?.content ?? '').slice(0, 12000),
 ].join('\n');
-return { json: { llmBody: {
-  model: cfg.llmModel,
-  temperature: 0,
-  max_tokens: 1500,
-  messages: [ { role: 'system', content: ctx.systemPrompt }, { role: 'user', content: user } ],
-  response_format: ctx.responseFormat,
-} } };"""),
-    http("Ask DeepSeek", [1760, 300], "POST", "={{ " + CFG + ".llmUrl }}",
-         {"authentication": "genericCredentialType", "genericAuthType": "httpHeaderAuth",
-          "sendBody": True, "specifyBody": "json", "jsonBody": "={{ JSON.stringify($json.llmBody) }}"}),
+// SGLang gets plain JSON mode from the OpenAI node, so the schema is spelled out in the prompt.
+const schema = ctx.responseFormat?.json_schema?.schema;
+return { json: {
+  system: ctx.systemPrompt + (schema ? '\n\nAnswer with one JSON object only, matching this JSON schema:\n' + JSON.stringify(schema) : ''),
+  user,
+} };"""),
+    {"parameters": {"resource": "text", "operation": "message",
+      "modelId": {"__rl": True, "mode": "id", "value": "={{ " + CFG + ".llmModel }}"},
+      "messages": {"values": [{"role": "system", "content": "={{ $json.system }}"}, {"content": "={{ $json.user }}"}]},
+      "simplify": True, "jsonOutput": True, "options": {"temperature": 0, "maxTokens": 1500}},
+     # Version 1.8 calls /chat/completions, which SGLang serves; version 2 uses the Responses API.
+     "id": nid("Ask DeepSeek"), "name": "Ask DeepSeek", "type": "@n8n/n8n-nodes-langchain.openAi", "typeVersion": 1.8, "position": [1760, 300]},
     code("Prepare tracker update", [1980, 300], r"""// Reads the model's JSON and builds the exact body that is signed and sent.
 const m = $('One item per email').item.json;
 const cfg = $('Config').first().json;
 let extraction = null, error = null;
 try {
-  const content = String($json.choices?.[0]?.message?.content ?? '');
-  extraction = JSON.parse(content.replace(/^\s*```(?:json)?\s*/i, '').replace(/\s*```\s*$/, ''));
+  // The OpenAI node already parses JSON answers; a string means it could not.
+  const content = $json.message?.content ?? $json.choices?.[0]?.message?.content ?? '';
+  extraction = typeof content === 'object' && content !== null ? content
+    : JSON.parse(String(content).replace(/^\s*```(?:json)?\s*/i, '').replace(/\s*```\s*$/, ''));
 } catch (e) {
   error = 'Model answer is not valid JSON: ' + String(e.message ?? e).slice(0, 300);
 }
@@ -110,9 +113,9 @@ return { json: { messageId: m.id, ts, body, toSign: ts + '.' + body } };"""),
          {**GRAPH_AUTH, "sendBody": True, "specifyBody": "json", "jsonBody": "{\"isRead\": true}"}),
     {"parameters": {"width": 760, "height": 560, "content": """## متتبع المشاريع القانونية: قراءة البريد
 **Setup (once)**
-1. **Config** node: set `backendUrl`, `agentSecret` (same value as `AGENT_WEBHOOK_SECRET` in the tracker's .env), `llmUrl`, `llmModel`. `mailbox` = `me` when the Outlook credential is signed in as the tracker mailbox, or `users/<address>` for a shared mailbox.
+1. **Config** node: set `backendUrl`, `agentSecret` (same value as `AGENT_WEBHOOK_SECRET` in the tracker's .env) and `llmModel`. `mailbox` = `me` when the Outlook credential is signed in as the tracker mailbox, or `users/<address>` for a shared mailbox.
 2. **Read unread emails** and **Mark email as read**: pick your Microsoft Outlook OAuth2 credential (needs Mail.ReadWrite, plus Mail.ReadWrite.Shared for a shared mailbox).
-3. **Ask DeepSeek**: pick a Header Auth credential (`Authorization` = `Bearer <SGLang key>`), or set Authentication to None if SGLang has no key.
+3. **Ask DeepSeek** (OpenAI node): pick an *OpenAI* credential whose **Base URL** is your SGLang address ending in `/v1` (e.g. `http://sglang.internal:30000/v1`) and whose API key is the SGLang key (any text if SGLang has none).
 4. Run once with **Execute workflow**, then activate.
 
 **What it does**: every 10 minutes it reads up to `batchSize` unread emails, asks DeepSeek to extract the update (prompt and lists come from the tracker), sends it signed to the tracker, then marks the email as read. The tracker applies confident updates and puts the rest in the review queue. If a step fails the email stays unread and is retried next run; the tracker ignores repeats."""},

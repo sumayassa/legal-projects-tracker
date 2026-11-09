@@ -23,7 +23,7 @@ export class LookupsController {
   @Get('lookups')
   async lookups() {
     const active = { where: { active: true }, orderBy: { nameAr: 'asc' as const } };
-    const [types, statuses, channels, entities, sectors, teamMembers, users, slaRules] = await Promise.all([
+    const [types, statuses, channels, entities, sectors, teamMembers, users, slaRules, orgUnits] = await Promise.all([
       this.prisma.projectType.findMany({ orderBy: { sortOrder: 'asc' } }),
       this.prisma.status.findMany({ orderBy: { sortOrder: 'asc' } }),
       this.prisma.channel.findMany(active),
@@ -32,7 +32,11 @@ export class LookupsController {
       this.prisma.teamMember.findMany({ ...active, select: { id: true, nameAr: true, userId: true } }),
       this.prisma.user.findMany({ where: { active: true }, orderBy: { displayName: 'asc' }, select: { id: true, displayName: true, email: true } }),
       this.prisma.slaRule.findMany(),
+      this.prisma.orgUnit.findMany({ where: { active: true }, orderBy: { sortOrder: 'asc' }, include: { parent: { select: { code: true } } } }),
     ]);
-    return { types, statuses, channels, entities, sectors, teamMembers, users, slaRules };
+    return {
+      types, statuses, channels, entities, sectors, teamMembers, users, slaRules,
+      orgUnits: orgUnits.map((u) => ({ code: u.code, nameAr: u.nameAr, level: u.level, parent: u.parent?.code ?? null })),
+    };
   }
 }

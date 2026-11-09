@@ -63,12 +63,6 @@
               "type": "string"
             },
             {
-              "id": "de3bfa32-d40f-5159-b6af-6b350e2ce830",
-              "name": "llmUrl",
-              "value": "http://sglang.internal:30000/v1/chat/completions",
-              "type": "string"
-            },
-            {
               "id": "81803d2b-e0f5-5281-b060-4f7e0c7d2b6d",
               "name": "llmModel",
               "value": "deepseek-ai/DeepSeek-V4.1-Flash-101",
@@ -215,7 +209,7 @@
     {
       "parameters": {
         "mode": "runOnceForEachItem",
-        "jsCode": "// One request per email. The prompt and JSON schema come from the tracker (Get prompt and lists).\nconst ctx = $('Get prompt and lists').first().json;\nconst cfg = $('Config').first().json;\nconst m = $json;\nconst user = [\n  `From: ${m.from?.emailAddress?.name ?? ''} <${m.from?.emailAddress?.address ?? ''}>`,\n  `Date: ${m.receivedDateTime}`,\n  `Subject: ${m.subject ?? ''}`,\n  `Attachments: ${m.hasAttachments ? 'yes' : 'no'}`,\n  '',\n  String(m.body?.content ?? '').slice(0, 12000),\n].join('\\n');\nreturn { json: { llmBody: {\n  model: cfg.llmModel,\n  temperature: 0,\n  max_tokens: 1500,\n  messages: [ { role: 'system', content: ctx.systemPrompt }, { role: 'user', content: user } ],\n  response_format: ctx.responseFormat,\n} } };"
+        "jsCode": "// One request per email. The prompt and JSON schema come from the tracker (Get prompt and lists).\nconst ctx = $('Get prompt and lists').first().json;\nconst cfg = $('Config').first().json;\nconst m = $json;\nconst user = [\n  `From: ${m.from?.emailAddress?.name ?? ''} <${m.from?.emailAddress?.address ?? ''}>`,\n  `Date: ${m.receivedDateTime}`,\n  `Subject: ${m.subject ?? ''}`,\n  `Attachments: ${m.hasAttachments ? 'yes' : 'no'}`,\n  '',\n  String(m.body?.content ?? '').slice(0, 12000),\n].join('\\n');\n// SGLang gets plain JSON mode from the OpenAI node, so the schema is spelled out in the prompt.\nconst schema = ctx.responseFormat?.json_schema?.schema;\nreturn { json: {\n  system: ctx.systemPrompt + (schema ? '\\n\\nAnswer with one JSON object only, matching this JSON schema:\\n' + JSON.stringify(schema) : ''),\n  user,\n} };"
       },
       "id": "903a7967-7314-546f-849c-ce778dbd6cc2",
       "name": "Build model request",
@@ -228,21 +222,35 @@
     },
     {
       "parameters": {
-        "method": "POST",
-        "url": "={{ $('Config').first().json.llmUrl }}",
-        "options": {
-          "timeout": 120000
+        "resource": "text",
+        "operation": "message",
+        "modelId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "={{ $('Config').first().json.llmModel }}"
         },
-        "authentication": "genericCredentialType",
-        "genericAuthType": "httpHeaderAuth",
-        "sendBody": true,
-        "specifyBody": "json",
-        "jsonBody": "={{ JSON.stringify($json.llmBody) }}"
+        "messages": {
+          "values": [
+            {
+              "role": "system",
+              "content": "={{ $json.system }}"
+            },
+            {
+              "content": "={{ $json.user }}"
+            }
+          ]
+        },
+        "simplify": true,
+        "jsonOutput": true,
+        "options": {
+          "temperature": 0,
+          "maxTokens": 1500
+        }
       },
       "id": "775374ba-835b-5d59-9e01-1e950f8ed6d9",
       "name": "Ask DeepSeek",
-      "type": "n8n-nodes-base.httpRequest",
-      "typeVersion": 4.2,
+      "type": "@n8n/n8n-nodes-langchain.openAi",
+      "typeVersion": 1.8,
       "position": [
         1760,
         300
@@ -251,7 +259,7 @@
     {
       "parameters": {
         "mode": "runOnceForEachItem",
-        "jsCode": "// Reads the model's JSON and builds the exact body that is signed and sent.\nconst m = $('One item per email').item.json;\nconst cfg = $('Config').first().json;\nlet extraction = null, error = null;\ntry {\n  const content = String($json.choices?.[0]?.message?.content ?? '');\n  extraction = JSON.parse(content.replace(/^\\s*```(?:json)?\\s*/i, '').replace(/\\s*```\\s*$/, ''));\n} catch (e) {\n  error = 'Model answer is not valid JSON: ' + String(e.message ?? e).slice(0, 300);\n}\nconst payload = {\n  email: {\n    messageId: m.id,\n    from: m.from?.emailAddress?.address ?? '',\n    subject: m.subject ?? '',\n    receivedAt: m.receivedDateTime,\n    bodyText: String(m.body?.content ?? '').slice(0, 20000),\n  },\n  model: cfg.llmModel,\n};\nif (extraction) payload.extraction = extraction; else payload.error = error;\nconst body = JSON.stringify(payload);\nconst ts = String(Math.floor(Date.now() / 1000));\nreturn { json: { messageId: m.id, ts, body, toSign: ts + '.' + body } };"
+        "jsCode": "// Reads the model's JSON and builds the exact body that is signed and sent.\nconst m = $('One item per email').item.json;\nconst cfg = $('Config').first().json;\nlet extraction = null, error = null;\ntry {\n  // The OpenAI node already parses JSON answers; a string means it could not.\n  const content = $json.message?.content ?? $json.choices?.[0]?.message?.content ?? '';\n  extraction = typeof content === 'object' && content !== null ? content\n    : JSON.parse(String(content).replace(/^\\s*```(?:json)?\\s*/i, '').replace(/\\s*```\\s*$/, ''));\n} catch (e) {\n  error = 'Model answer is not valid JSON: ' + String(e.message ?? e).slice(0, 300);\n}\nconst payload = {\n  email: {\n    messageId: m.id,\n    from: m.from?.emailAddress?.address ?? '',\n    subject: m.subject ?? '',\n    receivedAt: m.receivedDateTime,\n    bodyText: String(m.body?.content ?? '').slice(0, 20000),\n  },\n  model: cfg.llmModel,\n};\nif (extraction) payload.extraction = extraction; else payload.error = error;\nconst body = JSON.stringify(payload);\nconst ts = String(Math.floor(Date.now() / 1000));\nreturn { json: { messageId: m.id, ts, body, toSign: ts + '.' + body } };"
       },
       "id": "a86a8d03-76a0-55de-a79d-a94bb539784e",
       "name": "Prepare tracker update",
@@ -340,7 +348,7 @@
       "parameters": {
         "width": 760,
         "height": 560,
-        "content": "## متتبع المشاريع القانونية: قراءة البريد\n**Setup (once)**\n1. **Config** node: set `backendUrl`, `agentSecret` (same value as `AGENT_WEBHOOK_SECRET` in the tracker's .env), `llmUrl`, `llmModel`. `mailbox` = `me` when the Outlook credential is signed in as the tracker mailbox, or `users/<address>` for a shared mailbox.\n2. **Read unread emails** and **Mark email as read**: pick your Microsoft Outlook OAuth2 credential (needs Mail.ReadWrite, plus Mail.ReadWrite.Shared for a shared mailbox).\n3. **Ask DeepSeek**: pick a Header Auth credential (`Authorization` = `Bearer <SGLang key>`), or set Authentication to None if SGLang has no key.\n4. Run once with **Execute workflow**, then activate.\n\n**What it does**: every 10 minutes it reads up to `batchSize` unread emails, asks DeepSeek to extract the update (prompt and lists come from the tracker), sends it signed to the tracker, then marks the email as read. The tracker applies confident updates and puts the rest in the review queue. If a step fails the email stays unread and is retried next run; the tracker ignores repeats."
+        "content": "## متتبع المشاريع القانونية: قراءة البريد\n**Setup (once)**\n1. **Config** node: set `backendUrl`, `agentSecret` (same value as `AGENT_WEBHOOK_SECRET` in the tracker's .env) and `llmModel`. `mailbox` = `me` when the Outlook credential is signed in as the tracker mailbox, or `users/<address>` for a shared mailbox.\n2. **Read unread emails** and **Mark email as read**: pick your Microsoft Outlook OAuth2 credential (needs Mail.ReadWrite, plus Mail.ReadWrite.Shared for a shared mailbox).\n3. **Ask DeepSeek** (OpenAI node): pick an *OpenAI* credential whose **Base URL** is your SGLang address ending in `/v1` (e.g. `http://sglang.internal:30000/v1`) and whose API key is the SGLang key (any text if SGLang has none).\n4. Run once with **Execute workflow**, then activate.\n\n**What it does**: every 10 minutes it reads up to `batchSize` unread emails, asks DeepSeek to extract the update (prompt and lists come from the tracker), sends it signed to the tracker, then marks the email as read. The tracker applies confident updates and puts the rest in the review queue. If a step fails the email stays unread and is retried next run; the tracker ignores repeats."
       },
       "id": "97c18133-f8ad-52cb-a78e-9fd4d057cebb",
       "name": "Notes",
