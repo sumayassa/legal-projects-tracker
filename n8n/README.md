@@ -75,3 +75,7 @@ Then re-import `mailbox-test-postgres.workflow.json`, since its prompt now lists
 ## Testing with your own mailbox
 
 The workflow reads unread emails in one folder and marks them as read. Do not point it at your Inbox while testing: create a folder such as «Tracker test», run `find-mail-folders.workflow.json` to get its id, put that id in Config `folder`, and set `batchSize` to 1.
+
+## Read-only dashboard (before the front end exists)
+
+`dashboard.workflow.json` serves an Arabic dashboard page straight from the tracker database: waiting status with sector and department drill-down, response-target figures, projects by type, a searchable project list and the latest emails. Pick a Basic Auth credential on «Open dashboard» and the tracker's Postgres credential on «Read tracker data», publish the workflow, and open the webhook's Production URL. Confidential projects and emails about them are never shown. The page is built from `dashboard/dashboard-data.sql` and `dashboard/render.js` by `tools/build-dashboard-workflow.py`.
