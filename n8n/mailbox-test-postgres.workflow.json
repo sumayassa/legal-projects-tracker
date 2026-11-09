@@ -95,7 +95,13 @@
         "method": "GET",
         "url": "={{ $('Config').first().json.graphUrl }}/{{ $('Config').first().json.mailbox }}/mailFolders/{{ $('Config').first().json.folder }}/messages",
         "options": {
-          "timeout": 120000
+          "timeout": 120000,
+          "batching": {
+            "batch": {
+              "batchSize": 1,
+              "batchInterval": 1000
+            }
+          }
         },
         "authentication": "predefinedCredentialType",
         "nodeCredentialType": "microsoftOutlookOAuth2Api",
@@ -137,7 +143,10 @@
       "position": [
         660,
         300
-      ]
+      ],
+      "retryOnFail": true,
+      "maxTries": 4,
+      "waitBetweenTries": 5000
     },
     {
       "parameters": {
@@ -239,7 +248,13 @@
         "method": "PATCH",
         "url": "={{ $('Config').first().json.graphUrl }}/{{ $('Config').first().json.mailbox }}/messages/{{ $('Prepare record').item.json.messageId }}",
         "options": {
-          "timeout": 120000
+          "timeout": 120000,
+          "batching": {
+            "batch": {
+              "batchSize": 1,
+              "batchInterval": 1000
+            }
+          }
         },
         "authentication": "predefinedCredentialType",
         "nodeCredentialType": "microsoftOutlookOAuth2Api",
@@ -254,7 +269,10 @@
       "position": [
         1980,
         300
-      ]
+      ],
+      "retryOnFail": true,
+      "maxTries": 4,
+      "waitBetweenTries": 5000
     },
     {
       "parameters": {

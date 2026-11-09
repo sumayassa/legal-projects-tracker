@@ -7,9 +7,11 @@ def nid(name): return str(uuid.uuid5(NS, name))
 CFG = "$('Config').first().json"
 
 def http(name, pos, method, url, extra):
-    p = {"method": method, "url": url, "options": {"timeout": 120000}}
+    # One request per second and retries, so Microsoft Graph does not refuse bursts ("too many requests").
+    p = {"method": method, "url": url, "options": {"timeout": 120000, "batching": {"batch": {"batchSize": 1, "batchInterval": 1000}}}}
     p.update(extra)
-    return {"parameters": p, "id": nid(name), "name": name, "type": "n8n-nodes-base.httpRequest", "typeVersion": 4.2, "position": pos}
+    return {"parameters": p, "id": nid(name), "name": name, "type": "n8n-nodes-base.httpRequest", "typeVersion": 4.2, "position": pos,
+            "retryOnFail": True, "maxTries": 4, "waitBetweenTries": 5000}
 
 def code(name, pos, js, mode="runOnceForEachItem"):
     return {"parameters": {"mode": mode, "jsCode": js}, "id": nid(name), "name": name, "type": "n8n-nodes-base.code", "typeVersion": 2, "position": pos}
