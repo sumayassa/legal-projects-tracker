@@ -119,10 +119,10 @@ table{width:100%;border-collapse:collapse;font-size:14px}th{background:#F1EEE6;c
 .warn{color:var(--warn)}.empty{text-align:center;color:var(--muted);padding:24px}.chip{display:inline-block;padding:1px 10px;border-radius:999px;font-size:12.5px;white-space:nowrap}
 .scroll{overflow-x:auto}.tools{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px}.tools input,.tools select{font:inherit;padding:6px 10px;border:1px solid var(--line);border-radius:8px;min-height:40px;background:#fff}
 .tools input{flex:1;min-width:200px}td details summary{cursor:pointer}.detail{margin-top:6px;font-size:13px;color:#424242}.detail ul{margin:4px 0;padding-inline-start:18px}
-.note{font-size:12.5px;color:var(--muted)}
+.note{font-size:12.5px;color:var(--muted)}.top{display:flex;justify-content:space-between;align-items:center;gap:12px}.out{color:#fff;font-size:13.5px;border:1px solid #5C7A92;border-radius:8px;padding:6px 12px;text-decoration:none;white-space:nowrap}.out:hover{background:#0F3049}
 @media (max-width:700px){table.cards thead{display:none}table.cards tr{display:block;border-top:1px solid var(--line);padding:10px 0}table.cards td{display:block;border:none;padding:2px 4px;text-align:start}table.cards td[data-l]::before{content:attr(data-l) ": ";color:var(--muted);font-size:12.5px}table.cards td.ref{font-size:15px}}
 </style></head><body>
-<header><div class="in"><h1>لوحة متابعة المشاريع التشريعية</h1><div class="small">نسخة تجريبية للعرض فقط · بيانات ${esc(day(D.today))} · المشاريع السرية غير معروضة</div></div></header>
+<header><div class="in"><div class="top"><h1>لوحة متابعة المشاريع التشريعية</h1><a class="out" href="?logout=1">تسجيل الخروج</a></div><div class="small">نسخة تجريبية للعرض فقط · بيانات ${esc(day(D.today))} · المشاريع السرية غير معروضة</div></div></header>
 <main>
 <div class="tiles">
 ${tile('المشاريع المفتوحة', open.length)}${tile('لدى الشؤون القانونية', count('OFFICE'))}${tile('مع الجهة', count('ENTITY'))}${tile('مع القطاع', count('SECTOR'))}${tile('موقوف', count('STOPPED'))}${tile('منجزة', closed)}

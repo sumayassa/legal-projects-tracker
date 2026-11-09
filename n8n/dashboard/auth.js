@@ -1,0 +1,80 @@
+// Checks the sign-in for the dashboard. Settings come from «Login settings»; the request fields
+// (headers, query, body) are passed through by that node.
+// A signed-in browser holds a cookie "tracker_s" = "<expiry>.<HMAC-SHA256(secret, user.expiry)>".
+// No n8n built-in modules are needed, so this works without NODE_FUNCTION_ALLOW_BUILTIN.
+const cfg = $json;
+const COOKIE = 'tracker_s';
+
+function sha256(bytes) {
+  const K = [0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5, 0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe, 0x9bdc06a7, 0xc19bf174, 0xe49b69c1, 0xefbe4786, 0x0fc19dc6, 0x240ca1cc, 0x2de92c6f, 0x4a7484aa, 0x5cb0a9dc, 0x76f988da, 0x983e5152, 0xa831c66d, 0xb00327c8, 0xbf597fc7, 0xc6e00bf3, 0xd5a79147, 0x06ca6351, 0x14292967, 0x27b70a85, 0x2e1b2138, 0x4d2c6dfc, 0x53380d13, 0x650a7354, 0x766a0abb, 0x81c2c92e, 0x92722c85, 0xa2bfe8a1, 0xa81a664b, 0xc24b8b70, 0xc76c51a3, 0xd192e819, 0xd6990624, 0xf40e3585, 0x106aa070, 0x19a4c116, 0x1e376c08, 0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a, 0x5b9cca4f, 0x682e6ff3, 0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2];
+  const H = [0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a, 0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19];
+  const len = bytes.length, bitLen = len * 8;
+  const total = ((len + 9 + 63) >> 6) << 6;
+  const m = new Uint8Array(total); m.set(bytes); m[len] = 0x80;
+  const dv = new DataView(m.buffer);
+  dv.setUint32(total - 8, Math.floor(bitLen / 0x100000000)); dv.setUint32(total - 4, bitLen >>> 0);
+  const w = new Uint32Array(64);
+  const rotr = (x, n) => (x >>> n) | (x << (32 - n));
+  for (let off = 0; off < total; off += 64) {
+    for (let i = 0; i < 16; i++) w[i] = dv.getUint32(off + i * 4);
+    for (let i = 16; i < 64; i++) {
+      const s0 = rotr(w[i - 15], 7) ^ rotr(w[i - 15], 18) ^ (w[i - 15] >>> 3);
+      const s1 = rotr(w[i - 2], 17) ^ rotr(w[i - 2], 19) ^ (w[i - 2] >>> 10);
+      w[i] = (w[i - 16] + s0 + w[i - 7] + s1) >>> 0;
+    }
+    let [a, b, c, d, e, f, g, h] = H;
+    for (let i = 0; i < 64; i++) {
+      const t1 = (h + (rotr(e, 6) ^ rotr(e, 11) ^ rotr(e, 25)) + ((e & f) ^ (~e & g)) + K[i] + w[i]) >>> 0;
+      const t2 = ((rotr(a, 2) ^ rotr(a, 13) ^ rotr(a, 22)) + ((a & b) ^ (a & c) ^ (b & c))) >>> 0;
+      h = g; g = f; f = e; e = (d + t1) >>> 0; d = c; c = b; b = a; a = (t1 + t2) >>> 0;
+    }
+    H[0] = (H[0] + a) >>> 0; H[1] = (H[1] + b) >>> 0; H[2] = (H[2] + c) >>> 0; H[3] = (H[3] + d) >>> 0;
+    H[4] = (H[4] + e) >>> 0; H[5] = (H[5] + f) >>> 0; H[6] = (H[6] + g) >>> 0; H[7] = (H[7] + h) >>> 0;
+  }
+  const out = new Uint8Array(32);
+  H.forEach((v, i) => new DataView(out.buffer).setUint32(i * 4, v));
+  return out;
+}
+const utf8 = (s) => new TextEncoder().encode(String(s));
+function hmacHex(key, msg) {
+  let k = utf8(key);
+  if (k.length > 64) k = sha256(k);
+  const pad = (x) => { const p = new Uint8Array(64); for (let i = 0; i < 64; i++) p[i] = (k[i] || 0) ^ x; return p; };
+  const join = (a, b) => { const r = new Uint8Array(a.length + b.length); r.set(a); r.set(b, a.length); return r; };
+  const inner = sha256(join(pad(0x36), utf8(msg)));
+  return [...sha256(join(pad(0x5c), inner))].map((b) => b.toString(16).padStart(2, '0')).join('');
+}
+const same = (a, b) => { a = String(a); b = String(b); let d = a.length ^ b.length; for (let i = 0; i < Math.max(a.length, b.length); i++) d |= (a.charCodeAt(i) || 0) ^ (b.charCodeAt(i) || 0); return d === 0; };
+
+const headers = cfg.headers || {};
+const secure = String(headers['x-forwarded-proto'] || '').includes('https') || String(cfg.webhookUrl || '').startsWith('https');
+const cookieAttrs = `Path=/; HttpOnly; SameSite=Lax${secure ? '; Secure' : ''}`;
+const clear = `${COOKIE}=; Max-Age=0; ${cookieAttrs}`;
+const cookies = Object.fromEntries(String(headers.cookie || '').split(';').map((c) => c.trim().split('=')).filter((p) => p[0]).map(([k, ...v]) => [k, v.join('=')]));
+const user = String(cfg.username || '');
+const hours = Number(cfg.sessionHours) || 12;
+const issue = () => {
+  const exp = Math.floor(Date.now() / 1000) + hours * 3600;
+  return `${COOKIE}=${exp}.${hmacHex(cfg.sessionSecret, user + '.' + exp)}; Max-Age=${hours * 3600}; ${cookieAttrs}`;
+};
+const body = typeof cfg.body === 'object' && cfg.body ? cfg.body : {};
+const query = cfg.query || {};
+
+if (!cfg.password || !cfg.sessionSecret || String(cfg.password).startsWith('CHANGE')) {
+  return [{ json: { ok: false, setCookie: clear, message: 'لم تُضبط كلمة المرور بعد: عدّل عقدة «Login settings» في n8n.' } }];
+}
+if (body.username !== undefined || body.password !== undefined) {
+  if (same(String(body.username || '').trim(), user) && same(String(body.password || ''), cfg.password)) {
+    return [{ json: { ok: true, setCookie: issue() } }];
+  }
+  return [{ json: { ok: false, setCookie: clear, message: 'اسم المستخدم أو كلمة المرور غير صحيحة.' } }];
+}
+
+if (query.logout !== undefined) return [{ json: { ok: false, setCookie: clear, message: 'تم تسجيل الخروج.' } }];
+
+const tok = cookies[COOKIE] || '';
+const [exp, sig] = tok.split('.');
+if (exp && sig && Number(exp) > Date.now() / 1000 && same(sig, hmacHex(cfg.sessionSecret, user + '.' + exp))) {
+  return [{ json: { ok: true, setCookie: issue() } }];
+}
+return [{ json: { ok: false, setCookie: clear, message: tok ? 'انتهت الجلسة، يرجى تسجيل الدخول مجدداً.' : '' } }];
