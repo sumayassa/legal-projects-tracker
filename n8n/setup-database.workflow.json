@@ -38,8 +38,8 @@
       "type": "n8n-nodes-base.postgres",
       "typeVersion": 2.5,
       "position": [
-        480,
-        0
+        240,
+        200
       ]
     },
     {
@@ -58,7 +58,24 @@
       ]
     }
   ],
-  "connections": {},
+  "connections": {
+    "Start": {
+      "main": [
+        [
+          {
+            "node": "1. Create database",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "2. Create tables and lists",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
   "settings": {
     "executionOrder": "v1"
   },
