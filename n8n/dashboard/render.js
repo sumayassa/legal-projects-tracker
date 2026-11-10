@@ -21,7 +21,9 @@ const when = (v) => { if (!v) return '—'; const d = new Date(new Date(v).getTi
 const href = (params) => '?' + Object.entries(params).filter(([, v]) => v !== undefined && v !== null && v !== '').map(([k, v]) => `${k}=${encodeURIComponent(v)}`).join('&');
 
 const VIEW = ['projects', 'review', 'project'].includes(Q.view) ? Q.view : 'main';
-const NAV_ON = VIEW === 'project' ? 'projects' : VIEW;
+// On a project page the menu keeps «المشاريع» and shows the open project under it.
+const CUR_PROJECT = VIEW === 'project' ? (D.projects || []).find((x) => x.ref === String(Q.ref || '')) : null;
+const NAV_ON = VIEW === 'project' ? (CUR_PROJECT ? '' : 'projects') : VIEW;
 const TODAY = String(D.today || new Date().toISOString().slice(0, 10)).slice(0, 10);
 const YEAR = TODAY.slice(0, 4);
 
@@ -60,7 +62,7 @@ const navLink = (id, label, badge) => `<a class="${NAV_ON === id ? 'on' : ''}" h
 const nav = `<nav class="nav" aria-label="القائمة الرئيسية"><div class="stick">
   <div class="brand"><div class="bt">متتبع المشاريع القانونية</div><div class="bs">الشؤون القانونية والتشريعات</div></div>
   <input type="checkbox" id="menu" class="menu-t"><label for="menu" class="menu-b"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>القائمة${review.length ? `<span class="badge">${review.length}</span>` : ''}</label>
-  <div class="links">${navLink('main', 'لوحة المتابعة')}${navLink('projects', 'المشاريع')}${navLink('review', 'قائمة المراجعة', review.length || '')}</div>
+  <div class="links">${navLink('main', 'لوحة المتابعة')}${navLink('projects', 'المشاريع')}${CUR_PROJECT ? `<a class="sub on" href="${href({ view: 'project', ref: CUR_PROJECT.ref, back: Q.back })}" aria-current="page"><span class="subref">${esc(CUR_PROJECT.ref)}</span><span class="subt">${esc(CUR_PROJECT.title)}</span></a>` : ''}${navLink('review', 'قائمة المراجعة', review.length || '')}</div>
   <div class="who"><div class="wn">${esc(USER)}</div><a href="?logout=1">تسجيل الخروج</a></div>
 </div></nav>`;
 
@@ -80,6 +82,8 @@ a{color:var(--navy)}a:hover{color:#0F2C43}
 .nav .links a{display:flex;align-items:center;gap:10px;padding:10px 14px;border-radius:8px;text-decoration:none;color:#D5DEE5;font-size:15px;min-height:44px}
 .nav .links a:hover{background:var(--navy2);color:#fff}
 .nav .links a.on{background:#fff;color:var(--navy);font-weight:600}
+.nav .links a.sub{margin-inline-start:22px;flex-direction:column;align-items:flex-start;gap:0;padding:8px 12px;border-inline-start:3px solid #86784E;border-radius:8px 0 0 8px}
+.nav .links a.sub .subref{font-size:12.5px;font-weight:600}.nav .links a.sub .subt{font-size:13px;font-weight:500;line-height:1.4;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 .menu-t{position:absolute;opacity:0;pointer-events:none}.menu-b{display:none;align-items:center;gap:8px;color:#fff;border:1px solid #5C7A92;border-radius:8px;padding:8px 12px;min-height:44px;cursor:pointer;font-size:14px}
 a.kpi{display:block;text-decoration:none;color:var(--ink);position:relative}a.kpi:hover{box-shadow:0 2px 10px rgba(22,63,95,.12);border-color:#B9C5CF;color:var(--ink)}
 .go{display:block;margin-top:8px;font-size:12.5px;color:var(--navy)}
