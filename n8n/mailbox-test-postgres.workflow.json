@@ -53,7 +53,7 @@
             {
               "id": "72575c7d-2df3-57b6-bb26-61dab090e5ec",
               "name": "llmModel",
-              "value": "deepseek-ai/DeepSeek-V4.1-Flash-101",
+              "value": "deepseek-ai/DeepSeek-V4.1-Flash",
               "type": "string"
             },
             {

@@ -41,7 +41,7 @@ config_values = [
     ("mailbox", "me"),
     ("folder", "inbox"),
     ("batchSize", "10"),
-    ("llmModel", "deepseek-ai/DeepSeek-V4.1-Flash-101"),
+    ("llmModel", "deepseek-ai/DeepSeek-V4.1-Flash"),
     ("autoApplyConfidence", "0.85"),
 ]
 
