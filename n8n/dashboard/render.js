@@ -525,7 +525,7 @@ function reviewView() {
 function projectView() {
   const p = projects.find((x) => x.ref === String(Q.ref || ''));
   const backHref = '?' + (/^view=projects(&|$)/.test(String(Q.back || '')) ? String(Q.back) : 'view=projects');
-  const back = `<a class="back" href="${esc(backHref)}">→ المشاريع</a>`;
+  const back = `<a class="back" href="${esc(backHref)}">‹ العودة إلى المشاريع</a>`;
   if (!p) return page('المشروع', `${back}<section class="card"><p class="empty">لم يُعثر على المشروع. قد يكون سرياً أو غير موجود.</p></section>`);
   const dAr = (v) => { if (!v) return '—'; const t = String(v).slice(0, 10).split('-').map(Number); return `${t[2]} ${AR_MONTHS[t[1] - 1]} ${t[0]}`; };
   const days = (a, b) => Math.round((Date.parse(String(b).slice(0, 10)) - Date.parse(String(a).slice(0, 10))) / 864e5);
