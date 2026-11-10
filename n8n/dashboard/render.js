@@ -17,7 +17,8 @@ const day = (v) => (v ? String(v).slice(0, 10) : '—');
 const avg = (a) => (a.length ? Math.round(a.reduce((x, y) => x + y, 0) / a.length) : null);
 const median = (a) => { if (!a.length) return null; const s = [...a].sort((x, y) => x - y); const m = s.length >> 1; return s.length % 2 ? s[m] : Math.round((s[m - 1] + s[m]) / 2); };
 const pct = (n, d) => (d ? (n / d) * 100 : 0);
-const when = (v) => (v ? new Date(v).toLocaleString('en-GB', { timeZone: 'Asia/Dubai', dateStyle: 'short', timeStyle: 'short' }) : '—');
+const AR_MONTHS = ['يناير', 'فبراير', 'مارس', 'أبريل', 'مايو', 'يونيو', 'يوليو', 'أغسطس', 'سبتمبر', 'أكتوبر', 'نوفمبر', 'ديسمبر'];
+const when = (v) => { if (!v) return '—'; const d = new Date(new Date(v).getTime() + 4 * 3600e3); const hh = String(d.getUTCHours()).padStart(2, '0'), mm = String(d.getUTCMinutes()).padStart(2, '0'); return `${d.getUTCDate()} ${AR_MONTHS[d.getUTCMonth()]} ${d.getUTCFullYear()}، ${hh}:${mm}`; };
 const href = (params) => '?' + Object.entries(params).filter(([, v]) => v !== undefined && v !== null && v !== '').map(([k, v]) => `${k}=${encodeURIComponent(v)}`).join('&');
 
 const VIEW = ['projects', 'review'].includes(Q.view) ? Q.view : 'main';
@@ -50,6 +51,7 @@ const ICON = {
 const navLink = (id, label, badge) => `<a class="${VIEW === id ? 'on' : ''}" href="${href({ view: id === 'main' ? '' : id })}"${VIEW === id ? ' aria-current="page"' : ''}><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">${ICON[id]}</svg><span>${label}</span>${badge ? `<span class="badge">${badge}</span>` : ''}</a>`;
 const nav = `<nav class="nav" aria-label="القائمة الرئيسية"><div class="stick">
   <div class="brand"><div class="bt">متتبع المشاريع القانونية</div><div class="bs">الشؤون القانونية والتشريعات</div></div>
+  <input type="checkbox" id="menu" class="menu-t"><label for="menu" class="menu-b"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>القائمة${review.length ? `<span class="badge">${review.length}</span>` : ''}</label>
   <div class="links">${navLink('main', 'لوحة المتابعة')}${navLink('projects', 'المشاريع')}${navLink('review', 'قائمة المراجعة', review.length || '')}</div>
   <div class="who"><div class="wn">${esc(USER)}</div><a href="?logout=1">تسجيل الخروج</a></div>
 </div></nav>`;
@@ -70,6 +72,10 @@ a{color:var(--navy)}a:hover{color:#0F2C43}
 .nav .links a{display:flex;align-items:center;gap:10px;padding:10px 14px;border-radius:8px;text-decoration:none;color:#D5DEE5;font-size:15px;min-height:44px}
 .nav .links a:hover{background:var(--navy2);color:#fff}
 .nav .links a.on{background:#fff;color:var(--navy);font-weight:600}
+.menu-t{position:absolute;opacity:0;pointer-events:none}.menu-b{display:none;align-items:center;gap:8px;color:#fff;border:1px solid #5C7A92;border-radius:8px;padding:8px 12px;min-height:44px;cursor:pointer;font-size:14px}
+a.kpi{display:block;text-decoration:none;color:var(--ink);position:relative}a.kpi:hover{box-shadow:0 2px 10px rgba(22,63,95,.12);border-color:#B9C5CF;color:var(--ink)}
+.go{display:block;margin-top:8px;font-size:12.5px;color:var(--navy)}
+.ptag{position:absolute;top:12px;left:12px;background:#E2E8EE;color:var(--navy);border-radius:999px;font-size:11.5px;padding:1px 8px;font-weight:500}
 .badge{margin-inline-start:auto;background:var(--gold);color:#fff;border-radius:999px;font-size:12px;padding:1px 8px;font-weight:500}
 .who{margin-top:auto;border-top:1px solid #2E5675;padding:16px 14px 0;color:#D5DEE5;font-size:13px}.who .wn{font-weight:600;color:#fff}.who a{color:#D5DEE5}
 main{flex:1;min-width:0;padding:clamp(16px,4vw,32px) clamp(16px,4vw,32px) 48px;display:flex;flex-direction:column;gap:20px}
@@ -146,7 +152,9 @@ td details summary{cursor:pointer}.detail{margin-top:6px;font-size:13px;color:#4
 @media (max-width:860px){
   .shell{flex-direction:column}
   .nav{flex:none;padding:14px 16px}.nav .stick{position:static;min-height:0;gap:10px}
-  .brand{padding:0}.links{flex-direction:row;flex-wrap:wrap}.nav .links a{padding:8px 12px}
+  .nav .stick{flex-direction:row;flex-wrap:wrap;align-items:center;justify-content:space-between}
+  .brand{padding:0}.brand .bs{display:none}.menu-b{display:flex}.links,.who{display:none!important;flex-basis:100%}
+  .menu-t:checked~.links,.menu-t:checked~.who{display:flex!important}.links{flex-direction:column}
   .who{margin-top:0;border-top:none;padding:0;display:flex;gap:12px;align-items:center}
   table.cards thead{display:none}table.cards tr{display:block;border-top:1px solid var(--line);padding:10px 0}
   table.cards td{display:block;border:none;padding:2px 4px}table.cards td[data-l]::before{content:attr(data-l) ": ";color:var(--muted);font-size:12.5px}
@@ -167,17 +175,19 @@ function mainView() {
   const typeCount = new Set(open.map((p) => p.type)).size;
   const stopped = open.filter((p) => p.holder === 'STOPPED').length;
   const overNow = open.filter((p) => overTarget(lastRound(p))).length;
+  const periodTag = { year: 'هذا العام', q: 'آخر 90 يوماً', all: 'الكل' }[range];
   const kpis = `<div class="kpis">
-    <div class="card gold"><div class="kl">المشاريع المفتوحة</div><div class="kv">${open.length}</div><div class="kn">${typeCount ? `في ${typeCount} ${typeCount > 2 && typeCount < 11 ? 'أنواع' : 'نوعاً'}` : 'لا توجد مشاريع مفتوحة'}</div></div>
-    <div class="card gold"><div class="kl">صدر ${range === 'year' ? 'هذا العام' : range === 'q' ? 'في آخر 90 يوماً' : 'إجمالاً'}</div><div class="kv">${closedInRange}</div><div class="kn">${rangeLabel}</div></div>
-    <div class="card gold"><div class="kl">موقوفة</div><div class="kv">${stopped}</div><div class="kn">بانتظار تعليمات</div></div>
-    <div class="card alert"><div class="kl"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#B4441B" stroke-width="2" aria-hidden="true"><path d="M12 8v5M12 16.5v.5"/><circle cx="12" cy="12" r="9"/></svg>متجاوزة لمؤشر مدة الرد</div><div class="kv">${overNow}</div><div class="kn">جولات لم يُرد عليها تخطت المستهدف</div></div>
+    <a class="card gold kpi" href="${href({ view: 'projects', h: 'OPEN' })}"><div class="kl">المشاريع المفتوحة</div><div class="kv">${open.length}</div><div class="kn">${typeCount ? `في ${typeCount} ${typeCount > 2 && typeCount < 11 ? 'أنواع' : 'نوعاً'}` : 'لا توجد مشاريع مفتوحة'}</div><span class="go">عرض المشاريع ←</span></a>
+    <a class="card gold kpi" href="${href({ view: 'projects', h: 'CLOSED' })}"><span class="ptag">${periodTag}</span><div class="kl">صدر ${range === 'year' ? 'هذا العام' : range === 'q' ? 'في آخر 90 يوماً' : 'إجمالاً'}</div><div class="kv">${closedInRange}</div><div class="kn">${rangeLabel}</div><span class="go">عرض المشاريع ←</span></a>
+    <a class="card gold kpi" href="${href({ view: 'projects', h: 'STOPPED' })}"><div class="kl">موقوفة</div><div class="kv">${stopped}</div><div class="kn">بانتظار تعليمات</div><span class="go">عرض المشاريع ←</span></a>
+    <a class="card alert kpi" href="${href({ view: 'projects', h: 'OVER' })}"><div class="kl"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#B4441B" stroke-width="2" aria-hidden="true"><path d="M12 8v5M12 16.5v.5"/><circle cx="12" cy="12" r="9"/></svg>متجاوزة لمؤشر مدة الرد</div><div class="kv">${overNow}</div><div class="kn">جولات لم يُرد عليها تخطت المستهدف</div><span class="go">عرض المشاريع ←</span></a>
   </div>`;
 
   // Response-time KPI, grouped by target (20 working days for legislation, 5 for decrees and non-legislative decisions).
   const rounds = projects.flatMap((p) => (p.rounds || []).map((r) => ({ ...r, project: p }))).filter((r) => r.target != null);
   const targets = [...new Set(rounds.map((r) => r.target))].sort((a, b) => b - a);
-  const SLA_LABEL = { 20: 'التشريعات', 5: 'المراسيم وقرارات رئيس المجلس التنفيذي وقرارات المجلس التنفيذي غير التشريعية' };
+  const SLA_LABEL = { 20: 'التشريعات', 5: 'المراسيم والقرارات غير التشريعية' };
+  const SLA_FULL = { 20: 'كافة التشريعات', 5: 'المراسيم، وقرارات رئيس المجلس التنفيذي، وقرارات المجلس التنفيذي ذات الطابع غير التشريعي' };
   const daysTxt = (n) => (n == null ? '—' : `${n} ${n >= 3 && n <= 10 ? 'أيام' : 'يوم'} عمل`);
   let allWithin = 0, allTotal = 0;
   const slaRows = targets.map((t) => {
@@ -186,11 +196,11 @@ function mainView() {
     const within = replied.filter((r) => r.workingDays <= t).length;
     allWithin += within; allTotal += replied.length;
     const openOver = rs.filter((r) => overTarget(r) && r.project.holder !== 'CLOSED').length;
-    return `<div><div class="row" style="font-size:14px;margin-bottom:6px"><span><b>${esc(SLA_LABEL[t] || `مؤشر ${t} يوم عمل`)}</b> <span class="small">· المستهدف ${daysTxt(t)}</span></span>
-      <span><b>${replied.length ? Math.round(pct(within, replied.length)) + '%' : '—'}</b> <span class="small">ضمن المؤشر (${within} من ${replied.length}) · الوسيط ${daysTxt(median(replied.map((r) => r.workingDays)))} · متجاوز حالياً ${openOver}</span></span></div>
+    return `<div><div class="row" style="font-size:14px;margin-bottom:6px"><span title="${esc(SLA_FULL[t] || '')}"><b>${esc(SLA_LABEL[t] || `مؤشر ${t} يوم عمل`)}</b> <span class="small">· المستهدف ${daysTxt(t)}</span></span>
+      <span><b>${replied.length ? Math.round(pct(within, replied.length)) + '%' : '—'}</b> <span class="small">ضمن المؤشر (${within} من ${replied.length}) · المتوسط ${daysTxt(avg(replied.map((r) => r.workingDays)))} · متجاوز حالياً ${openOver}</span></span></div>
       <div class="track" style="height:14px" title="${within} من ${replied.length} ضمن المؤشر"><i style="height:14px;background:#163F5F;width:${pct(within, replied.length)}%"></i><i style="height:14px;background:#B4441B;width:${pct(replied.length - within, replied.length)}%;margin-inline-start:${replied.length - within ? 2 : 0}px"></i></div></div>`;
   }).join('') || '<p class="empty">لا توجد جولات لها مؤشر بعد</p>';
-  const sla = `<section class="card gold"><div class="row" style="align-items:flex-start;gap:12px"><div><h2 class="h2">مؤشر مدة الرد على الموضوع</h2>
+  const sla = `<section class="card gold"><div class="row" style="align-items:flex-start;gap:12px"><div><h2 class="h2">مؤشر مدة الرد على الموضوع <span class="ptag" style="position:static;vertical-align:middle">${periodTag}</span></h2>
     <p class="sub">من تاريخ الورود إلى تاريخ الرد في كل جولة، بأيام العمل مع استبعاد العطل الرسمية</p></div>
     <div style="font-size:14px"><span class="small">ضمن المؤشر ${range === 'year' ? 'هذا العام' : range === 'q' ? 'في آخر 90 يوماً' : 'إجمالاً'}: </span><b style="font-size:22px">${allTotal ? Math.round(pct(allWithin, allTotal)) + '%' : '—'}</b> <span class="small">(${allWithin} من ${allTotal} رداً)</span></div></div>
     <div class="stack" style="gap:18px">${slaRows}<div class="legend"><span><i class="sw" style="background:#163F5F"></i>رُدّ عليها ضمن المؤشر</span><span><i class="sw" style="background:#B4441B"></i>رُدّ عليها بعد المؤشر</span></div></div></section>`;
@@ -276,9 +286,9 @@ function mainView() {
     ent.set(p.entity, e);
   }
   const entRows = [...ent.entries()].sort((a, b) => b[1].n - a[1].n).slice(0, 6)
-    .map(([name, e]) => `<tr><td>${esc(name)}</td><td>${e.n}</td><td>${median(e.waits) ?? '—'}</td></tr>`).join('') || '<tr><td colspan="3" class="empty">لا توجد مشاريع مفتوحة لدى جهات</td></tr>';
-  const entities = `<section class="card"><h2 class="h2">الجهات الأكثر مشاريع مفتوحة</h2><p class="sub">مع وسيط أيام الانتظار لدى الجهة</p>
-    <div class="scroll" style="margin-top:10px"><table><thead><tr><th>الجهة</th><th>مفتوحة</th><th>وسيط الانتظار (يوم)</th></tr></thead><tbody>${entRows}</tbody></table></div></section>`;
+    .map(([name, e]) => `<tr><td>${esc(name)}</td><td>${e.n}</td><td>${avg(e.waits) ?? '—'}</td></tr>`).join('') || '<tr><td colspan="3" class="empty">لا توجد مشاريع مفتوحة لدى جهات</td></tr>';
+  const entities = `<section class="card"><h2 class="h2">الجهات الأكثر مشاريع مفتوحة</h2><p class="sub">مع متوسط أيام الانتظار لدى الجهة (أيام تقويمية)</p>
+    <div class="scroll" style="margin-top:10px"><table><thead><tr><th>الجهة</th><th>مفتوحة</th><th>متوسط الانتظار (يوم)</th></tr></thead><tbody>${entRows}</tbody></table></div></section>`;
 
   // Watch list: overdue first, then oldest
   const watchRows = [...open].sort((a, b) => (overTarget(lastRound(b)) - overTarget(lastRound(a))) || ((b.ageDays || 0) - (a.ageDays || 0))).slice(0, 10)
@@ -286,13 +296,13 @@ function mainView() {
       + `<td data-l="الجولة الحالية"${overTarget(r) ? ' class="over"' : ''}>${r ? `الجولة ${r.n}: ${r.workingDays}${r.target != null ? ` من ${r.target}` : ''} يوم عمل` : '—'}</td><td data-l="أيام" style="font-weight:600;color:var(--warn)">${p.ageDays ?? '—'}</td></tr>`; }).join('')
     || '<tr><td colspan="8" class="empty">لا توجد مشاريع مفتوحة</td></tr>';
   const watch = `<section class="card"><div class="row" style="align-items:baseline;gap:12px"><div><h2 class="h2">قائمة المتابعة</h2><p class="sub">أقدم المشاريع وأكثرها تجاوزاً للمدة</p></div><a href="${href({ view: 'projects' })}" style="font-size:14px">كل المشاريع</a></div>
-    <div class="scroll" style="margin-top:10px"><table class="cards"><thead><tr><th>المرجع</th><th>المشروع</th><th>النوع</th><th>الجهة</th><th>الإدارة المختصة</th><th>لدى</th><th>الجولة الحالية</th><th>أيام</th></tr></thead><tbody>${watchRows}</tbody></table></div></section>`;
+    <div class="scroll" style="margin-top:10px"><table class="cards"><thead><tr><th>المرجع</th><th>المشروع</th><th>النوع</th><th>الجهة</th><th>الإدارة المختصة</th><th>لدى</th><th>الجولة الحالية</th><th>العمر (يوم)</th></tr></thead><tbody>${watchRows}</tbody></table></div></section>`;
 
   const updated = D.generatedAt ? when(D.generatedAt) : '—';
   return page('لوحة المتابعة', `<div class="head"><div><h1>لوحة متابعة المشاريع التشريعية</h1><p class="sub">حالة المشاريع القانونية · آخر تحديث ${esc(updated)} · المشاريع السرية غير معروضة</p></div>
-    <div class="pills" role="group" aria-label="الفترة">${pills}</div></div>
+    <div style="display:flex;flex-direction:column;gap:4px;align-items:flex-end"><div class="pills" role="group" aria-label="الفترة">${pills}</div><span class="small">تؤثر الفترة على البطاقات المعلّمة بها فقط</span></div></div>
     ${review.length ? `<div class="why">${review.length} ${review.length === 1 ? 'رسالة' : 'رسائل'} بانتظار المراجعة · <a href="${href({ view: 'review' })}">افتح قائمة المراجعة</a></div>` : ''}
-    ${kpis}${sla}<div class="grid2">${waiting}${aging}</div>${types}${monthly}<div class="grid2">${workload}${entities}</div>${watch}
+    ${kpis}${watch}${sla}<div class="grid2">${waiting}${aging}</div>${types}${monthly}<div class="grid2">${workload}${entities}</div>
     <p class="note">مدة الجولة بأيام العمل بعد تاريخ الورود حتى الرد أو اليوم، دون السبت والأحد والعطل الرسمية.</p>`);
 }
 
@@ -302,7 +312,7 @@ function projectsView() {
   const h = String(Q.h || '');
   const list = projects.filter((p) => {
     const text = [p.ref, p.title, p.type, p.status, p.entity, unitOf(p)].join(' ');
-    return (!q || text.includes(q)) && (!h || (h === 'OPEN' ? p.holder !== 'CLOSED' : p.holder === h));
+    return (!q || text.includes(q)) && (!h || (h === 'OPEN' ? p.holder !== 'CLOSED' : h === 'OVER' ? p.holder !== 'CLOSED' && overTarget(lastRound(p)) : p.holder === h));
   });
   const rows = list.map((p) => {
     const r = lastRound(p);
@@ -312,7 +322,7 @@ function projectsView() {
       + `<td data-l="النوع">${esc(p.type)}</td><td data-l="الحالة">${chip(p.holder)}<div class="small">${esc(p.status)}</div></td><td data-l="الجهة">${esc(p.entity || '—')}</td><td data-l="الإدارة / القطاع">${esc(unitOf(p) || '—')}</td>`
       + `<td class="num" data-l="العمر (يوم)">${p.ageDays ?? '—'}</td><td data-l="الجولة الحالية"${overTarget(r) ? ' class="over"' : ''}>${esc(roundTxt)}</td></tr>`;
   }).join('') || `<tr><td colspan="8" class="empty">${projects.length ? 'لا توجد مشاريع تطابق البحث' : 'لا توجد مشاريع بعد. أرسل بريداً تجريبياً وشغّل سير العمل.'}</td></tr>`;
-  const opts = [['', 'كل الحالات'], ['OPEN', 'المفتوحة'], ...HOLDERS.map(([k, l]) => [k, l]), ['CLOSED', 'منجز']].map(([k, l]) => `<option value="${k}"${k === h ? ' selected' : ''}>${l}</option>`).join('');
+  const opts = [['', 'كل الحالات'], ['OPEN', 'المفتوحة'], ['OVER', 'متجاوزة لمؤشر مدة الرد'], ...HOLDERS.map(([k, l]) => [k, l]), ['CLOSED', 'منجز']].map(([k, l]) => `<option value="${k}"${k === h ? ' selected' : ''}>${l}</option>`).join('');
   return page('المشاريع', `<div class="head"><div><h1>المشاريع</h1><p class="sub">${list.length} من ${projects.length} مشروعاً · اضغط على عنوان المشروع لعرض الجولات وآخر إجراء</p></div></div>
     <section class="card"><form class="tools" method="get" action="?"><input type="hidden" name="view" value="projects">
       <input name="q" type="search" value="${esc(q)}" placeholder="بحث بالمرجع أو العنوان أو الجهة" aria-label="بحث"><select name="h" aria-label="الحالة">${opts}</select><button class="btn primary" type="submit">بحث</button>${q || h ? `<a class="btn" href="${href({ view: 'projects' })}">مسح</a>` : ''}</form>
