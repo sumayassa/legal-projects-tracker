@@ -2,7 +2,7 @@
 // a navy side menu and three views chosen by ?view= : the landing page (لوحة المتابعة), the projects list
 // (المشاريع) and the review queue (قائمة المراجعة). Everything is rendered here and every control is a plain
 // link or form, so the pages work even where n8n blocks scripts in webhook pages.
-const D = $input.first().json.data || {};
+const D = $('Read tracker data').first().json.data || {};
 const req = $('Login settings').first().json;
 const Q = req.query || {};
 const projects = D.projects || [];
@@ -49,6 +49,51 @@ const CLIP = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke
 const outlookBtn = (u) => (safeLink(u) ? `<a class="btn" href="${esc(safeLink(u))}" target="_blank" rel="noopener">فتح في Outlook ↗</a>` : '');
 const OUTLOOK_HINT = '<p class="small" style="margin:6px 0 0">الملفات محفوظة في Outlook فقط، ويفتح الرابط لمن لديه صلاحية على صندوق البريد.</p>';
 const fileList = (atts) => (Array.isArray(atts) && atts.length ? `<ul class="files">${atts.map((a) => `<li>${CLIP}<span>${esc(a.name || 'ملف')}</span><span class="small">${esc(kb(a.size))}</span></li>`).join('')}</ul>` : '');
+
+// ---------- Chat assistant (المساعد الذكي), on every page ----------
+// A floating button that opens the panel (a <details>, so it works without scripts). Each question is a
+// form post to the same page; «Ask DeepSeek» answers from the dashboard data only (no confidential projects).
+function chatPanel() {
+  let chat = null;
+  try { chat = $('Prepare chat').first().json; } catch (e) { chat = null; }
+  const turns = chat ? [...(chat.history || [])] : [];
+  let fresh = null;
+  if (chat && chat.asked) {
+    let answer = '', failed = false;
+    try {
+      const j = $('Ask DeepSeek').first().json || {};
+      const msg = j.message ?? j.choices?.[0]?.message ?? {};
+      answer = String(typeof msg.content === 'string' ? msg.content : '').replace(/<think>[\s\S]*?<\/think>/g, '').replace(/\*\*/g, '').trim();
+      if (!answer) failed = true;
+    } catch (e) { failed = true; }
+    fresh = { q: chat.question, a: failed ? 'تعذّر الحصول على إجابة من المساعد الآن. حاول مرة أخرى بعد قليل، وإن تكرر ذلك فتحقق من إعداد عقدة «Ask DeepSeek» في n8n.' : answer, failed };
+    turns.push(fresh);
+  }
+  const refs = new Set(projects.map((p) => p.ref));
+  const linkify = (text) => esc(text).replace(/[؀-ۿA-Za-z]{1,3}-\d{4}-\d{3,5}/g, (m) => (refs.has(m) ? `<a href="${href({ view: 'project', ref: m })}">${m}</a>` : m));
+  const bubble = (who, html, extra) => `<div class="cm ${who}"><div>${html}${extra || ''}</div></div>`;
+  const src = `<div class="csrc">المصدر: بيانات اللوحة حتى ${esc(when(D.generatedAt))} · المشاريع السرية غير مشمولة</div>`;
+  const msgs = [bubble('bot', 'مرحباً، أنا المساعد الذكي لمتتبع المشاريع. اسألني عن حالة أي مشروع برقم المرجع أو بالعنوان أو بالجهة.')];
+  for (const t of turns) {
+    msgs.push(bubble('me', esc(t.q)));
+    const found = [...new Set((t.a.match(/[؀-ۿA-Za-z]{1,3}-\d{4}-\d{3,5}/g) || []).filter((r) => refs.has(r)))];
+    msgs.push(bubble('bot', linkify(t.a), t.failed ? '' : (found.length === 1 ? `<div style="margin-top:6px"><a class="cgo" href="${href({ view: 'project', ref: found[0] })}">فتح صفحة المشروع ‹</a></div>` : '') + src));
+  }
+  const keep = Object.fromEntries(Object.entries(Q).filter(([k]) => !['logout', 'ask'].includes(k)));
+  const action = href(keep);
+  const hist = esc(JSON.stringify(turns.filter((t) => !t.failed).slice(-3).map(({ q, a }) => ({ q, a }))));
+  const hidden = `<input type="hidden" name="csrf" value="${esc(CSRF)}"><input type="hidden" name="hist" value="${hist}">`;
+  const openP = projects.filter((p) => p.holder !== 'CLOSED');
+  const topEntity = Object.entries(openP.reduce((m, p) => { if (p.entity) m[p.entity] = (m[p.entity] || 0) + 1; return m; }, {})).sort((a, b) => b[1] - a[1])[0];
+  const sugg = [openP[0] ? `ما حالة ${openP[0].ref}؟` : null, 'ما المشاريع المتأخرة؟', 'كم مشروعاً مع الجهات؟', topEntity ? `مشاريع ${topEntity[0]}` : null].filter(Boolean);
+  return `<details class="chat"${fresh ? ' open' : ''}><summary aria-label="المساعد الذكي"><span class="cbtn"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M4 5h16v11H9l-5 4z"/></svg>اسأل عن مشروع</span><span class="cx" aria-hidden="true">×</span></summary>
+  <section class="cpanel" aria-label="المساعد الذكي"><header><div class="ct">اسأل عن أي مشروع</div><div class="cs">يجيب من بيانات هذه اللوحة فقط، للاطلاع دون تعديل</div></header>
+    <div class="cmsgs">${msgs.reverse().join('')}</div>
+    <form class="csugg" method="post" action="${action}">${hidden}${sugg.map((q) => `<button name="ask" value="${esc(q)}">${esc(q)}</button>`).join('')}</form>
+    <form class="cform" method="post" action="${action}">${hidden}<label><span class="sr">سؤالك</span><input name="ask" required maxlength="500" autocomplete="off" placeholder="مثال: ${esc(openP[0] ? `ما حالة ${openP[0].ref}؟` : 'ما المشاريع المتأخرة؟')}"${fresh ? ' autofocus' : ''}></label><button type="submit">إرسال</button></form>
+    ${turns.length ? `<form method="get" action="?" class="cnew">${Object.entries(keep).map(([k, v]) => `<input type="hidden" name="${esc(k)}" value="${esc(v)}">`).join('')}<button>محادثة جديدة</button></form>` : ''}
+  </section></details>`;
+}
 
 // ---------- Side menu and page frame ----------
 const ICON = {
@@ -166,6 +211,30 @@ a.sort{color:var(--muted);text-decoration:none;display:inline-flex;align-items:c
 .evk{display:inline-flex;align-items:center;gap:4px;border-radius:999px;padding:3px 10px;font-size:12px;font-weight:500;white-space:nowrap;flex:none;margin-top:2px}
 .events{list-style:none;margin:14px 0 0;padding:0;display:flex;flex-direction:column;gap:14px}.events li{display:flex;gap:10px;align-items:flex-start}
 .files.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(380px,100%),1fr))}
+/* Chat assistant */
+details.chat{position:fixed;left:24px;bottom:24px;z-index:50;display:flex;flex-direction:column;align-items:flex-end}
+details.chat>summary{list-style:none;cursor:pointer}details.chat>summary::-webkit-details-marker{display:none}
+.cbtn{display:flex;align-items:center;gap:8px;background:var(--navy);color:#fff;border-radius:999px;padding:12px 20px;font-size:15px;font-weight:500;min-height:48px;box-shadow:0 8px 20px rgba(19,34,46,.22)}
+.cx{display:none}
+details.chat[open]>summary{position:absolute;top:12px;left:12px;z-index:2}
+details.chat[open] .cbtn{display:none}
+details.chat[open] .cx{display:flex;width:40px;height:40px;align-items:center;justify-content:center;border:1px solid #2E5675;border-radius:8px;color:#fff;font-size:20px}
+.cpanel{width:min(400px,calc(100vw - 32px));background:#fff;border:1px solid #D9D2BF;border-radius:16px;box-shadow:0 12px 32px rgba(19,34,46,.18);display:flex;flex-direction:column;overflow:hidden}
+.cpanel header{background:var(--navy);color:#fff;padding:14px 16px;padding-inline-end:64px}.ct{font-size:16px;font-weight:600}.cs{font-size:12.5px;color:#D5DEE5}
+.cmsgs{display:flex;flex-direction:column-reverse;gap:10px;padding:14px;max-height:min(360px,45vh);overflow-y:auto;background:#F7F5F1}
+.cm{display:flex}.cm.me{justify-content:flex-start}.cm.bot{justify-content:flex-end}
+.cm>div{max-width:85%;border-radius:12px;padding:10px 12px;font-size:14px;line-height:1.7;white-space:pre-line;overflow-wrap:anywhere}
+.cm.me>div{background:var(--navy);color:#fff}.cm.bot>div{background:#fff;border:1px solid var(--line)}
+.csrc{margin-top:6px;font-size:12px;color:var(--muted);white-space:normal}.cgo{font-weight:500}
+.csugg{display:flex;flex-wrap:wrap;gap:6px;padding:10px 14px 0;margin:0}
+.csugg button{border:1px solid #CFC9BA;background:#fff;border-radius:999px;padding:6px 12px;font:inherit;font-size:13px;color:var(--navy);cursor:pointer;min-height:36px}
+.cform{display:flex;gap:8px;padding:12px 14px 14px;margin:0}.cform label{flex:1}
+.cform input{width:100%;font:inherit;font-size:14px;border:1px solid #CFC9BA;border-radius:10px;padding:10px 12px;min-height:44px;color:var(--ink)}
+.cform button{border:none;background:var(--navy);color:#fff;border-radius:10px;padding:0 16px;font:inherit;font-size:14px;min-height:44px;cursor:pointer}
+.cnew{margin:0;padding:0 14px 12px}.cnew button{border:none;background:none;color:var(--navy);font:inherit;font-size:13px;text-decoration:underline;cursor:pointer;padding:0;min-height:32px}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+main{padding-bottom:96px!important}
+@media (max-width:860px){details.chat{left:16px;bottom:16px}}
 /* Review queue */
 .rvwrap{display:flex;flex-wrap:wrap;gap:16px;align-items:flex-start}
 .rvlist{flex:1 1 300px;max-width:100%;display:flex;flex-direction:column;gap:10px}
@@ -197,7 +266,7 @@ a.sort{color:var(--muted);text-decoration:none;display:inline-flex;align-items:c
   .tbl{max-height:none}
   table.cards td{display:block;border:none;padding:2px 4px}table.cards td[data-l]::before{content:attr(data-l) ": ";color:var(--muted);font-size:12.5px}
 }
-</style></head><body><div class="shell">${nav}<main>${body}</main></div></body></html>`;
+</style></head><body><div class="shell">${nav}<main>${body}</main></div>${chatPanel()}</body></html>`;
 
 // ---------- Landing page (لوحة المتابعة) ----------
 function mainView() {
