@@ -43,13 +43,20 @@ SELECT jsonb_build_object(
                            WHERE pm."projectId" = p.id), '[]'::jsonb),
       'rounds', COALESCE((SELECT jsonb_agg(jsonb_build_object('n', r.number, 'received', r."receivedAt", 'replied', r."repliedAt",
                                    'workingDays', r.working_days, 'target', r.target) ORDER BY r.number)
-                          FROM rounds r WHERE r."projectId" = p.id), '[]'::jsonb)
+                          FROM rounds r WHERE r."projectId" = p.id), '[]'::jsonb),
+      -- Attachments of the project's emails (the files stay in Outlook; the link opens the email there).
+      'attachments', COALESCE((SELECT jsonb_agg(a.f || jsonb_build_object('webLink', e."webLink", 'receivedAt', e."receivedAt") ORDER BY e."receivedAt" DESC)
+                               FROM "InboundEmail" e CROSS JOIN LATERAL jsonb_array_elements(e.attachments) a(f)
+                               WHERE e."projectId" = p.id AND jsonb_typeof(e.attachments) = 'array'
+                                 AND COALESCE(e.extraction->'confidentialHint' <> 'true'::jsonb, true)), '[]'::jsonb)
     ) ORDER BY p."updatedAt" DESC) FROM proj p), '[]'::jsonb),
   'emails', COALESCE((
     SELECT jsonb_agg(jsonb_build_object(
       'receivedAt', e."receivedAt", 'from', e."fromAddress",
       'subject', CASE WHEN e.extraction->'confidentialHint' = 'true'::jsonb THEN 'رسالة قد تكون سرية' ELSE e.subject END,
-      'status', e.status::text, 'intent', e.intent, 'confidence', e.confidence, 'reason', e.reason, 'ref', pp.ref
+      'status', e.status::text, 'intent', e.intent, 'confidence', e.confidence, 'reason', e.reason, 'ref', pp.ref,
+      'webLink', CASE WHEN e.extraction->'confidentialHint' = 'true'::jsonb THEN NULL ELSE e."webLink" END,
+      'attachments', CASE WHEN e.extraction->'confidentialHint' = 'true'::jsonb THEN NULL ELSE e.attachments END
     ) ORDER BY e.id DESC)
     FROM (SELECT * FROM "InboundEmail" ORDER BY id DESC LIMIT 40) e
     LEFT JOIN "Project" pp ON pp.id = e."projectId"
@@ -76,6 +83,8 @@ SELECT jsonb_build_object(
       'why', CASE WHEN hint THEN NULL ELSE e.extraction->>'reason' END,
       'body', CASE WHEN hint THEN NULL ELSE left(e."bodyText", 4000) END,
       'fieldConfidence', CASE WHEN hint THEN NULL ELSE e.extraction->'fieldConfidence' END,
+      'webLink', CASE WHEN hint THEN NULL ELSE e."webLink" END,
+      'attachments', CASE WHEN hint THEN NULL ELSE e.attachments END,
       'model', e.model
     ) ORDER BY e."receivedAt" DESC)
     FROM (SELECT x.*, COALESCE(x.extraction->'confidentialHint' = 'true'::jsonb, false) AS hint

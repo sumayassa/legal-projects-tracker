@@ -41,6 +41,14 @@ const lastRound = (p) => (p.rounds && p.rounds.length ? p.rounds[p.rounds.length
 const overTarget = (r) => r && r.target != null && !r.replied && r.workingDays > r.target;
 const unitOf = (p) => [p.officeDept || p.officeSector, p.holder === 'SECTOR' ? [p.extSector, p.extDept].filter(Boolean).join(' ← ') : null].filter(Boolean).join(' · ');
 
+// Attachments stay in Outlook: the page lists them and links to the email there (https links only).
+const safeLink = (u) => (/^https:\/\//.test(String(u || '')) ? String(u) : '');
+const kb = (n) => (n == null ? '' : n >= 1048576 ? (n / 1048576).toFixed(1) + ' م.ب' : Math.max(1, Math.round(n / 1024)) + ' ك.ب');
+const CLIP = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M21 12.5l-8.5 8.5a5 5 0 01-7-7L14 5.5a3.5 3.5 0 015 5L10.5 19a2 2 0 01-3-3L15 8.5"/></svg>';
+const outlookBtn = (u) => (safeLink(u) ? `<a class="btn" href="${esc(safeLink(u))}" target="_blank" rel="noopener">فتح في Outlook ↗</a>` : '');
+const OUTLOOK_HINT = '<p class="small" style="margin:6px 0 0">الملفات محفوظة في Outlook فقط، ويفتح الرابط لمن لديه صلاحية على صندوق البريد.</p>';
+const fileList = (atts) => (Array.isArray(atts) && atts.length ? `<ul class="files">${atts.map((a) => `<li>${CLIP}<span>${esc(a.name || 'ملف')}</span><span class="small">${esc(kb(a.size))}</span></li>`).join('')}</ul>` : '');
+
 // ---------- Side menu and page frame ----------
 const ICON = {
   main: '<rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/>',
@@ -140,8 +148,13 @@ a.fchip{background:#E2E8EE;color:var(--navy);text-decoration:none}a.fchip:hover{
 .tbl{max-height:70vh;overflow:auto}.tbl thead th{position:sticky;top:0;background:#F7F5F1;z-index:1}
 .tbl tbody tr:hover td{background:#F7F5F1}
 a.sort{color:var(--muted);text-decoration:none;display:inline-flex;align-items:center;min-height:32px}a.sort.on{color:var(--navy);font-weight:600}
-.chip.wrap{white-space:normal}
+.chip.wrap{white-space:normal;border-radius:10px}
 .chip .sw{width:8px;height:8px;margin-inline-end:5px;vertical-align:middle}
+/* Attachments */
+.files{list-style:none;margin:8px 0 0;padding:0;display:flex;flex-direction:column;gap:6px}
+.files li{display:flex;flex-wrap:wrap;gap:4px 8px;align-items:center;font-size:14px;border:1px solid var(--line2);border-radius:8px;padding:6px 10px;background:#fff;min-width:0}
+.files li span:first-of-type{flex:1 1 140px;min-width:0;overflow-wrap:anywhere}.files li a,.files li .small{white-space:nowrap}
+.attach{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;margin-top:12px}
 /* Review queue */
 .rvwrap{display:flex;flex-wrap:wrap;gap:16px;align-items:flex-start}
 .rvlist{flex:1 1 300px;max-width:100%;display:flex;flex-direction:column;gap:10px}
@@ -375,7 +388,7 @@ function projectsView() {
     const hist = (p.rounds || []).map((x) => `<li>الجولة ${x.n}: ورد ${day(x.received)}${x.replied ? `، رُدّ ${day(x.replied)}` : '، بانتظار الرد'} · ${x.workingDays} يوم عمل${x.target != null ? ` (المؤشر ${x.target})` : ''}</li>`).join('');
     const w = waiting(p);
     return `<tr><td class="ref">${esc(p.ref)}</td>`
-      + `<td style="min-width:200px"><details><summary>${esc(p.title)}</summary><div class="detail">${(p.members || []).length ? `<div>المستشارون: ${esc(p.members.join('، '))}</div>` : ''}<div>عمر المشروع: ${p.ageDays ?? '—'} يوماً · الحالة: ${esc(p.status || '—')}</div><ul>${hist}</ul></div></details><div class="small">${esc(p.lastAction || '')}</div></td>`
+      + `<td style="min-width:200px"><details><summary>${esc(p.title)}</summary><div class="detail">${(p.members || []).length ? `<div>المستشارون: ${esc(p.members.join('، '))}</div>` : ''}<div>عمر المشروع: ${p.ageDays ?? '—'} يوماً · الحالة: ${esc(p.status || '—')}</div><ul>${hist}</ul>${(p.attachments || []).length ? `<div style="margin-top:6px"><b>المرفقات</b><ul class="files">${p.attachments.map((a) => `<li>${CLIP}<span>${esc(a.name || 'ملف')}</span><span class="small">${esc(kb(a.size))}</span>${safeLink(a.webLink) ? `<a href="${esc(safeLink(a.webLink))}" target="_blank" rel="noopener" class="small">فتح في Outlook ↗</a>` : ''}</li>`).join('')}</ul>${OUTLOOK_HINT}</div>` : ''}</div></details><div class="small">${esc(p.lastAction || '')}</div></td>`
       + `<td data-l="النوع" class="nowrap">${esc(p.type)}</td><td data-l="الإدارة المختصة">${esc(p.officeDept || p.officeSector || '—')}</td><td data-l="الجهة">${esc(p.entity || '—')}</td>`
       + `<td data-l="لدى"><span class="chip" style="background:${bg};color:${fg}"><span class="sw" style="background:${color}"></span>${esc(HOLDER_SHORT[p.holder] || p.holder)}</span>${p.holder === 'SECTOR' && (p.extSector || p.extDept) ? `<div class="small">${esc([p.extSector, p.extDept].filter(Boolean).join(' ← '))}</div>` : ''}</td>`
       + `<td data-l="الجولة الحالية"><span class="chip wrap" style="background:${over ? '#FDECEC' : '#F1EFEA'};color:${over ? '#A3261F' : '#424242'}">${esc(roundTxt)}</span></td>`
@@ -431,7 +444,8 @@ function reviewView() {
     const formAction = href({ view: 'review', r: rf, id: cur.id });
     const mailCard = `<section class="card"><div class="row" style="font-size:13px;color:var(--muted)"><span>من: ${esc(cur.from)}</span><span>${esc(when(cur.receivedAt))}</span></div>
       <h2 style="margin:6px 0 12px;font-size:18px;font-weight:600">${esc(cur.subject)}</h2>
-      ${cur.hidden ? '' : `<div class="mail">${esc(cur.body || 'لا يتوفر نص الرسالة.')}</div>`}
+      ${cur.hidden ? '' : `<div class="mail">${esc(cur.body || 'لا يتوفر نص الرسالة.')}</div>
+      ${(cur.attachments || []).length || safeLink(cur.webLink) ? `<div class="attach"><b style="font-size:14px">${(cur.attachments || []).length ? `المرفقات (${cur.attachments.length})` : 'لا توجد مرفقات'}</b>${outlookBtn(cur.webLink)}</div>${fileList(cur.attachments)}${OUTLOOK_HINT}` : ''}`}
       ${cur.reason ? `<p class="small" style="margin:10px 0 0">سبب الانتظار: ${esc(cur.reason)}</p>` : ''}</section>`;
     if (cur.hidden) {
       detail = mailCard + `<section class="card"><form method="post" action="${formAction}">${hiddenInputs}
@@ -483,7 +497,7 @@ function reviewView() {
   const ec = D.emailCounts || {};
   const emailRows = emails.slice(0, 15).map((e) => {
     const [label, bg, fg] = EMAIL[e.status] || [e.status, '#EEE', '#333'];
-    return `<tr><td class="nowrap">${esc(when(e.receivedAt))}</td><td>${esc(e.subject)}<div class="small">${esc(e.from)}</div></td><td data-l="النتيجة"><span class="chip" style="background:${bg};color:${fg}">${label}</span></td><td data-l="المشروع">${esc(e.ref || '—')}</td><td class="small" data-l="السبب">${esc(e.reason || '')}</td></tr>`;
+    return `<tr><td class="nowrap">${esc(when(e.receivedAt))}</td><td>${esc(e.subject)}<div class="small">${esc(e.from)}${(e.attachments || []).length ? ` · ${e.attachments.length} ${e.attachments.length === 1 ? 'مرفق' : 'مرفقات'}` : ''}${safeLink(e.webLink) ? ` · <a href="${esc(safeLink(e.webLink))}" target="_blank" rel="noopener">فتح في Outlook ↗</a>` : ''}</div></td><td data-l="النتيجة"><span class="chip" style="background:${bg};color:${fg}">${label}</span></td><td data-l="المشروع">${esc(e.ref || '—')}</td><td class="small" data-l="السبب">${esc(e.reason || '')}</td></tr>`;
   }).join('') || '<tr><td colspan="5" class="empty">لم تصل رسائل بعد</td></tr>';
   const log = `<section class="card"><h2 class="h2">آخر الرسائل الواردة</h2><p class="sub">طُبّق ${ec.APPLIED || 0} · بانتظار المراجعة ${ec.PENDING_REVIEW || 0} · غير متعلق ${ec.IGNORED || 0} · مرفوض ${ec.DISMISSED || 0} · تعذّرت القراءة ${ec.FAILED || 0}</p>
     <div class="scroll" style="margin-top:10px"><table class="cards"><thead><tr><th>الوقت</th><th>الموضوع</th><th>النتيجة</th><th>المشروع</th><th>السبب</th></tr></thead><tbody>${emailRows}</tbody></table></div></section>`;
