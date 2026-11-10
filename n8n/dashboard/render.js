@@ -401,7 +401,7 @@ function reviewView() {
         ${cur.why ? `<p class="small" style="margin:0 0 10px">تعليل النموذج: ${esc(cur.why)}</p>` : ''}
         <div class="scroll"><table class="fields"><thead><tr><th>الحقل</th><th>القيمة المقترحة (قابلة للتعديل)</th></tr></thead><tbody>${f}</tbody></table></div>
         <div class="match"><div style="flex:1 1 260px"><div class="small">المشروع المقترح (${method})</div><div style="font-size:15px;font-weight:600;margin-top:2px">${matchTxt}</div></div>
-          <label style="flex:1 1 260px;display:flex;flex-direction:column;gap:4px;font-size:13px;color:var(--muted)">تغيير المشروع (عند التحديث)${projectSelect.replace('<select', '<select style="font:inherit;font-size:14px;border:1px solid #CFC9BA;border-radius:8px;padding:6px 10px;min-height:44px;background:#fff;color:#171717"')}</label></div>
+          <label style="flex:1 1 260px;min-width:0;display:flex;flex-direction:column;gap:4px;font-size:13px;color:var(--muted)">تغيير المشروع (عند التحديث)${projectSelect.replace('<select', '<select style="font:inherit;font-size:14px;border:1px solid #CFC9BA;border-radius:8px;padding:6px 10px;min-height:44px;background:#fff;color:#171717;width:100%;max-width:100%"')}</label></div>
         <label class="check"><input type="checkbox" name="confidential" value="1"> مشروع سري (يُخفى من هذه اللوحة)</label>
         <div class="actions"><button class="btn primary" name="decision" value="apply">قبول وتطبيق</button>
           <label>سبب الرفض<select name="rejectReason"><option>مشروع خاطئ</option><option>نوع خاطئ</option><option>ليست رسالة مشروع</option><option>بيانات ناقصة</option></select></label>
