@@ -4,7 +4,7 @@
  * from GET /api/agent/context on every run instead of keeping its own copy.
  */
 
-export const PROMPT_VERSION = '2026-11-10.2';
+export const PROMPT_VERSION = '2026-11-10.3';
 
 export type Intent = 'new_project' | 'update_project' | 'not_relevant';
 
@@ -108,6 +108,8 @@ export function systemPrompt(lists: PromptLists): string {
     '- reason: one short Arabic sentence explaining your decision.',
     '- fieldConfidence: for each field you filled (intent, matchRef, title, typeCode, nature, entityName, departmentCode, statusCode, action, receivedAt, repliedAt), your certainty 0 to 1 that THAT value is right. Use null for fields you left null. Be honest: lower when you inferred rather than read it in the email.',
     'Never invent dates, refs or entities. Use null when the email does not say.',
+    'Text after a line "--- Attached email N ---" is an email attached to this one (often the entity\'s original request or reply). Read it as part of the same message.',
+    'Answer at once with the JSON object. Do not write out your reasoning; keep "reason" to one sentence.',
     '',
     `TYPES: ${JSON.stringify(lists.types)}`,
     `STATUSES: ${JSON.stringify(lists.statuses)}`,
