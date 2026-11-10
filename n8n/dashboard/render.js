@@ -166,8 +166,6 @@ a.sort{color:var(--muted);text-decoration:none;display:inline-flex;align-items:c
 .evk{display:inline-flex;align-items:center;gap:4px;border-radius:999px;padding:3px 10px;font-size:12px;font-weight:500;white-space:nowrap;flex:none;margin-top:2px}
 .events{list-style:none;margin:14px 0 0;padding:0;display:flex;flex-direction:column;gap:14px}.events li{display:flex;gap:10px;align-items:flex-start}
 .files.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(380px,100%),1fr))}
-.tl{display:flex;gap:3px;height:22px;border-radius:6px;overflow:hidden}.tl i{display:block;min-width:4px;border-radius:3px}
-.tlr{display:flex;gap:3px;margin-top:6px;font-size:12px;line-height:1.5;color:var(--muted)}.tlr span{min-width:0;border-inline-start:2px solid #CFC9BA;padding-inline-start:6px;overflow:hidden}
 /* Review queue */
 .rvwrap{display:flex;flex-wrap:wrap;gap:16px;align-items:flex-start}
 .rvlist{flex:1 1 300px;max-width:100%;display:flex;flex-direction:column;gap:10px}
@@ -574,32 +572,12 @@ function projectView() {
     <div class="box"><span style="font-size:14px"><b>غير سري</b> · يظهر لكل من يدخل هذه اللوحة</span></div>
     <p class="small" style="margin:8px 0 0">المشاريع السرية لا تظهر في هذه اللوحة. تُدار الصلاحيات وتعديل البيانات من التطبيق.</p></section>`;
 
-  // Rounds timeline: time with the legal office (received → reply) and time with the entity (reply → next round),
-  // in calendar days, oldest on the right as Arabic reads.
-  const RS = p.rounds || [];
-  const endDay = closed ? String(p.closedAt || TODAY).slice(0, 10) : TODAY;
-  const segs = [];
-  RS.forEach((x, k) => {
-    const nx = RS[k + 1];
-    const repl = x.replied ? String(x.replied).slice(0, 10) : null;
-    const o = x.target != null ? x.workingDays - x.target : null;
-    segs.push({ k: 'office', n: x.n, from: x.received, to: repl || endDay, over: o > 0, open: !repl });
-    if (repl) { const to = nx ? nx.received : endDay; if (days(repl, to) > 0) segs.push({ k: 'entity', n: x.n, from: repl, to, open: !nx && !closed }); }
-  });
-  const span = segs.length ? Math.max(1, days(segs[0].from, segs[segs.length - 1].to)) : 1;
-  const SEG = { office: ['لدى الشؤون القانونية', '#163F5F'], entity: ['لدى الجهة', '#86784E'] };
-  const timeline = segs.length ? `<div class="tl" role="img" aria-label="الخط الزمني للجولات">${segs.map((g) => { const d = Math.max(0, days(g.from, g.to)); return `<i style="flex:${Math.max(d, span / 60)} 1 0;background:${g.k === 'office' && g.over ? '#B4441B' : SEG[g.k][1]}${g.open ? ';opacity:.55' : ''}" title="الجولة ${g.n} · ${SEG[g.k][0]} · ${dayWord(d)} (${dAr(g.from)} إلى ${g.open ? 'اليوم' : dAr(g.to)})"></i>`; }).join('')}</div>
-    <div class="tlr">${RS.map((x) => `<span style="flex:${segs.filter((g) => g.n === x.n).reduce((t, g) => t + Math.max(Math.max(0, days(g.from, g.to)), span / 60), 0)} 1 0">الجولة ${x.n}<br>${esc(dAr(x.received))}</span>`).join('')}</div>
-    <div class="legend" style="margin-top:8px"><span><i class="sw" style="background:#163F5F"></i>لدى الشؤون القانونية</span><span><i class="sw" style="background:#B4441B"></i>تجاوزت المؤشر</span><span><i class="sw" style="background:#86784E"></i>لدى الجهة</span><span><i class="sw" style="background:#163F5F;opacity:.55"></i>جارية حتى اليوم</span></div>` : '';
-  const roundRows = RS.map((x, k) => {
+  const roundRows = (p.rounds || []).map((x) => {
     const o = x.target != null ? x.workingDays - x.target : null;
     const chipTxt = o == null ? 'بلا مؤشر' : o > 0 ? `متجاوز بـ ${dayWord(o)}` : x.replied ? 'ضمن المؤشر' : 'جارية ضمن المؤشر';
-    const nx = RS[k + 1];
-    const ent = !x.replied ? '—' : nx ? String(Math.max(0, days(x.replied, nx.received))) : closed ? String(Math.max(0, days(x.replied, endDay))) : `${Math.max(0, days(x.replied, TODAY))} (جارية)`;
-    return `<tr><td data-l="الجولة">${x.n}</td><td data-l="الورود" class="nowrap">${esc(dAr(x.received))}</td><td data-l="الرد" class="nowrap">${x.replied ? esc(dAr(x.replied)) : 'بانتظار الرد'}</td><td data-l="مدة الرد" class="nowrap">${x.workingDays} يوم عمل</td><td data-l="المؤشر"><span class="chip" style="background:${o > 0 ? '#FDECEC' : '#F1EFEA'};color:${o > 0 ? '#A3261F' : '#424242'}">${chipTxt}</span></td><td data-l="أيام لدى الجهة" class="num">${ent}</td></tr>`;
-  }).join('') || '<tr><td colspan="6" class="empty">لا توجد جولات بعد</td></tr>';
-  const rounds = `<section class="card"><h2 class="h2">الجولات</h2>${timeline ? `<div style="margin-top:14px">${timeline}</div>` : ''}<div class="scroll" style="margin-top:14px"><table class="cards"><thead><tr><th>الجولة</th><th>الورود</th><th>الرد</th><th>مدة الرد</th><th>المؤشر</th><th class="num">أيام لدى الجهة</th></tr></thead><tbody>${roundRows}</tbody></table></div>
-    <p class="small" style="margin:10px 0 0">مدة الرد بأيام العمل، وأيام لدى الجهة أيام تقويمية من الرد حتى ورود الجولة التالية.</p></section>`;
+    return `<tr><td data-l="الجولة">${x.n}</td><td data-l="الورود" class="nowrap">${esc(dAr(x.received))}</td><td data-l="الرد" class="nowrap">${x.replied ? esc(dAr(x.replied)) : 'بانتظار الرد'}</td><td data-l="مدة الرد" class="nowrap">${x.workingDays} يوم عمل</td><td data-l="المؤشر"><span class="chip" style="background:${o > 0 ? '#FDECEC' : '#F1EFEA'};color:${o > 0 ? '#A3261F' : '#424242'}">${chipTxt}</span></td></tr>`;
+  }).join('') || '<tr><td colspan="5" class="empty">لا توجد جولات بعد</td></tr>';
+  const rounds = `<section class="card"><h2 class="h2">الجولات</h2><div class="scroll" style="margin-top:10px"><table class="cards"><thead><tr><th>الجولة</th><th>الورود</th><th>الرد</th><th>مدة الرد</th><th>المؤشر</th></tr></thead><tbody>${roundRows}</tbody></table></div></section>`;
 
   const EV = { AGENT: ['الوكيل', '#EFEBE1', '#5C5236', 'M12 3l2.5 5 5.5.8-4 3.9.9 5.5L12 15.6 7.1 18.2 8 12.7 4 8.8l5.5-.8z'], USER: ['مستخدم', '#E2E8EE', '#163F5F', 'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21a8 8 0 0 1 16 0'], SYSTEM: ['النظام', '#F1EFEA', '#424242', 'M12 8v4l3 2M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z'] };
   const events = (p.events || []).map((e) => {
@@ -616,7 +594,7 @@ function projectView() {
   return page(p.title, `${back}
     <div><div class="pmeta"><span style="font-weight:600;color:var(--ink)">${esc(p.ref)}</span>·<span>${esc(p.type)}</span><span class="chip" style="background:${hbg};color:${hfg}"><span class="sw" style="background:${hcolor}"></span>${esc(HOLDER_SHORT[p.holder] || p.holder)}</span></div>
       <h1 style="margin-top:8px">${esc(p.title)}</h1>${p.lastAction ? `<p class="sub">آخر إجراء: ${esc(p.lastAction)}</p>` : ''}</div>
-    ${now}<div class="grid2" style="align-items:start">${info}${team}</div>${rounds}<div class="grid2" style="align-items:start">${log}${files}</div>
+    ${now}<div class="grid2" style="align-items:start">${info}${team}</div><div class="grid2" style="align-items:start">${rounds}${log}</div>${files}
     <p class="note">مدة الجولة بأيام العمل بعد تاريخ الورود حتى الرد أو اليوم، دون السبت والأحد والعطل الرسمية. أيام الانتظار أيام تقويمية.</p>`);
 }
 
