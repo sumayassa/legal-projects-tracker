@@ -2,7 +2,7 @@
 -- the page has no per-person sign-in, so it shows only what every viewer may see.
 WITH today AS (SELECT (now() AT TIME ZONE 'Asia/Dubai')::date AS d),
 proj AS (
-  SELECT p.id, p.ref, p.title, p.nature, p."firstReceivedAt", p."lastAction", p."updatedAt", p."typeId",
+  SELECT p.id, p.ref, p.title, p.nature, p."firstReceivedAt", p."targetDate", p."lastAction", p."updatedAt", p."typeId", ch."nameAr" AS channel,
          t."nameAr" AS type_name, t.code AS type_code, s."nameAr" AS status_name, s.holder::text AS holder,
          en."nameAr" AS entity,
          CASE WHEN u.level = 'DEPARTMENT' THEN u."nameAr" END AS office_dept,
@@ -13,6 +13,7 @@ proj AS (
   JOIN "ProjectType" t ON t.id = p."typeId"
   JOIN "Status" s ON s.id = p."statusId"
   LEFT JOIN "Entity" en ON en.id = p."entityId"
+  LEFT JOIN "Channel" ch ON ch.id = p."channelId"
   LEFT JOIN "OrgUnit" u ON u.id = p."orgUnitId"
   LEFT JOIN "OrgUnit" pu ON pu.id = u."parentId"
   LEFT JOIN "Sector" sc ON sc.id = p."sectorId"
@@ -35,12 +36,20 @@ SELECT jsonb_build_object(
       'ref', p.ref, 'title', p.title, 'type', p.type_name, 'typeCode', p.type_code, 'status', p.status_name, 'holder', p.holder,
       'entity', p.entity, 'officeSector', p.office_sector, 'officeDept', p.office_dept, 'extSector', p.ext_sector, 'extDept', p.ext_dept,
       'firstReceivedAt', p."firstReceivedAt", 'ageDays', (SELECT d FROM today) - p."firstReceivedAt",
-      'lastAction', p."lastAction", 'updatedAt', p."updatedAt",
+      'lastAction', p."lastAction", 'updatedAt', p."updatedAt", 'targetDate', p."targetDate", 'nature', p.nature, 'channel', p.channel,
       'closedAt', CASE WHEN p.holder = 'CLOSED' THEN COALESCE((SELECT max(ev."createdAt") FROM "ProjectEvent" ev
                      WHERE ev."projectId" = p.id AND ev.kind = 'STATUS_CHANGED'), p."updatedAt") END,
       'members', COALESCE((SELECT jsonb_agg(tm."nameAr" ORDER BY pm."isLead" DESC, tm."nameAr")
                            FROM "ProjectMember" pm JOIN "TeamMember" tm ON tm.id = pm."teamMemberId"
                            WHERE pm."projectId" = p.id), '[]'::jsonb),
+      'team', COALESCE((SELECT jsonb_agg(jsonb_build_object('name', tm."nameAr", 'lead', pm."isLead") ORDER BY pm."isLead" DESC, tm."nameAr")
+                        FROM "ProjectMember" pm JOIN "TeamMember" tm ON tm.id = pm."teamMemberId"
+                        WHERE pm."projectId" = p.id), '[]'::jsonb),
+      -- The project's history for its own page: newest first, at most 40 entries.
+      'events', COALESCE((SELECT jsonb_agg(jsonb_build_object('at', ev."createdAt", 'kind', ev.kind, 'text', ev.text, 'source', ev.source,
+                                                             'by', us."displayName", 'fromEmail', ev."emailId" IS NOT NULL) ORDER BY ev."createdAt" DESC, ev.id DESC)
+                          FROM (SELECT * FROM "ProjectEvent" WHERE "projectId" = p.id ORDER BY "createdAt" DESC, id DESC LIMIT 40) ev
+                          LEFT JOIN "User" us ON us.id = ev."actorUserId"), '[]'::jsonb),
       'rounds', COALESCE((SELECT jsonb_agg(jsonb_build_object('n', r.number, 'received', r."receivedAt", 'replied', r."repliedAt",
                                    'workingDays', r.working_days, 'target', r.target) ORDER BY r.number)
                           FROM rounds r WHERE r."projectId" = p.id), '[]'::jsonb),

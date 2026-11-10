@@ -20,7 +20,8 @@ const AR_MONTHS = ['يناير', 'فبراير', 'مارس', 'أبريل', 'ما
 const when = (v) => { if (!v) return '—'; const d = new Date(new Date(v).getTime() + 4 * 3600e3); const hh = String(d.getUTCHours()).padStart(2, '0'), mm = String(d.getUTCMinutes()).padStart(2, '0'); return `${d.getUTCDate()} ${AR_MONTHS[d.getUTCMonth()]} ${d.getUTCFullYear()}، ${hh}:${mm}`; };
 const href = (params) => '?' + Object.entries(params).filter(([, v]) => v !== undefined && v !== null && v !== '').map(([k, v]) => `${k}=${encodeURIComponent(v)}`).join('&');
 
-const VIEW = ['projects', 'review'].includes(Q.view) ? Q.view : 'main';
+const VIEW = ['projects', 'review', 'project'].includes(Q.view) ? Q.view : 'main';
+const NAV_ON = VIEW === 'project' ? 'projects' : VIEW;
 const TODAY = String(D.today || new Date().toISOString().slice(0, 10)).slice(0, 10);
 const YEAR = TODAY.slice(0, 4);
 
@@ -55,7 +56,7 @@ const ICON = {
   projects: '<path d="M4 6h16M4 12h16M4 18h10"/>',
   review: '<path d="M4 6l8 6 8-6"/><rect x="3" y="5" width="18" height="14" rx="2"/>',
 };
-const navLink = (id, label, badge) => `<a class="${VIEW === id ? 'on' : ''}" href="${href({ view: id === 'main' ? '' : id })}"${VIEW === id ? ' aria-current="page"' : ''}><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">${ICON[id]}</svg><span>${label}</span>${badge ? `<span class="badge">${badge}</span>` : ''}</a>`;
+const navLink = (id, label, badge) => `<a class="${NAV_ON === id ? 'on' : ''}" href="${href({ view: id === 'main' ? '' : id })}"${VIEW === id ? ' aria-current="page"' : ''}><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">${ICON[id]}</svg><span>${label}</span>${badge ? `<span class="badge">${badge}</span>` : ''}</a>`;
 const nav = `<nav class="nav" aria-label="القائمة الرئيسية"><div class="stick">
   <div class="brand"><div class="bt">متتبع المشاريع القانونية</div><div class="bs">الشؤون القانونية والتشريعات</div></div>
   <input type="checkbox" id="menu" class="menu-t"><label for="menu" class="menu-b"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>القائمة${review.length ? `<span class="badge">${review.length}</span>` : ''}</label>
@@ -147,6 +148,7 @@ a.fchip{background:#E2E8EE;color:var(--navy);text-decoration:none}a.fchip:hover{
 .pill .sw{margin-inline-end:6px}
 .tbl{max-height:70vh;overflow:auto}.tbl thead th{position:sticky;top:0;background:#F7F5F1;z-index:1}
 .tbl tbody tr:hover td{background:#F7F5F1}
+tr.r{position:relative}tr.r:hover td{background:#F7F5F1}a.stretch{text-decoration:none;font-weight:600}a.stretch::after{content:'';position:absolute;inset:0}a.stretch:focus-visible{outline:2px solid var(--navy);outline-offset:2px}
 a.sort{color:var(--muted);text-decoration:none;display:inline-flex;align-items:center;min-height:32px}a.sort.on{color:var(--navy);font-weight:600}
 .chip.wrap{white-space:normal;border-radius:10px}
 .chip .sw{width:8px;height:8px;margin-inline-end:5px;vertical-align:middle}
@@ -155,6 +157,15 @@ a.sort{color:var(--muted);text-decoration:none;display:inline-flex;align-items:c
 .files li{display:flex;flex-wrap:wrap;gap:4px 8px;align-items:center;font-size:14px;border:1px solid var(--line2);border-radius:8px;padding:6px 10px;background:#fff;min-width:0}
 .files li span:first-of-type{flex:1 1 140px;min-width:0;overflow-wrap:anywhere}.files li a,.files li .small{white-space:nowrap}
 .attach{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;margin-top:12px}
+/* Project page */
+.back{font-size:14px;text-decoration:none;min-height:32px;display:inline-flex;align-items:center}
+.pmeta{display:flex;flex-wrap:wrap;gap:8px;align-items:center;font-size:14px;color:var(--muted)}
+.grp{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:16px;margin-top:14px}
+.pkv{display:flex;flex-direction:column;gap:2px;font-size:13px;color:var(--muted);min-width:0}.pkv b{font-size:15px;color:var(--ink);font-weight:600}.pkv b.big{font-size:22px;font-weight:700}
+.box{margin-top:16px;border:1px solid var(--line);border-radius:10px;padding:12px 14px}
+.evk{display:inline-flex;align-items:center;gap:4px;border-radius:999px;padding:3px 10px;font-size:12px;font-weight:500;white-space:nowrap;flex:none;margin-top:2px}
+.events{list-style:none;margin:14px 0 0;padding:0;display:flex;flex-direction:column;gap:14px}.events li{display:flex;gap:10px;align-items:flex-start}
+.files.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(380px,100%),1fr))}
 /* Review queue */
 .rvwrap{display:flex;flex-wrap:wrap;gap:16px;align-items:flex-start}
 .rvlist{flex:1 1 300px;max-width:100%;display:flex;flex-direction:column;gap:10px}
@@ -319,7 +330,7 @@ function mainView() {
 
   // Watch list: overdue first, then oldest
   const watchRows = [...open].sort((a, b) => (overTarget(lastRound(b)) - overTarget(lastRound(a))) || ((b.ageDays || 0) - (a.ageDays || 0))).slice(0, 10)
-    .map((p) => { const r = lastRound(p); return `<tr><td class="ref"><a href="${href({ view: 'projects', q: p.ref })}">${esc(p.ref)}</a></td><td>${esc(p.title)}</td><td data-l="النوع">${esc(p.type)}</td><td data-l="الجهة">${esc(p.entity || '—')}</td><td data-l="الإدارة المختصة" style="font-size:13px;color:#424242">${esc(p.officeDept || p.officeSector || '—')}</td><td data-l="لدى">${chip(p.holder, true)}</td>`
+    .map((p) => { const r = lastRound(p); return `<tr><td class="ref"><a href="${href({ view: 'project', ref: p.ref })}">${esc(p.ref)}</a></td><td>${esc(p.title)}</td><td data-l="النوع">${esc(p.type)}</td><td data-l="الجهة">${esc(p.entity || '—')}</td><td data-l="الإدارة المختصة" style="font-size:13px;color:#424242">${esc(p.officeDept || p.officeSector || '—')}</td><td data-l="لدى">${chip(p.holder, true)}</td>`
       + `<td data-l="الجولة الحالية"${overTarget(r) ? ' class="over"' : ''}>${r ? `الجولة ${r.n}: ${r.workingDays}${r.target != null ? ` من ${r.target}` : ''} يوم عمل` : '—'}</td><td data-l="أيام" style="font-weight:600;color:var(--warn)">${p.ageDays ?? '—'}</td></tr>`; }).join('')
     || '<tr><td colspan="8" class="empty">لا توجد مشاريع مفتوحة</td></tr>';
   const watch = `<section class="card"><div class="row" style="align-items:baseline;gap:12px"><div><h2 class="h2">قائمة المتابعة</h2><p class="sub">أقدم المشاريع وأكثرها تجاوزاً للمدة</p></div><a href="${href({ view: 'projects' })}" style="font-size:14px">كل المشاريع</a></div>
@@ -379,6 +390,7 @@ function projectsView() {
     ${active ? `<div class="factive">التصفية الحالية: ${active}<a href="${href({ view: 'projects', s: Q.s })}">مسح الكل</a></div>` : ''}</form>`;
 
   const sortTh = (id, label) => `<th${id === 'days' || id === 'age' ? ' class="num"' : ''}><a class="sort${sort === id ? ' on' : ''}" href="${link({ s: id })}"${sort === id ? ' aria-sort="descending"' : ''}>${label} ↕</a></th>`;
+  const backQs = href(keep).slice(1);
   const rows = list.map((p) => {
     const r = lastRound(p);
     const over = overTarget(r);
@@ -387,14 +399,14 @@ function projectsView() {
     const roundTxt = r ? `الجولة ${r.n}: ${r.workingDays}${r.target != null ? ` من ${r.target}` : ''} يوم عمل${r.replied ? ' (رُدّ عليها)' : over ? ' · متجاوزة' : ''}` : '—';
     const hist = (p.rounds || []).map((x) => `<li>الجولة ${x.n}: ورد ${day(x.received)}${x.replied ? `، رُدّ ${day(x.replied)}` : '، بانتظار الرد'} · ${x.workingDays} يوم عمل${x.target != null ? ` (المؤشر ${x.target})` : ''}</li>`).join('');
     const w = waiting(p);
-    return `<tr><td class="ref">${esc(p.ref)}</td>`
-      + `<td style="min-width:200px"><details><summary>${esc(p.title)}</summary><div class="detail">${(p.members || []).length ? `<div>المستشارون: ${esc(p.members.join('، '))}</div>` : ''}<div>عمر المشروع: ${p.ageDays ?? '—'} يوماً · الحالة: ${esc(p.status || '—')}</div><ul>${hist}</ul>${(p.attachments || []).length ? `<div style="margin-top:6px"><b>المرفقات</b><ul class="files">${p.attachments.map((a) => `<li>${CLIP}<span>${esc(a.name || 'ملف')}</span><span class="small">${esc(kb(a.size))}</span>${safeLink(a.webLink) ? `<a href="${esc(safeLink(a.webLink))}" target="_blank" rel="noopener" class="small">فتح في Outlook ↗</a>` : ''}</li>`).join('')}</ul>${OUTLOOK_HINT}</div>` : ''}</div></details><div class="small">${esc(p.lastAction || '')}</div></td>`
+    return `<tr class="r"><td class="ref"><a class="stretch" href="${href({ view: 'project', ref: p.ref, back: backQs })}">${esc(p.ref)}</a></td>`
+      + `<td style="min-width:200px">${esc(p.title)}<div class="small">${esc(p.lastAction || '')}</div></td>`
       + `<td data-l="النوع" class="nowrap">${esc(p.type)}</td><td data-l="الإدارة المختصة">${esc(p.officeDept || p.officeSector || '—')}</td><td data-l="الجهة">${esc(p.entity || '—')}</td>`
       + `<td data-l="لدى"><span class="chip" style="background:${bg};color:${fg}"><span class="sw" style="background:${color}"></span>${esc(HOLDER_SHORT[p.holder] || p.holder)}</span>${p.holder === 'SECTOR' && (p.extSector || p.extDept) ? `<div class="small">${esc([p.extSector, p.extDept].filter(Boolean).join(' ← '))}</div>` : ''}</td>`
       + `<td data-l="الجولة الحالية"><span class="chip wrap" style="background:${over ? '#FDECEC' : '#F1EFEA'};color:${over ? '#A3261F' : '#424242'}">${esc(roundTxt)}</span></td>`
       + `<td data-l="أيام الانتظار" class="num" style="font-weight:600">${w ?? '—'}</td></tr>`;
   }).join('') || `<tr><td colspan="8" class="empty">${projects.length ? 'لا توجد مشاريع تطابق التصفية' : 'لا توجد مشاريع بعد. أرسل بريداً تجريبياً وشغّل سير العمل.'}</td></tr>`;
-  return page('المشاريع', `<div class="head"><div><h1>المشاريع</h1><p class="sub">كل المشاريع غير السرية · ${list.length} مشروعاً معروضاً من ${projects.length} · اضغط على العنوان لعرض الجولات</p></div></div>
+  return page('المشاريع', `<div class="head"><div><h1>المشاريع</h1><p class="sub">كل المشاريع غير السرية · ${list.length} مشروعاً معروضاً من ${projects.length} · اضغط على أي مشروع لفتح صفحته</p></div></div>
     ${filters}
     <div class="pills" role="group" aria-label="لدى من المشروع">${pills}</div>
     <div class="card tbl" style="padding:0"><table class="cards"><thead><tr>${sortTh('ref', 'المرجع')}<th>عنوان المشروع</th><th>النوع</th><th>الإدارة المختصة</th><th>الجهة المعنية</th><th>لدى</th>${sortTh('round', 'الجولة الحالية')}${sortTh('days', 'أيام الانتظار')}</tr></thead><tbody>${rows}</tbody></table></div>
@@ -509,5 +521,82 @@ function reviewView() {
     <div class="rvwrap">${shown.length ? `<div class="rvlist">${items}</div>` : ''}<div class="rvmain">${detail}</div></div>${log}`);
 }
 
-const html = VIEW === 'projects' ? projectsView() : VIEW === 'review' ? reviewView() : mainView();
+// ---------- Project page (صفحة المشروع) ----------
+function projectView() {
+  const p = projects.find((x) => x.ref === String(Q.ref || ''));
+  const backHref = '?' + (/^view=projects(&|$)/.test(String(Q.back || '')) ? String(Q.back) : 'view=projects');
+  const back = `<a class="back" href="${esc(backHref)}">→ المشاريع</a>`;
+  if (!p) return page('المشروع', `${back}<section class="card"><p class="empty">لم يُعثر على المشروع. قد يكون سرياً أو غير موجود.</p></section>`);
+  const dAr = (v) => { if (!v) return '—'; const t = String(v).slice(0, 10).split('-').map(Number); return `${t[2]} ${AR_MONTHS[t[1] - 1]} ${t[0]}`; };
+  const days = (a, b) => Math.round((Date.parse(String(b).slice(0, 10)) - Date.parse(String(a).slice(0, 10))) / 864e5);
+  const dayWord = (n) => (n === 1 ? 'يوم واحد' : n === 2 ? 'يومان' : n >= 3 && n <= 10 ? `${n} أيام` : `${n} يوماً`);
+  const r = lastRound(p);
+  const closed = p.holder === 'CLOSED';
+  const [hbg, hfg] = HOLDER_CHIP[p.holder] || ['#EEE', '#333'];
+  const hcolor = (HOLDERS.find(([k]) => k === p.holder) || [, , '#3C7855'])[2];
+  const where = p.holder === 'ENTITY' ? p.entity : p.holder === 'SECTOR' ? [p.extSector, p.extDept].filter(Boolean).join(' ← ') : p.holder === 'OFFICE' ? (p.officeDept || p.officeSector) : '';
+
+  // «الوضع الآن»: where it is, how long it has waited there, the current round and the target date.
+  const kv = (label, value, note, color) => `<div class="pkv"><span>${label}</span><b class="big"${color ? ` style="color:${color}"` : ''}>${value}</b>${note ? `<span${color === '#B4441B' ? ` style="color:${color}"` : ''}>${note}</span>` : ''}</div>`;
+  let wait = '—', waitNote = '';
+  if (!closed && r) {
+    const since = r.replied && p.holder !== 'OFFICE' ? r.replied : r.received;
+    wait = dayWord(Math.max(0, days(since, TODAY)));
+    waitNote = since === r.replied ? `منذ الرد في ${dAr(r.replied)}` : `منذ ورود الجولة في ${dAr(r.received)}`;
+  }
+  const over = overTarget(r);
+  const roundNote = !r ? '' : r.replied ? `رُدّ عليها خلال ${r.workingDays}${r.target != null ? ` من ${r.target}` : ''} يوم عمل${r.target != null ? (r.workingDays > r.target ? ' · متجاوزة' : ' · ضمن المؤشر') : ''}`
+    : `${r.workingDays}${r.target != null ? ` من ${r.target}` : ''} يوم عمل حتى اليوم${over ? ' · متجاوزة' : ''}`;
+  const late = p.targetDate && !closed ? days(p.targetDate, TODAY) : null;
+  const now = `<section class="card gold"><h2 class="h2">الوضع الآن</h2><div class="grp">
+    ${kv('لدى', esc(HOLDER_SHORT[p.holder] || p.holder), esc(where || ''), hfg)}
+    ${closed ? kv('أُنجز في', esc(dAr(p.closedAt)), '') : kv(p.holder === 'ENTITY' ? 'أيام الانتظار لدى الجهة' : p.holder === 'SECTOR' ? 'أيام الانتظار لدى القطاع' : 'أيام الانتظار', esc(wait), esc(waitNote))}
+    ${kv('الجولة الحالية', r ? `الجولة ${r.n}` : '—', esc(roundNote), over ? '#B4441B' : '')}
+    ${kv('التاريخ المستهدف', esc(dAr(p.targetDate)), late > 0 ? `متأخر ${dayWord(late)}` : p.targetDate && !closed ? `بعد ${dayWord(-late)}` : (p.targetDate ? '' : 'لم يُحدَّد'), late > 0 ? '#B4441B' : '')}
+  </div></section>`;
+
+  const NATURE = { LEGISLATIVE: 'تشريعي', NON_LEGISLATIVE: 'غير تشريعي' };
+  const target = r && r.target != null ? ` · مؤشر ${r.target} يوم عمل` : '';
+  const row = (k, v, sub) => `<div class="pkv"><span>${k}</span><b>${v}</b>${sub ? `<span>${sub}</span>` : ''}</div>`;
+  const info = `<section class="card"><h2 class="h2">بيانات المشروع</h2><div class="grp">
+    ${row('الإدارة المختصة', esc(p.officeDept || p.officeSector || '—'), p.officeDept && p.officeSector ? esc(p.officeSector) : '')}
+    ${row('الحالة', esc(p.status || '—'))}
+    ${row('الجهة المعنية', esc(p.entity || '—'))}
+    ${row('القطاع المعني', esc([p.extSector, p.extDept].filter(Boolean).join(' ← ') || '—'))}
+    ${row('طابع المشروع', esc((NATURE[p.nature] || 'غير محدد') + target))}
+    ${row('طريق الورود', esc(p.channel || '—'))}
+    ${row('تاريخ الورود لأول مرة', esc(dAr(p.firstReceivedAt)), p.ageDays != null ? `عمر المشروع ${dayWord(p.ageDays)}` : '')}
+  </div></section>`;
+  const team = `<section class="card"><h2 class="h2">الفريق والسرية</h2><div class="grp">
+    ${row('فريق العمل', (p.team || []).length ? esc(p.team.map((m) => m.name + (m.lead ? ' (رئيس)' : '')).join('، ')) : 'لم يُسند بعد')}</div>
+    <div class="box"><span style="font-size:14px"><b>غير سري</b> · يظهر لكل من يدخل هذه اللوحة</span></div>
+    <p class="small" style="margin:8px 0 0">المشاريع السرية لا تظهر في هذه اللوحة. تُدار الصلاحيات وتعديل البيانات من التطبيق.</p></section>`;
+
+  const roundRows = (p.rounds || []).map((x) => {
+    const o = x.target != null ? x.workingDays - x.target : null;
+    const chipTxt = o == null ? 'بلا مؤشر' : o > 0 ? `متجاوز بـ ${dayWord(o)}` : x.replied ? 'ضمن المؤشر' : 'جارية ضمن المؤشر';
+    return `<tr><td data-l="الجولة">${x.n}</td><td data-l="الورود" class="nowrap">${esc(dAr(x.received))}</td><td data-l="الرد" class="nowrap">${x.replied ? esc(dAr(x.replied)) : 'بانتظار الرد'}</td><td data-l="مدة الرد" class="nowrap">${x.workingDays} يوم عمل</td><td data-l="المؤشر"><span class="chip" style="background:${o > 0 ? '#FDECEC' : '#F1EFEA'};color:${o > 0 ? '#A3261F' : '#424242'}">${chipTxt}</span></td></tr>`;
+  }).join('') || '<tr><td colspan="5" class="empty">لا توجد جولات بعد</td></tr>';
+  const rounds = `<section class="card"><h2 class="h2">الجولات</h2><div class="scroll" style="margin-top:10px"><table class="cards"><thead><tr><th>الجولة</th><th>الورود</th><th>الرد</th><th>مدة الرد</th><th>المؤشر</th></tr></thead><tbody>${roundRows}</tbody></table></div></section>`;
+
+  const EV = { AGENT: ['الوكيل', '#EFEBE1', '#5C5236', 'M12 3l2.5 5 5.5.8-4 3.9.9 5.5L12 15.6 7.1 18.2 8 12.7 4 8.8l5.5-.8z'], USER: ['مستخدم', '#E2E8EE', '#163F5F', 'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21a8 8 0 0 1 16 0'], SYSTEM: ['النظام', '#F1EFEA', '#424242', 'M12 8v4l3 2M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z'] };
+  const events = (p.events || []).map((e) => {
+    const [kind, bg, fg, icon] = EV[e.source] || EV.SYSTEM;
+    const by = e.source === 'AGENT' ? (e.by ? `راجعه ${e.by}` : e.fromEmail ? 'من البريد' : 'الوكيل') : e.by || (e.source === 'USER' ? 'مستخدم' : 'النظام');
+    return `<li><span class="evk" style="background:${bg};color:${fg}"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="${icon}"/></svg>${kind}</span><div><div style="font-size:14.5px">${esc(e.text)}</div><div class="small" style="margin-top:2px">${esc(when(e.at))} · ${esc(by)}</div></div></li>`;
+  }).join('');
+  const log = `<section class="card"><h2 class="h2">سجل الإجراءات</h2>${events ? `<ol class="events">${events}</ol>` : '<p class="empty">لا توجد إجراءات مسجلة بعد</p>'}</section>`;
+
+  const atts = p.attachments || [];
+  const files = `<section class="card"><div class="row" style="align-items:baseline"><h2 class="h2">المرفقات</h2><span class="small">من رسائل المشروع · ${atts.length} ${atts.length === 1 ? 'ملف' : atts.length === 2 ? 'ملفان' : 'ملفات'}</span></div>
+    ${atts.length ? `<ul class="files grid">${atts.map((a) => `<li>${CLIP}<span>${esc(a.name || 'ملف')}</span><span class="small">${esc([kb(a.size), a.receivedAt ? dAr(a.receivedAt) : ''].filter(Boolean).join(' · '))}</span>${safeLink(a.webLink) ? `<a href="${esc(safeLink(a.webLink))}" target="_blank" rel="noopener">فتح في Outlook ↗</a>` : ''}</li>`).join('')}</ul>${OUTLOOK_HINT}` : '<p class="empty">لا توجد مرفقات في رسائل هذا المشروع</p>'}</section>`;
+
+  return page(p.title, `${back}
+    <div><div class="pmeta"><span style="font-weight:600;color:var(--ink)">${esc(p.ref)}</span>·<span>${esc(p.type)}</span><span class="chip" style="background:${hbg};color:${hfg}"><span class="sw" style="background:${hcolor}"></span>${esc(HOLDER_SHORT[p.holder] || p.holder)}</span></div>
+      <h1 style="margin-top:8px">${esc(p.title)}</h1>${p.lastAction ? `<p class="sub">آخر إجراء: ${esc(p.lastAction)}</p>` : ''}</div>
+    ${now}<div class="grid2" style="align-items:start">${info}${team}</div><div class="grid2" style="align-items:start">${rounds}${log}</div>${files}
+    <p class="note">مدة الجولة بأيام العمل بعد تاريخ الورود حتى الرد أو اليوم، دون السبت والأحد والعطل الرسمية. أيام الانتظار أيام تقويمية.</p>`);
+}
+
+const html = VIEW === 'projects' ? projectsView() : VIEW === 'project' ? projectView() : VIEW === 'review' ? reviewView() : mainView();
 return [{ json: { html } }];
