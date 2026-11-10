@@ -4,7 +4,7 @@
  * from GET /api/agent/context on every run instead of keeping its own copy.
  */
 
-export const PROMPT_VERSION = '2026-11-10.1';
+export const PROMPT_VERSION = '2026-11-10.2';
 
 export type Intent = 'new_project' | 'update_project' | 'not_relevant';
 
@@ -16,15 +16,25 @@ export interface Extraction {
   update?: { statusCode?: string | null; receivedAt?: string | null; repliedAt?: string | null; action?: string | null };
   confidentialHint?: boolean;
   reason?: string;
+  /** Certainty (0 to 1) per filled field, keyed by FIELD_CONFIDENCE_KEYS; keys the model left empty are absent. */
+  fieldConfidence?: Partial<Record<FieldConfidenceKey, number>>;
 }
 
+/** Fields the model rates one by one, shown next to each field on the review screen. */
+export const FIELD_CONFIDENCE_KEYS = [
+  'intent', 'matchRef', 'title', 'typeCode', 'nature', 'entityName', 'departmentCode',
+  'statusCode', 'action', 'receivedAt', 'repliedAt',
+] as const;
+export type FieldConfidenceKey = (typeof FIELD_CONFIDENCE_KEYS)[number];
+
 const nullableString = { type: ['string', 'null'] };
+const nullableScore = { type: ['number', 'null'], minimum: 0, maximum: 1 };
 
 /** JSON schema for the model's answer (SGLang `response_format: json_schema`). */
 export const EXTRACTION_SCHEMA = {
   type: 'object',
   additionalProperties: false,
-  required: ['intent', 'confidence', 'matchRef', 'project', 'update', 'confidentialHint', 'reason'],
+  required: ['intent', 'confidence', 'matchRef', 'project', 'update', 'confidentialHint', 'reason', 'fieldConfidence'],
   properties: {
     intent: { type: 'string', enum: ['new_project', 'update_project', 'not_relevant'] },
     confidence: { type: 'number', minimum: 0, maximum: 1 },
@@ -55,6 +65,12 @@ export const EXTRACTION_SCHEMA = {
     },
     confidentialHint: { type: 'boolean' },
     reason: { type: 'string' },
+    fieldConfidence: {
+      type: 'object',
+      additionalProperties: false,
+      required: [...FIELD_CONFIDENCE_KEYS],
+      properties: Object.fromEntries(FIELD_CONFIDENCE_KEYS.map((k) => [k, nullableScore])),
+    },
   },
 } as const;
 
@@ -90,6 +106,7 @@ export function systemPrompt(lists: PromptLists): string {
     '- confidentialHint: true ONLY when the subject or the main message marks THIS project or document as سري / سري للغاية / مقيد / confidential / restricted. Ignore standard email footers and disclaimers (e.g. "هذه الرسالة وأي مرفقات بها سرية", "This email and any attachments are confidential", legal notices under the signature); they appear on every email and are not a reason. false otherwise.',
     '- confidence: 0 to 1, your certainty about intent, matchRef and type together.',
     '- reason: one short Arabic sentence explaining your decision.',
+    '- fieldConfidence: for each field you filled (intent, matchRef, title, typeCode, nature, entityName, departmentCode, statusCode, action, receivedAt, repliedAt), your certainty 0 to 1 that THAT value is right. Use null for fields you left null. Be honest: lower when you inferred rather than read it in the email.',
     'Never invent dates, refs or entities. Use null when the email does not say.',
     '',
     `TYPES: ${JSON.stringify(lists.types)}`,
@@ -109,6 +126,17 @@ export function userPrompt(email: { from: string; subject: string; receivedAt: s
     '',
     (email.bodyText ?? '').slice(0, 12000),
   ].join('\n');
+}
+
+/** Keeps only known keys with a number from 0 to 1; undefined when none are left. */
+function scores(v: unknown): Extraction['fieldConfidence'] {
+  if (!v || typeof v !== 'object') return undefined;
+  const out: Partial<Record<FieldConfidenceKey, number>> = {};
+  for (const k of FIELD_CONFIDENCE_KEYS) {
+    const n = (v as Record<string, unknown>)[k];
+    if (typeof n === 'number' && n >= 0 && n <= 1) out[k] = n;
+  }
+  return Object.keys(out).length ? out : undefined;
 }
 
 /** Shapes untrusted model output into an Extraction, or explains why it cannot. */
@@ -131,6 +159,7 @@ export function normalize(raw: unknown): { value?: Extraction; error?: string } 
       update: { statusCode: str(u.statusCode), receivedAt: str(u.receivedAt), repliedAt: str(u.repliedAt), action: str(u.action) },
       confidentialHint: r.confidentialHint === true,
       reason: str(r.reason) ?? undefined,
+      fieldConfidence: scores(r.fieldConfidence),
     },
   };
 }

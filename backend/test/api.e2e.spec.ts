@@ -359,5 +359,12 @@ describe.skipIf(!DB)('API', () => {
       expect(again.body).toMatchObject({ duplicate: true, status: 'IGNORED' });
       expect(await prisma.inboundEmail.count({ where: { messageId: 'm6r' } })).toBe(1);
     });
+
+    it('keeps the per-field certainty the model sends, without empty or invalid entries', async () => {
+      const x = { ...extraction({ intent: 'not_relevant' }), fieldConfidence: { intent: 0.9, matchRef: null, title: 1.5, typeCode: 'high', entityName: 0.4, other: 0.7 } };
+      await signed('post', '/api/agent/email-updates', { email: email('m7fc'), extraction: x }).expect(200);
+      const row = await prisma.inboundEmail.findUniqueOrThrow({ where: { messageId: 'm7fc' } });
+      expect((row.extraction as { fieldConfidence: unknown }).fieldConfidence).toEqual({ intent: 0.9, entityName: 0.4 });
+    });
   });
 });

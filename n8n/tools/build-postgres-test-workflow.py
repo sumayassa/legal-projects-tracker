@@ -86,6 +86,12 @@ try {
     extraction = JSON.parse(text.slice(start, end + 1));
   }
   if (finish === 'length' && !extraction) throw new Error('answer cut off');
+  // Per-field certainty: keep numbers from 0 to 1 only, so empty fields have no key (the dashboard shows a dash).
+  if (extraction && typeof extraction === 'object') {
+    const fc = extraction.fieldConfidence, kept = {};
+    if (fc && typeof fc === 'object') for (const [k, n] of Object.entries(fc)) if (typeof n === 'number' && n >= 0 && n <= 1) kept[k] = n;
+    if (Object.keys(kept).length) extraction.fieldConfidence = kept; else delete extraction.fieldConfidence;
+  }
 } catch (e) {
   const finish = $json.finish_reason ?? $json.choices?.[0]?.finish_reason ?? '';
   error = 'Model answer is not valid JSON: ' + String(e.message ?? e).slice(0, 300)
