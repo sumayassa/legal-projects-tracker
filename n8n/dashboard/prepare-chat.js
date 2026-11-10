@@ -1,7 +1,7 @@
 // Builds the chat assistant's request from the dashboard data: only what this page may show
 // (confidential projects are never in the data), as a compact table plus ready-made totals,
 // so the model answers from facts and does not have to count.
-const D = $input.first().json.data || {};
+const D = $('Read tracker data').first().json.data || {};
 const auth = $('Check login').first().json;
 const req = $('Login settings').first().json;
 const b = typeof req.body === 'object' && req.body ? req.body : {};
@@ -51,6 +51,10 @@ ${facts}
 المشاريع (المرجع | العنوان | النوع | مكان الانتظار | الحالة | الجهة | الإدارة أو القطاع | المستشارون | عمر المشروع بالأيام | الجولة الحالية | أيام الانتظار | التاريخ المستهدف | آخر إجراء):
 ${rows.join('\n') || 'لا توجد مشاريع بعد.'}`;
 
+// Which page the question was asked on, so «this project» means the open project.
+const q = req.query || {};
+const onProject = q.view === 'project' ? projects.find((p) => p.ref === String(q.ref || '')) : null;
+const where = onProject ? `(المستخدم يسأل من صفحة المشروع ${onProject.ref}: ${onProject.title})\n` : q.view === 'review' ? '(المستخدم يسأل من قائمة المراجعة)\n' : '';
 // The earlier turns of this conversation go with the question, so follow-ups like «وما آخر إجراء فيه؟» work.
-const user = (history.length ? 'المحادثة السابقة:\n' + history.map((t) => `سؤال: ${t.q}\nجواب: ${t.a}`).join('\n\n') + '\n\nالسؤال الجديد:\n' : '') + question;
+const user = (history.length ? 'المحادثة السابقة:\n' + history.map((t) => `سؤال: ${t.q}\nجواب: ${t.a}`).join('\n\n') + '\n\nالسؤال الجديد:\n' : '') + where + question;
 return [{ json: { question, history, system, user, asked: question.length > 0 } }];

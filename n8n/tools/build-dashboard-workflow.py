@@ -27,7 +27,7 @@ nodes = [
     {"parameters": {"mode": "manual", "includeOtherFields": True, "assignments": {"assignments": [
         setting("username", "tracker"), setting("password", "CHANGE-ME"),
         setting("sessionSecret", secrets.token_hex(24)), setting("sessionHours", 12, "number"),
-        setting("llmModel", "deepseek-ai/DeepSeek-V4.1-Flash")]}, "options": {}},
+        setting("llmModel", "deepseek-ai/DeepSeek-V4.1-Flash"), setting("llmUrl", "http://CHANGE-ME:30000/v1")]}, "options": {}},
      "id": nid('settings'), "name": "Login settings", "type": "n8n-nodes-base.set", "typeVersion": 3.4, "position": [240, 400]},
     {"parameters": {"jsCode": auth_js}, "id": nid('auth'), "name": "Check login", "type": "n8n-nodes-base.code", "typeVersion": 2, "position": [480, 400]},
     {"parameters": {"conditions": {"options": {"caseSensitive": True, "leftValue": "", "typeValidation": "strict", "version": 2},
@@ -53,15 +53,14 @@ nodes = [
                                                    "operator": {"type": "boolean", "operation": "true", "singleValue": True}}],
                                    "combinator": "and"}, "options": {}},
      "id": nid('if-chat'), "name": "Question asked?", "type": "n8n-nodes-base.if", "typeVersion": 2.2, "position": [2160, 300]},
-    # Version 1.8 calls /chat/completions, which SGLang serves. A failed call still shows the page, with a message in the chat.
-    {"parameters": {"resource": "text", "operation": "message",
-      "modelId": {"__rl": True, "mode": "id", "value": "={{ $('Login settings').first().json.llmModel }}"},
-      "messages": {"values": [{"role": "system", "content": "={{ $json.system }}"}, {"content": "={{ $json.user }}"}]},
-      "simplify": False, "jsonOutput": False,
-      # Short limits so the page always answers before the web server's proxy gives up (it shows 502 after about a minute):
-      # a slow or over-long answer becomes a «try again» message in the chat instead.
-      "options": {"temperature": 0.2, "maxTokens": 1500, "timeout": 40000, "maxRetries": 0}},
-     "id": nid('chat-llm'), "name": "Ask DeepSeek", "type": "@n8n/n8n-nodes-langchain.openAi", "typeVersion": 1.8,
+    # An HTTP Request (not the OpenAI node, which has no time limit): it must answer before the web server's proxy gives up
+    # (about a minute, then 502). A slow, failed or over-long answer becomes a «try again» message in the chat.
+    {"parameters": {"method": "POST", "url": "={{ $('Login settings').first().json.llmUrl.replace(/\\/+$/, '') }}/chat/completions",
+                    "authentication": "predefinedCredentialType", "nodeCredentialType": "openAiApi",
+                    "sendBody": True, "specifyBody": "json",
+                    "jsonBody": "={{ JSON.stringify({ model: $('Login settings').first().json.llmModel, temperature: 0.2, max_tokens: 1500, messages: [{ role: 'system', content: $json.system }, { role: 'user', content: $json.user }], chat_template_kwargs: { thinking: false, enable_thinking: false } }) }}",
+                    "options": {"timeout": 40000}},
+     "id": nid('chat-llm'), "name": "Ask DeepSeek", "type": "n8n-nodes-base.httpRequest", "typeVersion": 4.2,
      "onError": "continueRegularOutput", "position": [2400, 200]},
     {"parameters": {"jsCode": js}, "id": nid('code'), "name": "Build page", "type": "n8n-nodes-base.code", "typeVersion": 2, "position": [2640, 300]},
     respond("Send page", [2880, 300], "={{ $json.html }}", "={{ $('Check login').first().json.setCookie }}"),
@@ -70,7 +69,7 @@ nodes = [
     {"parameters": {"width": 660, "height": 330, "content":
         "## لوحة المتابعة · Tracker dashboard\n"
         "1. **Login settings**: set your own `username` and `password` (replace CHANGE-ME). Anyone who can edit this workflow can see them.\n"
-        "2. **Read tracker data** and **Save review**: pick the *Legal tracker DB* Postgres credential. **Ask DeepSeek** (chat assistant): pick your *LLM* OpenAI credential (SGLang base URL ending in /v1); the model id is `llmModel` in Login settings.\n"
+        "2. **Read tracker data** and **Save review**: pick the *Legal tracker DB* Postgres credential. **Ask DeepSeek** (chat assistant): pick your *LLM* OpenAI credential, and set `llmUrl` in Login settings to the same SGLang base URL as that credential (ending in /v1); the model id is `llmModel`.\n"
         "3. Save, then **Publish**. Signing in takes two requests, so use the **Production URL** of *Open dashboard*, not the Test URL.\n"
         "4. Open the Production URL in your browser and sign in. The session lasts `sessionHours`; «تسجيل الخروج» signs out.\n\n"
         "Confidential projects and emails about them are never shown. The only change it makes is approving or dismissing held emails (section «بانتظار المراجعة»)."},

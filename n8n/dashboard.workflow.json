@@ -43,7 +43,7 @@
             {
               "id": "53c522c1-fcdd-5c4e-98aa-9bd335de5583",
               "name": "sessionSecret",
-              "value": "25e33473379260fefe2e0f4f570cec22c3146c9085373594",
+              "value": "3c812ef7c4baf114a105716a046be08288ae6c36a8d0ac40",
               "type": "string"
             },
             {
@@ -56,6 +56,12 @@
               "id": "f67a8265-4085-505a-a671-f635ced6e306",
               "name": "llmModel",
               "value": "deepseek-ai/DeepSeek-V4.1-Flash",
+              "type": "string"
+            },
+            {
+              "id": "e588bebf-f1e6-5e2a-8e99-dd9ccc01b2d8",
+              "name": "llmUrl",
+              "value": "http://CHANGE-ME:30000/v1",
               "type": "string"
             }
           ]
@@ -200,7 +206,7 @@
     },
     {
       "parameters": {
-        "jsCode": "// Builds the chat assistant's request from the dashboard data: only what this page may show\n// (confidential projects are never in the data), as a compact table plus ready-made totals,\n// so the model answers from facts and does not have to count.\nconst D = $input.first().json.data || {};\nconst auth = $('Check login').first().json;\nconst req = $('Login settings').first().json;\nconst b = typeof req.body === 'object' && req.body ? req.body : {};\nconst question = String(auth.question || '');\nlet history = [];\ntry { history = JSON.parse(String(b.hist || '[]')); } catch (e) { history = []; }\nhistory = (Array.isArray(history) ? history : []).filter((t) => t && typeof t.q === 'string' && typeof t.a === 'string').slice(-3)\n  .map((t) => ({ q: t.q.slice(0, 500), a: t.a.slice(0, 1500) }));\n\nconst HOLDER = { OFFICE: 'لدى الشؤون القانونية والتشريعات', ENTITY: 'مع الجهة', SECTOR: 'مع القطاع', STOPPED: 'موقوف', CLOSED: 'منجز' };\nconst projects = D.projects || [];\nconst today = String(D.today || '').slice(0, 10);\nconst days = (a, b) => Math.round((Date.parse(String(b).slice(0, 10)) - Date.parse(String(a).slice(0, 10))) / 864e5);\nconst rows = projects.slice(0, 400).map((p) => {\n  const r = (p.rounds || [])[(p.rounds || []).length - 1];\n  const over = r && r.target != null && !r.replied && r.workingDays > r.target;\n  const since = r ? (r.replied && p.holder !== 'OFFICE' ? r.replied : r.received) : null;\n  return [p.ref, p.title, p.type, HOLDER[p.holder] || p.holder, p.status || '', p.entity || '', [p.officeDept || p.officeSector, p.holder === 'SECTOR' ? [p.extSector, p.extDept].filter(Boolean).join(' / ') : ''].filter(Boolean).join(' · '),\n    (p.members || []).join('، '), p.ageDays ?? '', r ? `${r.n}: ${r.workingDays}${r.target != null ? '/' + r.target : ''} يوم عمل${r.replied ? ' (رُدّ عليها)' : ''}${over ? ' متجاوزة' : ''}` : '',\n    p.holder === 'CLOSED' || !since ? '' : days(since, today), p.targetDate || '', String(p.lastAction || '').slice(0, 160)].join(' | ');\n});\nconst open = projects.filter((p) => p.holder !== 'CLOSED');\nconst count = (list, key) => Object.entries(list.reduce((m, p) => { for (const k of [].concat(key(p) || [])) if (k) m[k] = (m[k] || 0) + 1; return m; }, {})).sort((a, b) => b[1] - a[1]).map(([k, n]) => `${k}: ${n}`).join('، ');\nconst overdue = open.filter((p) => { const r = (p.rounds || [])[(p.rounds || []).length - 1]; return r && r.target != null && !r.replied && r.workingDays > r.target; }).map((p) => p.ref);\nconst facts = [\n  `اليوم: ${today}`,\n  `عدد المشاريع المعروضة: ${projects.length}، المفتوحة: ${open.length}، المنجزة: ${projects.length - open.length}`,\n  `المفتوحة حسب مكان الانتظار: ${count(open, (p) => HOLDER[p.holder])}`,\n  `المفتوحة حسب النوع: ${count(open, (p) => p.type)}`,\n  `المفتوحة حسب الجهة: ${count(open, (p) => p.entity)}`,\n  `المفتوحة حسب المستشار: ${count(open, (p) => p.members)}`,\n  `الجولات الحالية المتجاوزة لمؤشر مدة الرد (${overdue.length}): ${overdue.join('، ') || 'لا يوجد'}`,\n  `رسائل بانتظار المراجعة: ${(D.review || []).length}`,\n].join('\\n');\n\nconst system = `أنت «المساعد الذكي» في لوحة متابعة المشاريع التشريعية لدى الشؤون القانونية والتشريعات.\nأجب مباشرة دون تفكير مطوّل، بالعربية الفصحى باختصار ووضوح (لا تتجاوز 120 كلمة إلا عند سرد قائمة)، من البيانات أدناه فقط. لا تخترع مشاريع أو أرقاماً أو تواريخ، وإن لم تجد الجواب فقل ذلك واقترح البحث برقم المرجع أو الجهة.\nاذكر رقم مرجع كل مشروع تتحدث عنه كما هو مكتوب (مثل ق-2026-0001). استعمل الإحصاءات الجاهزة للأعداد بدل العدّ بنفسك.\nاستعمل كلمة «متوسط» للمعدلات ولا تستعمل «وسيط». أنت للاطلاع فقط: لا تستطيع تعديل أي مشروع أو إرسال أي رسالة، فإن طُلب ذلك فوجّه المستخدم إلى التطبيق.\nالمشاريع السرية غير موجودة في هذه البيانات؛ إن سُئلت عن مشروع غير موجود فقل إنه غير متاح في هذه اللوحة دون تأكيد وجوده أو نفيه.\nلا تستعمل جداول Markdown ولا عناوين؛ نص عادي مع قوائم مرقمة قصيرة عند الحاجة.\nمدة الجولة بأيام العمل (دون السبت والأحد والعطل). أيام الانتظار أيام تقويمية منذ ورود الجولة أو منذ الرد عليها إن كان المشروع لدى الجهة أو القطاع.\n\nإحصاءات جاهزة:\n${facts}\n\nالمشاريع (المرجع | العنوان | النوع | مكان الانتظار | الحالة | الجهة | الإدارة أو القطاع | المستشارون | عمر المشروع بالأيام | الجولة الحالية | أيام الانتظار | التاريخ المستهدف | آخر إجراء):\n${rows.join('\\n') || 'لا توجد مشاريع بعد.'}`;\n\n// The earlier turns of this conversation go with the question, so follow-ups like «وما آخر إجراء فيه؟» work.\nconst user = (history.length ? 'المحادثة السابقة:\\n' + history.map((t) => `سؤال: ${t.q}\\nجواب: ${t.a}`).join('\\n\\n') + '\\n\\nالسؤال الجديد:\\n' : '') + question;\nreturn [{ json: { question, history, system, user, asked: question.length > 0 } }];\n"
+        "jsCode": "// Builds the chat assistant's request from the dashboard data: only what this page may show\n// (confidential projects are never in the data), as a compact table plus ready-made totals,\n// so the model answers from facts and does not have to count.\nconst D = $('Read tracker data').first().json.data || {};\nconst auth = $('Check login').first().json;\nconst req = $('Login settings').first().json;\nconst b = typeof req.body === 'object' && req.body ? req.body : {};\nconst question = String(auth.question || '');\nlet history = [];\ntry { history = JSON.parse(String(b.hist || '[]')); } catch (e) { history = []; }\nhistory = (Array.isArray(history) ? history : []).filter((t) => t && typeof t.q === 'string' && typeof t.a === 'string').slice(-3)\n  .map((t) => ({ q: t.q.slice(0, 500), a: t.a.slice(0, 1500) }));\n\nconst HOLDER = { OFFICE: 'لدى الشؤون القانونية والتشريعات', ENTITY: 'مع الجهة', SECTOR: 'مع القطاع', STOPPED: 'موقوف', CLOSED: 'منجز' };\nconst projects = D.projects || [];\nconst today = String(D.today || '').slice(0, 10);\nconst days = (a, b) => Math.round((Date.parse(String(b).slice(0, 10)) - Date.parse(String(a).slice(0, 10))) / 864e5);\nconst rows = projects.slice(0, 400).map((p) => {\n  const r = (p.rounds || [])[(p.rounds || []).length - 1];\n  const over = r && r.target != null && !r.replied && r.workingDays > r.target;\n  const since = r ? (r.replied && p.holder !== 'OFFICE' ? r.replied : r.received) : null;\n  return [p.ref, p.title, p.type, HOLDER[p.holder] || p.holder, p.status || '', p.entity || '', [p.officeDept || p.officeSector, p.holder === 'SECTOR' ? [p.extSector, p.extDept].filter(Boolean).join(' / ') : ''].filter(Boolean).join(' · '),\n    (p.members || []).join('، '), p.ageDays ?? '', r ? `${r.n}: ${r.workingDays}${r.target != null ? '/' + r.target : ''} يوم عمل${r.replied ? ' (رُدّ عليها)' : ''}${over ? ' متجاوزة' : ''}` : '',\n    p.holder === 'CLOSED' || !since ? '' : days(since, today), p.targetDate || '', String(p.lastAction || '').slice(0, 160)].join(' | ');\n});\nconst open = projects.filter((p) => p.holder !== 'CLOSED');\nconst count = (list, key) => Object.entries(list.reduce((m, p) => { for (const k of [].concat(key(p) || [])) if (k) m[k] = (m[k] || 0) + 1; return m; }, {})).sort((a, b) => b[1] - a[1]).map(([k, n]) => `${k}: ${n}`).join('، ');\nconst overdue = open.filter((p) => { const r = (p.rounds || [])[(p.rounds || []).length - 1]; return r && r.target != null && !r.replied && r.workingDays > r.target; }).map((p) => p.ref);\nconst facts = [\n  `اليوم: ${today}`,\n  `عدد المشاريع المعروضة: ${projects.length}، المفتوحة: ${open.length}، المنجزة: ${projects.length - open.length}`,\n  `المفتوحة حسب مكان الانتظار: ${count(open, (p) => HOLDER[p.holder])}`,\n  `المفتوحة حسب النوع: ${count(open, (p) => p.type)}`,\n  `المفتوحة حسب الجهة: ${count(open, (p) => p.entity)}`,\n  `المفتوحة حسب المستشار: ${count(open, (p) => p.members)}`,\n  `الجولات الحالية المتجاوزة لمؤشر مدة الرد (${overdue.length}): ${overdue.join('، ') || 'لا يوجد'}`,\n  `رسائل بانتظار المراجعة: ${(D.review || []).length}`,\n].join('\\n');\n\nconst system = `أنت «المساعد الذكي» في لوحة متابعة المشاريع التشريعية لدى الشؤون القانونية والتشريعات.\nأجب مباشرة دون تفكير مطوّل، بالعربية الفصحى باختصار ووضوح (لا تتجاوز 120 كلمة إلا عند سرد قائمة)، من البيانات أدناه فقط. لا تخترع مشاريع أو أرقاماً أو تواريخ، وإن لم تجد الجواب فقل ذلك واقترح البحث برقم المرجع أو الجهة.\nاذكر رقم مرجع كل مشروع تتحدث عنه كما هو مكتوب (مثل ق-2026-0001). استعمل الإحصاءات الجاهزة للأعداد بدل العدّ بنفسك.\nاستعمل كلمة «متوسط» للمعدلات ولا تستعمل «وسيط». أنت للاطلاع فقط: لا تستطيع تعديل أي مشروع أو إرسال أي رسالة، فإن طُلب ذلك فوجّه المستخدم إلى التطبيق.\nالمشاريع السرية غير موجودة في هذه البيانات؛ إن سُئلت عن مشروع غير موجود فقل إنه غير متاح في هذه اللوحة دون تأكيد وجوده أو نفيه.\nلا تستعمل جداول Markdown ولا عناوين؛ نص عادي مع قوائم مرقمة قصيرة عند الحاجة.\nمدة الجولة بأيام العمل (دون السبت والأحد والعطل). أيام الانتظار أيام تقويمية منذ ورود الجولة أو منذ الرد عليها إن كان المشروع لدى الجهة أو القطاع.\n\nإحصاءات جاهزة:\n${facts}\n\nالمشاريع (المرجع | العنوان | النوع | مكان الانتظار | الحالة | الجهة | الإدارة أو القطاع | المستشارون | عمر المشروع بالأيام | الجولة الحالية | أيام الانتظار | التاريخ المستهدف | آخر إجراء):\n${rows.join('\\n') || 'لا توجد مشاريع بعد.'}`;\n\n// Which page the question was asked on, so «this project» means the open project.\nconst q = req.query || {};\nconst onProject = q.view === 'project' ? projects.find((p) => p.ref === String(q.ref || '')) : null;\nconst where = onProject ? `(المستخدم يسأل من صفحة المشروع ${onProject.ref}: ${onProject.title})\\n` : q.view === 'review' ? '(المستخدم يسأل من قائمة المراجعة)\\n' : '';\n// The earlier turns of this conversation go with the question, so follow-ups like «وما آخر إجراء فيه؟» work.\nconst user = (history.length ? 'المحادثة السابقة:\\n' + history.map((t) => `سؤال: ${t.q}\\nجواب: ${t.a}`).join('\\n\\n') + '\\n\\nالسؤال الجديد:\\n' : '') + where + question;\nreturn [{ json: { question, history, system, user, asked: question.length > 0 } }];\n"
       },
       "id": "12440087-0724-5d15-acb7-321d59694601",
       "name": "Prepare chat",
@@ -247,37 +253,21 @@
     },
     {
       "parameters": {
-        "resource": "text",
-        "operation": "message",
-        "modelId": {
-          "__rl": true,
-          "mode": "id",
-          "value": "={{ $('Login settings').first().json.llmModel }}"
-        },
-        "messages": {
-          "values": [
-            {
-              "role": "system",
-              "content": "={{ $json.system }}"
-            },
-            {
-              "content": "={{ $json.user }}"
-            }
-          ]
-        },
-        "simplify": false,
-        "jsonOutput": false,
+        "method": "POST",
+        "url": "={{ $('Login settings').first().json.llmUrl.replace(/\\/+$/, '') }}/chat/completions",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "openAiApi",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ model: $('Login settings').first().json.llmModel, temperature: 0.2, max_tokens: 1500, messages: [{ role: 'system', content: $json.system }, { role: 'user', content: $json.user }], chat_template_kwargs: { thinking: false, enable_thinking: false } }) }}",
         "options": {
-          "temperature": 0.2,
-          "maxTokens": 1500,
-          "timeout": 40000,
-          "maxRetries": 0
+          "timeout": 40000
         }
       },
       "id": "ab3b631c-d546-54c8-8cc9-3999acee0527",
       "name": "Ask DeepSeek",
-      "type": "@n8n/n8n-nodes-langchain.openAi",
-      "typeVersion": 1.8,
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
       "onError": "continueRegularOutput",
       "position": [
         2400,
@@ -378,7 +368,7 @@
       "parameters": {
         "width": 660,
         "height": 330,
-        "content": "## لوحة المتابعة · Tracker dashboard\n1. **Login settings**: set your own `username` and `password` (replace CHANGE-ME). Anyone who can edit this workflow can see them.\n2. **Read tracker data** and **Save review**: pick the *Legal tracker DB* Postgres credential. **Ask DeepSeek** (chat assistant): pick your *LLM* OpenAI credential (SGLang base URL ending in /v1); the model id is `llmModel` in Login settings.\n3. Save, then **Publish**. Signing in takes two requests, so use the **Production URL** of *Open dashboard*, not the Test URL.\n4. Open the Production URL in your browser and sign in. The session lasts `sessionHours`; «تسجيل الخروج» signs out.\n\nConfidential projects and emails about them are never shown. The only change it makes is approving or dismissing held emails (section «بانتظار المراجعة»)."
+        "content": "## لوحة المتابعة · Tracker dashboard\n1. **Login settings**: set your own `username` and `password` (replace CHANGE-ME). Anyone who can edit this workflow can see them.\n2. **Read tracker data** and **Save review**: pick the *Legal tracker DB* Postgres credential. **Ask DeepSeek** (chat assistant): pick your *LLM* OpenAI credential, and set `llmUrl` in Login settings to the same SGLang base URL as that credential (ending in /v1); the model id is `llmModel`.\n3. Save, then **Publish**. Signing in takes two requests, so use the **Production URL** of *Open dashboard*, not the Test URL.\n4. Open the Production URL in your browser and sign in. The session lasts `sessionHours`; «تسجيل الخروج» signs out.\n\nConfidential projects and emails about them are never shown. The only change it makes is approving or dismissing held emails (section «بانتظار المراجعة»)."
       },
       "id": "3e54170c-0dce-559a-987e-a3701df7d2d1",
       "name": "Notes",
