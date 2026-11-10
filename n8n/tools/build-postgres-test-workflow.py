@@ -41,7 +41,7 @@ config_values = [
     ("mailbox", "me"),
     ("folder", "inbox"),
     ("batchSize", "10"),
-    ("llmModel", "deepseek-ai/DeepSeek-V4.1-Flash-101"),
+    ("llmModel", "deepseek-ai/DeepSeek-V4.1-Flash"),
     ("autoApplyConfidence", "0.85"),
 ]
 
@@ -55,19 +55,29 @@ for (const [key, field] of [['TYPES','types'],['STATUSES','statuses'],['ENTITIES
   system = system.split(JSON.stringify('__' + key + '__')).join(JSON.stringify(ctx[field] ?? []));
 }
 const m = $('One item per email').item.json;
-const files = ($json.value ?? []).filter((a) => !a.isInline).map((a) => a.name);
+const files = ($('Read attachment list').item.json.value ?? []).filter((a) => !a.isInline).map((a) => a.name);
+// Emails attached to this one (Outlook item attachments) are read as part of it.
+const strip = (s) => String(s ?? '').replace(/<style[\\s\\S]*?<\\/style>/gi, '').replace(/<[^>]+>/g, ' ').replace(/&nbsp;/g, ' ')
+  .replace(/[ \\t]+/g, ' ').replace(/\\n\\s*\\n+/g, '\\n' + '\\n').trim();
+const attached = ($json.value ?? []).map((a) => a.item)
+  .filter((it) => it && typeof it === 'object' && !/event|contact|task/i.test(String(it['@odata.type'] ?? '')))
+  .map((it, i) => [`--- Attached email ${i + 1} ---`, `From: ${it.from?.emailAddress?.name ?? ''} <${it.from?.emailAddress?.address ?? ''}>`,
+    `Date: ${it.sentDateTime ?? it.receivedDateTime ?? ''}`, `Subject: ${it.subject ?? ''}`, '', strip(it.body?.content).slice(0, 6000)].join('\\n'));
+const attachedText = attached.join('\\n' + '\\n').slice(0, 9000);
 const user = [
   `From: ${m.from?.emailAddress?.name ?? ''} <${m.from?.emailAddress?.address ?? ''}>`,
   `Date: ${m.receivedDateTime}`,
   `Subject: ${m.subject ?? ''}`,
   `Attachments: ${files.length ? files.join(', ') : 'none'}`,
   '',
-  String(m.body?.content ?? '').slice(0, 12000),
+  String(m.body?.content ?? '').slice(0, attachedText ? 9000 : 12000),
+  ...(attachedText ? ['', attachedText] : []),
 ].join('\\n');
 // SGLang gets plain JSON mode from the OpenAI node, so the schema is spelled out in the prompt.
 return { json: {
   system: system + '\\n\\nAnswer with one JSON object only, matching this JSON schema:\\n' + JSON.stringify(SCHEMA),
   user,
+  attachedText,
 } };""" % (src["version"], json.dumps(src["template"], ensure_ascii=False), json.dumps(src["schema"]))
 
 prepare_js = r"""// Reads the model's JSON and builds the record for the database function.
@@ -107,7 +117,7 @@ const payload = {
     from: m.from?.emailAddress?.address ?? '',
     subject: m.subject ?? '',
     receivedAt: m.receivedDateTime,
-    bodyText: String(m.body?.content ?? '').slice(0, 20000),
+    bodyText: (String(m.body?.content ?? '') + ($('Build model request').item.json.attachedText ? '\n\n' + $('Build model request').item.json.attachedText : '')).slice(0, 20000),
     webLink: m.webLink ?? null,
     attachments: files,
   },
@@ -138,13 +148,22 @@ nodes = [
          {**GRAPH_AUTH, "sendQuery": True, "queryParameters": {"parameters": [
              # Names and sizes only: the files stay in Outlook and open from the email's link.
              {"name": "$select", "value": "id,name,contentType,size,isInline"}]}}),
+    {**http("Read attached emails", [1100, 120], "GET",
+         "={{ " + CFG + ".graphUrl }}/{{ " + CFG + ".mailbox }}/messages/{{ $('One item per email').item.json.id }}/attachments",
+         {**GRAPH_AUTH, "sendQuery": True, "queryParameters": {"parameters": [
+             # Emails attached to the email (Outlook item attachments), with their text, so the model reads them too.
+             {"name": "$select", "value": "id,name"},
+             {"name": "$expand", "value": "microsoft.graph.itemattachment/item"}]},
+          "sendHeaders": True, "headerParameters": {"parameters": [{"name": "Prefer", "value": 'outlook.body-content-type="text"'}]}}),
+     # If Graph refuses this call, the email is still processed, just without the attached emails' text.
+     "onError": "continueRegularOutput"},
     code("Build model request", [1100, 300], build_js),
     {"parameters": {"resource": "text", "operation": "message",
       "modelId": {"__rl": True, "mode": "id", "value": "={{ " + CFG + ".llmModel }}"},
       "messages": {"values": [{"role": "system", "content": "={{ $json.system }}"}, {"content": "={{ $json.user }}"}]},
-      "simplify": True, "jsonOutput": True, "options": {"temperature": 0, "maxTokens": 8192}},
+      "simplify": True, "jsonOutput": True, "options": {"temperature": 0, "maxTokens": 16384}},
      # Version 1.8 calls /chat/completions, which SGLang serves; version 2 uses the Responses API.
-     "id": nid("Ask DeepSeek"), "name": "Ask DeepSeek", "type": "@n8n/n8n-nodes-langchain.openAi", "typeVersion": 1.8, "position": [1320, 300]},
+     "id": nid("Ask DeepSeek"), "name": "Ask DeepSeek", "type": "@n8n/n8n-nodes-langchain.openAi", "typeVersion": 1.8, "retryOnFail": True, "maxTries": 3, "waitBetweenTries": 5000, "position": [1320, 300]},
     code("Prepare record", [1540, 300], prepare_js),
     pg("Save to tracker database", [1760, 300], "SELECT tracker_ingest_email($1::jsonb, $2::numeric) AS result;",
        "={{ [$json.payload, $json.threshold] }}"),

@@ -22,7 +22,7 @@ In n8n: **Workflows → Create workflow**, then paste the file's contents onto t
    - `agentSecret`: the same value as `AGENT_WEBHOOK_SECRET`.
    - `mailbox`: `me` when the Outlook credential is signed in as the tracker mailbox; `users/legal-tracker@yourdomain.gov.ae` for a shared mailbox.
    - `folder`: `inbox`, or a folder id.
-   - `llmModel`: `deepseek-ai/DeepSeek-V4.1-Flash-101`.
+   - `llmModel`: `deepseek-ai/DeepSeek-V4.1-Flash`.
    - `batchSize`: emails per run (default 10).
 3. **Read unread emails** and **Mark email as read**: choose a *Microsoft Outlook OAuth2 API* credential. It needs `Mail.ReadWrite` (and `Mail.ReadWrite.Shared` for a shared mailbox).
 4. **Ask DeepSeek** is the n8n **OpenAI** node. Create an *OpenAI* credential (Credentials → Create → OpenAI):
@@ -69,7 +69,9 @@ Attachments are not copied. For each email the workflow reads the list of files 
 and the email's Outlook on the web link (`webLink`), and saves both on `InboundEmail`. The dashboard lists the files and opens
 the email in Outlook, where they can be downloaded. The link works for people who can open that mailbox
 (for a shared mailbox: Full Access or delegate rights); others see the list but cannot open the files.
-The file names are also given to the model, since they often name the draft.
+The file names are also given to the model, since they often name the draft. Emails attached to an email (Outlook item
+attachments) are read with «Read attached emails» and their text is added to the model input and to the stored body;
+if Graph refuses that call, the email is still processed without them.
 
 ## Upgrading a test database
 
