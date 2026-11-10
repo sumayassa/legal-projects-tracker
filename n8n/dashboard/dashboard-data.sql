@@ -75,6 +75,7 @@ SELECT jsonb_build_object(
       'matchRef', CASE WHEN hint THEN NULL ELSE e.extraction->>'matchRef' END,
       'why', CASE WHEN hint THEN NULL ELSE e.extraction->>'reason' END,
       'body', CASE WHEN hint THEN NULL ELSE left(e."bodyText", 4000) END,
+      'fieldConfidence', CASE WHEN hint THEN NULL ELSE e.extraction->'fieldConfidence' END,
       'model', e.model
     ) ORDER BY e."receivedAt" DESC)
     FROM (SELECT x.*, COALESCE(x.extraction->'confidentialHint' = 'true'::jsonb, false) AS hint

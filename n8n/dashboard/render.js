@@ -15,7 +15,6 @@ const USER = String(req.username || '');
 const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const day = (v) => (v ? String(v).slice(0, 10) : '—');
 const avg = (a) => (a.length ? Math.round(a.reduce((x, y) => x + y, 0) / a.length) : null);
-const median = (a) => { if (!a.length) return null; const s = [...a].sort((x, y) => x - y); const m = s.length >> 1; return s.length % 2 ? s[m] : Math.round((s[m - 1] + s[m]) / 2); };
 const pct = (n, d) => (d ? (n / d) * 100 : 0);
 const AR_MONTHS = ['يناير', 'فبراير', 'مارس', 'أبريل', 'مايو', 'يونيو', 'يوليو', 'أغسطس', 'سبتمبر', 'أكتوبر', 'نوفمبر', 'ديسمبر'];
 const when = (v) => { if (!v) return '—'; const d = new Date(new Date(v).getTime() + 4 * 3600e3); const hh = String(d.getUTCHours()).padStart(2, '0'), mm = String(d.getUTCMinutes()).padStart(2, '0'); return `${d.getUTCDate()} ${AR_MONTHS[d.getUTCMonth()]} ${d.getUTCFullYear()}، ${hh}:${mm}`; };
@@ -129,6 +128,20 @@ td{padding:10px;border-bottom:1px solid var(--line2);text-align:right;vertical-a
 .btn.primary{background:var(--navy);border-color:var(--navy);color:#fff}.btn.primary:hover{background:#0F2C43}
 .btn.danger{color:#A3261F;border-color:#E7B4AF}
 td details summary{cursor:pointer}.detail{margin-top:6px;font-size:13px;color:#424242}.detail ul{margin:4px 0;padding-inline-start:18px}
+/* Projects list */
+.filters{display:flex;flex-direction:column;gap:12px}
+.frow{display:flex;flex-wrap:wrap;gap:14px;align-items:flex-end}
+.field{display:flex;flex-direction:column;gap:4px;font-size:13px;color:var(--muted);min-width:0}
+.field select,.field input{font:inherit;font-size:14px;color:var(--ink);border:1px solid #CFC9BA;border-radius:8px;padding:8px 10px;min-height:44px;background:#fff;min-width:180px;max-width:100%}
+.more>summary{cursor:pointer;color:var(--navy);font-size:14px;min-height:44px;display:flex;align-items:center;list-style:none}.more>summary::-webkit-details-marker{display:none}
+.factive{display:flex;flex-wrap:wrap;gap:8px;align-items:center;font-size:13px;color:var(--muted)}
+a.fchip{background:#E2E8EE;color:var(--navy);text-decoration:none}a.fchip:hover{background:#D5DEE5}
+.pill .sw{margin-inline-end:6px}
+.tbl{max-height:70vh;overflow:auto}.tbl thead th{position:sticky;top:0;background:#F7F5F1;z-index:1}
+.tbl tbody tr:hover td{background:#F7F5F1}
+a.sort{color:var(--muted);text-decoration:none;display:inline-flex;align-items:center;min-height:32px}a.sort.on{color:var(--navy);font-weight:600}
+.chip.wrap{white-space:normal}
+.chip .sw{width:8px;height:8px;margin-inline-end:5px;vertical-align:middle}
 /* Review queue */
 .rvwrap{display:flex;flex-wrap:wrap;gap:16px;align-items:flex-start}
 .rvlist{flex:1 1 300px;max-width:100%;display:flex;flex-direction:column;gap:10px}
@@ -147,7 +160,7 @@ td details summary{cursor:pointer}.detail{margin-top:6px;font-size:13px;color:#4
 .actions label{display:flex;gap:8px;align-items:center;font-size:13px;color:var(--muted)}
 .actions select{font:inherit;font-size:14px;border:1px solid #CFC9BA;border-radius:8px;padding:8px 10px;min-height:44px;background:#fff;color:var(--ink)}
 .check{display:flex;gap:8px;align-items:center;font-size:13.5px;color:#424242;margin-top:12px}
-.flash{padding:10px 16px;border-radius:10px;font-size:14px}.flash.ok{background:#E6EFE9;color:#3C7855}.flash.err{background:#F8E3DC;color:var(--warn)}
+.flash{padding:10px 16px;border-radius:10px;font-size:14px}.flash.undo{display:flex;flex-wrap:wrap;gap:12px;align-items:center;margin:0}.flash.undo .btn{min-height:36px;padding:4px 14px}.flash.ok{background:#E6EFE9;color:#3C7855}.flash.err{background:#F8E3DC;color:var(--warn)}
 .why{background:#EFEBE1;border:1px solid #D9D2BF;color:#4E4530;border-radius:10px;padding:10px 16px;font-size:14px}
 @media (max-width:860px){
   .shell{flex-direction:column}
@@ -157,6 +170,7 @@ td details summary{cursor:pointer}.detail{margin-top:6px;font-size:13px;color:#4
   .menu-t:checked~.links,.menu-t:checked~.who{display:flex!important}.links{flex-direction:column}
   .who{margin-top:0;border-top:none;padding:0;display:flex;gap:12px;align-items:center}
   table.cards thead{display:none}table.cards tr{display:block;border-top:1px solid var(--line);padding:10px 0}
+  .tbl{max-height:none}
   table.cards td{display:block;border:none;padding:2px 4px}table.cards td[data-l]::before{content:attr(data-l) ": ";color:var(--muted);font-size:12.5px}
 }
 </style></head><body><div class="shell">${nav}<main>${body}</main></div></body></html>`;
@@ -276,7 +290,7 @@ function mainView() {
     <div style="display:flex;flex-direction:column;gap:12px;margin-top:18px">${team.map(([name, n]) => `<div class="team"><span>${esc(name)}</span><div class="track" style="height:12px"><i style="height:12px;background:#163F5F;width:${pct(n, maxT)}%"></i></div><b style="text-align:left">${n}</b></div>`).join('')
       || '<p class="empty">لم يُسند أي مشروع مفتوح إلى مستشار بعد</p>'}</div></section>`;
 
-  // Entities with the most open projects, and the median wait while the project is with them
+  // Entities with the most open projects, and the average wait while the project is with them
   const ent = new Map();
   for (const p of open) {
     if (!p.entity) continue;
@@ -310,68 +324,119 @@ function mainView() {
 function projectsView() {
   const q = String(Q.q || '').trim();
   const h = String(Q.h || '');
-  const list = projects.filter((p) => {
-    const text = [p.ref, p.title, p.type, p.status, p.entity, unitOf(p)].join(' ');
-    return (!q || text.includes(q)) && (!h || (h === 'OPEN' ? p.holder !== 'CLOSED' : h === 'OVER' ? p.holder !== 'CLOSED' && overTarget(lastRound(p)) : p.holder === h));
+  const type = String(Q.type || ''), dept = String(Q.dept || ''), ent = String(Q.ent || ''), who = String(Q.who || '');
+  const sort = ['round', 'days', 'age', 'ref'].includes(Q.s) ? Q.s : 'round';
+  const keep = { view: 'projects', q, type, dept, ent, who, h, s: Q.s };
+  const link = (change) => href({ ...keep, ...change });
+  const daysBetween = (a, b) => Math.round((Date.parse(String(b).slice(0, 10)) - Date.parse(String(a).slice(0, 10))) / 864e5);
+  const waiting = (p) => { const r = lastRound(p); return p.holder === 'CLOSED' || !r || !r.received ? null : Math.max(0, daysBetween(r.received, TODAY)); };
+  const holderOk = (p, k) => !k || (k === 'OPEN' ? p.holder !== 'CLOSED' : k === 'OVER' ? p.holder !== 'CLOSED' && overTarget(lastRound(p)) : p.holder === k);
+  // Every filter except the waiting place, so the place pills can show their counts.
+  const base = projects.filter((p) => {
+    const text = [p.ref, p.title, p.type, p.status, p.entity, unitOf(p), p.lastAction].join(' ');
+    return (!q || text.includes(q)) && (!type || p.typeCode === type) && (!dept || p.officeDept === dept || p.officeSector === dept)
+      && (!ent || p.entity === ent) && (!who || (p.members || []).includes(who));
   });
+  const score = (p) => { const r = lastRound(p); if (!r || r.replied || p.holder === 'CLOSED') return -1; return overTarget(r) ? 1000 + r.workingDays - r.target : r.target ? r.workingDays / r.target : 0; };
+  const cmp = { round: (a, b) => score(b) - score(a), days: (a, b) => (waiting(b) ?? -1) - (waiting(a) ?? -1), age: (a, b) => (b.ageDays ?? -1) - (a.ageDays ?? -1), ref: (a, b) => String(a.ref).localeCompare(String(b.ref)) }[sort];
+  const list = base.filter((p) => holderOk(p, h)).sort(cmp);
+
+  const PLACES = [['', 'الكل', '#CFC9BA'], ...HOLDERS.map(([k, , c]) => [k, HOLDER_SHORT[k], c]), ['CLOSED', 'منجز', '#3C7855']];
+  const pills = PLACES.map(([k, l, c]) => `<a class="pill${h === k ? ' on' : ''}" href="${link({ h: k })}"${h === k ? ' aria-current="true"' : ''}><span class="sw" style="background:${c}"></span>${l}<span style="opacity:.75;margin-inline-start:6px">${base.filter((p) => holderOk(p, k)).length}</span></a>`).join('')
+    + (h === 'OVER' || h === 'OPEN' ? `<a class="pill on" href="${link({ h: '' })}">${h === 'OVER' ? 'متجاوزة لمؤشر مدة الرد' : 'المفتوحة'}<span style="opacity:.75;margin-inline-start:6px">${list.length}</span></a>` : '');
+
+  const typeName = (c) => ((LISTS.types || []).find((t) => t.code === c) || {}).name || c;
+  const PLACE_NAME = { OPEN: 'المفتوحة', OVER: 'متجاوزة لمؤشر مدة الرد', ...HOLDER_SHORT };
+  const active = [[q, 'بحث: ' + q, { q: '' }], [type, 'النوع: ' + typeName(type), { type: '' }], [dept, 'الإدارة: ' + dept, { dept: '' }], [ent, 'الجهة: ' + ent, { ent: '' }], [who, 'المستشار: ' + who, { who: '' }], [h, 'لدى: ' + (PLACE_NAME[h] || h), { h: '' }]]
+    .filter(([v]) => v).map(([, l, ch]) => `<a class="chip fchip" href="${link(ch)}" title="إزالة هذا الشرط">${esc(l)} <span aria-hidden="true">×</span></a>`).join('');
+  const options = (items, current, all) => `<option value="">${all}</option>` + items.map(([v, l]) => `<option value="${esc(v)}"${v === current ? ' selected' : ''}>${esc(l)}</option>`).join('');
+  const uniq = (a) => [...new Set(a.filter(Boolean))].sort((x, y) => x.localeCompare(y, 'ar'));
+  const depts = uniq([...(LISTS.departments || []).map((d) => d.name), ...projects.map((p) => p.officeDept)]);
+  const members = uniq(projects.flatMap((p) => p.members || []));
+  const entities = uniq([...(LISTS.entities || []), ...projects.map((p) => p.entity)]);
+  const extraOn = ent || who;
+  const filters = `<form class="card filters" method="get" action="?"><input type="hidden" name="view" value="projects"><input type="hidden" name="h" value="${esc(h)}"><input type="hidden" name="s" value="${esc(Q.s || '')}">
+    <div class="frow"><label class="field" style="flex:1 1 260px">بحث<input name="q" type="search" value="${esc(q)}" placeholder="العنوان أو المرجع أو الجهة"></label>
+      <label class="field">نوع المشروع<select name="type">${options((LISTS.types || []).map((t) => [t.code, t.name]), type, 'كل الأنواع')}</select></label>
+      <label class="field">القطاع أو الإدارة<select name="dept">${options(depts.map((d) => [d, d]), dept, 'كل القطاعات والإدارات')}</select></label>
+      <button class="btn primary" type="submit">تطبيق</button></div>
+    <details class="more"${extraOn ? ' open' : ''}><summary>+ تصفية إضافية (الجهة، المستشار)</summary>
+      <div class="frow" style="margin-top:8px"><label class="field">الجهة المعنية<select name="ent">${options(entities.map((e) => [e, e]), ent, 'كل الجهات')}</select></label>
+        <label class="field">المستشار<select name="who">${options(members.map((m) => [m, m]), who, 'الكل')}</select></label></div></details>
+    ${active ? `<div class="factive">التصفية الحالية: ${active}<a href="${href({ view: 'projects', s: Q.s })}">مسح الكل</a></div>` : ''}</form>`;
+
+  const sortTh = (id, label) => `<th${id === 'days' || id === 'age' ? ' class="num"' : ''}><a class="sort${sort === id ? ' on' : ''}" href="${link({ s: id })}"${sort === id ? ' aria-sort="descending"' : ''}>${label} ↕</a></th>`;
   const rows = list.map((p) => {
     const r = lastRound(p);
-    const roundTxt = r ? `الجولة ${r.n}: ${r.workingDays} يوم عمل${r.target != null ? ` من ${r.target}` : ''}${r.replied ? ' (رُدّ عليها)' : ''}` : '—';
+    const over = overTarget(r);
+    const [bg, fg] = HOLDER_CHIP[p.holder] || ['#EEE', '#333'];
+    const color = (HOLDERS.find(([k]) => k === p.holder) || [, , '#3C7855'])[2];
+    const roundTxt = r ? `الجولة ${r.n}: ${r.workingDays}${r.target != null ? ` من ${r.target}` : ''} يوم عمل${r.replied ? ' (رُدّ عليها)' : over ? ' · متجاوزة' : ''}` : '—';
     const hist = (p.rounds || []).map((x) => `<li>الجولة ${x.n}: ورد ${day(x.received)}${x.replied ? `، رُدّ ${day(x.replied)}` : '، بانتظار الرد'} · ${x.workingDays} يوم عمل${x.target != null ? ` (المؤشر ${x.target})` : ''}</li>`).join('');
-    return `<tr><td class="ref">${esc(p.ref)}</td><td><details><summary>${esc(p.title)}</summary><div class="detail"><div>آخر إجراء: ${esc(p.lastAction || '—')}</div>${(p.members || []).length ? `<div>المستشارون: ${esc(p.members.join('، '))}</div>` : ''}<ul>${hist}</ul></div></details></td>`
-      + `<td data-l="النوع">${esc(p.type)}</td><td data-l="الحالة">${chip(p.holder)}<div class="small">${esc(p.status)}</div></td><td data-l="الجهة">${esc(p.entity || '—')}</td><td data-l="الإدارة / القطاع">${esc(unitOf(p) || '—')}</td>`
-      + `<td class="num" data-l="العمر (يوم)">${p.ageDays ?? '—'}</td><td data-l="الجولة الحالية"${overTarget(r) ? ' class="over"' : ''}>${esc(roundTxt)}</td></tr>`;
-  }).join('') || `<tr><td colspan="8" class="empty">${projects.length ? 'لا توجد مشاريع تطابق البحث' : 'لا توجد مشاريع بعد. أرسل بريداً تجريبياً وشغّل سير العمل.'}</td></tr>`;
-  const opts = [['', 'كل الحالات'], ['OPEN', 'المفتوحة'], ['OVER', 'متجاوزة لمؤشر مدة الرد'], ...HOLDERS.map(([k, l]) => [k, l]), ['CLOSED', 'منجز']].map(([k, l]) => `<option value="${k}"${k === h ? ' selected' : ''}>${l}</option>`).join('');
-  return page('المشاريع', `<div class="head"><div><h1>المشاريع</h1><p class="sub">${list.length} من ${projects.length} مشروعاً · اضغط على عنوان المشروع لعرض الجولات وآخر إجراء</p></div></div>
-    <section class="card"><form class="tools" method="get" action="?"><input type="hidden" name="view" value="projects">
-      <input name="q" type="search" value="${esc(q)}" placeholder="بحث بالمرجع أو العنوان أو الجهة" aria-label="بحث"><select name="h" aria-label="الحالة">${opts}</select><button class="btn primary" type="submit">بحث</button>${q || h ? `<a class="btn" href="${href({ view: 'projects' })}">مسح</a>` : ''}</form>
-    <div class="scroll"><table class="cards"><thead><tr><th>المرجع</th><th>الموضوع</th><th>النوع</th><th>الحالة</th><th>الجهة</th><th>الإدارة / القطاع</th><th class="num">العمر (يوم)</th><th>مدة الجولة الحالية</th></tr></thead><tbody>${rows}</tbody></table></div></section>
-    <p class="note">مدة الجولة بأيام العمل بعد تاريخ الورود حتى الرد أو اليوم، دون السبت والأحد والعطل الرسمية.</p>`);
+    const w = waiting(p);
+    return `<tr><td class="ref">${esc(p.ref)}</td>`
+      + `<td style="min-width:200px"><details><summary>${esc(p.title)}</summary><div class="detail">${(p.members || []).length ? `<div>المستشارون: ${esc(p.members.join('، '))}</div>` : ''}<div>عمر المشروع: ${p.ageDays ?? '—'} يوماً · الحالة: ${esc(p.status || '—')}</div><ul>${hist}</ul></div></details><div class="small">${esc(p.lastAction || '')}</div></td>`
+      + `<td data-l="النوع" class="nowrap">${esc(p.type)}</td><td data-l="الإدارة المختصة">${esc(p.officeDept || p.officeSector || '—')}</td><td data-l="الجهة">${esc(p.entity || '—')}</td>`
+      + `<td data-l="لدى"><span class="chip" style="background:${bg};color:${fg}"><span class="sw" style="background:${color}"></span>${esc(HOLDER_SHORT[p.holder] || p.holder)}</span>${p.holder === 'SECTOR' && (p.extSector || p.extDept) ? `<div class="small">${esc([p.extSector, p.extDept].filter(Boolean).join(' ← '))}</div>` : ''}</td>`
+      + `<td data-l="الجولة الحالية"><span class="chip wrap" style="background:${over ? '#FDECEC' : '#F1EFEA'};color:${over ? '#A3261F' : '#424242'}">${esc(roundTxt)}</span></td>`
+      + `<td data-l="أيام الانتظار" class="num" style="font-weight:600">${w ?? '—'}</td></tr>`;
+  }).join('') || `<tr><td colspan="8" class="empty">${projects.length ? 'لا توجد مشاريع تطابق التصفية' : 'لا توجد مشاريع بعد. أرسل بريداً تجريبياً وشغّل سير العمل.'}</td></tr>`;
+  return page('المشاريع', `<div class="head"><div><h1>المشاريع</h1><p class="sub">كل المشاريع غير السرية · ${list.length} مشروعاً معروضاً من ${projects.length} · اضغط على العنوان لعرض الجولات</p></div></div>
+    ${filters}
+    <div class="pills" role="group" aria-label="لدى من المشروع">${pills}</div>
+    <div class="card tbl" style="padding:0"><table class="cards"><thead><tr>${sortTh('ref', 'المرجع')}<th>عنوان المشروع</th><th>النوع</th><th>الإدارة المختصة</th><th>الجهة المعنية</th><th>لدى</th>${sortTh('round', 'الجولة الحالية')}${sortTh('days', 'أيام الانتظار')}</tr></thead><tbody>${rows}</tbody></table></div>
+    <p class="note">يظهر عدد أيام الجولة الحالية بالأحمر فقط عند تجاوز مؤشر مدة الرد (20 يوم عمل للتشريعات، و5 أيام للمراسيم والقرارات غير التشريعية). أيام الانتظار أيام تقويمية منذ ورود الجولة الحالية، ومدة الجولة بأيام العمل دون السبت والأحد والعطل الرسمية.</p>`);
 }
 
 // ---------- Review queue (قائمة المراجعة) ----------
 function reviewView() {
   const INTENT = { new_project: 'مشروع جديد', update_project: 'تحديث مشروع قائم', not_relevant: 'غير متعلق' };
-  const reasonChip = (r) => {
-    if (r.hidden) return ['مشروع سري محتمل', '#EEEAF4', '#5B4B78'];
-    if (r.intent === 'new_project') return ['مشروع جديد محتمل', '#E2E8EE', '#163F5F'];
-    if (r.intent === 'update_project') return ['تطابق غير مؤكد', '#EFEBE1', '#5C5236'];
-    return ['ثقة منخفضة', '#EFEBE1', '#5C5236'];
-  };
-  const confChip = (c) => (c == null ? ['—', '#EEE', '#555'] : c >= 0.9 ? [Math.round(c * 100) + '%', '#E3F0F1', '#06626A'] : c >= 0.7 ? [Math.round(c * 100) + '%', '#EFEBE1', '#5C5236'] : [Math.round(c * 100) + '%', '#FDECEC', '#A3261F']);
+  const REASON = { conf: ['مشروع سري محتمل', '#EEEAF4', '#5B4B78'], match: ['تطابق غير مؤكد', '#EFEBE1', '#5C5236'], new: ['مشروع جديد محتمل', '#E2E8EE', '#163F5F'], low: ['ثقة منخفضة', '#EFEBE1', '#5C5236'] };
+  const reasonOf = (r) => (r.hidden ? 'conf' : r.intent === 'new_project' ? 'new' : r.intent === 'update_project' ? 'match' : 'low');
+  const reasonChip = (r) => REASON[reasonOf(r)];
+  const confChip = (c) => (c == null || isNaN(Number(c)) ? ['—', '#F1EFEA', '#5A5A5A'] : c >= 0.9 ? [Math.round(c * 100) + '%', '#E3F0F1', '#06626A'] : c >= 0.7 ? [Math.round(c * 100) + '%', '#EFEBE1', '#5C5236'] : [Math.round(c * 100) + '%', '#FDECEC', '#A3261F']);
+  // How long an email has waited, from the time of this page.
+  const NOW = Date.parse(D.generatedAt || new Date().toISOString());
+  const age = (v) => { const m = Math.max(0, Math.round((NOW - Date.parse(v)) / 6e4)); return m < 60 ? [`منذ ${m} دقيقة`, false] : m < 48 * 60 ? [`منذ ${Math.round(m / 60)} ساعة`, m >= 24 * 60] : [`منذ ${Math.round(m / 1440)} يوماً`, true]; };
+  const rf = ['conf', 'match', 'new', 'low'].includes(Q.r) ? Q.r : '';
+  // Possibly confidential first, then the oldest.
+  const queue = [...review].sort((a, b) => (b.hidden === true) - (a.hidden === true) || Date.parse(a.receivedAt) - Date.parse(b.receivedAt));
+  const shown = queue.filter((r) => !rf || reasonOf(r) === rf);
 
   let flash = '';
   try {
     const r = $('Save review').first().json.result || {};
     flash = r.status === 'APPLIED' ? `<div class="flash ok">تم القبول والتطبيق${r.projectRef ? `: ${esc(r.projectRef)}` : ''}</div>`
-      : r.status === 'DISMISSED' ? '<div class="flash ok">تم رفض الرسالة</div>'
+      : r.status === 'DISMISSED' ? `<form class="flash ok undo" method="post" action="${href({ view: 'review', id: r.id })}"><span>تم رفض الرسالة</span><input type="hidden" name="review" value="${esc(r.id)}"><input type="hidden" name="csrf" value="${esc(CSRF)}"><button class="btn" name="decision" value="restore">تراجع</button><span class="small">التراجع متاح لمدة 15 دقيقة</span></form>`
+      : r.status === 'RESTORED' ? '<div class="flash ok">أُعيدت الرسالة إلى قائمة المراجعة</div>'
       : r.status === 'UNHIDDEN' ? '<div class="flash ok">أُظهرت تفاصيل الرسالة</div>'
       : r.status ? `<div class="flash err">لم يُطبّق: ${esc(r.reason || r.status)}</div>` : '';
   } catch (e) { /* no review action in this request */ }
 
   const selId = Number(Q.id);
-  const cur = review.find((r) => r.id === selId) || review[0];
-  const items = review.map((r) => {
+  const cur = shown.find((r) => r.id === selId) || shown[0];
+  const items = shown.map((r) => {
     const [label, bg, fg] = reasonChip(r);
-    return `<a class="item${cur && r.id === cur.id ? ' on' : ''}" href="${href({ view: 'review', id: r.id })}"${cur && r.id === cur.id ? ' aria-current="true"' : ''}>
-      <div class="meta"><span>${esc(r.from)}</span><span class="nowrap">${esc(when(r.receivedAt))}</span></div>
+    const [ago, old] = age(r.receivedAt);
+    return `<a class="item${cur && r.id === cur.id ? ' on' : ''}" href="${href({ view: 'review', r: rf, id: r.id })}"${cur && r.id === cur.id ? ' aria-current="true"' : ''}>
+      <div class="meta"><span>${esc(r.from)}</span><span class="nowrap" title="${esc(when(r.receivedAt))}" style="${old ? 'color:var(--warn);font-weight:600' : ''}">${esc(ago)}</span></div>
       <div class="subj">${esc(r.subject)}</div><span class="chip" style="background:${bg};color:${fg}">${label}</span></a>`;
   }).join('');
 
   let detail = '';
   if (!cur) {
-    detail = '<section class="card"><p class="empty">لا توجد رسائل بانتظار المراجعة</p></section>';
+    detail = `<section class="card"><p class="empty">${review.length ? 'لا توجد رسائل لهذا السبب' : 'لا توجد رسائل بانتظار المراجعة'}</p></section>`;
   } else {
     const hiddenInputs = `<input type="hidden" name="review" value="${cur.id}"><input type="hidden" name="csrf" value="${esc(CSRF)}">`;
+    const formAction = href({ view: 'review', r: rf, id: cur.id });
     const mailCard = `<section class="card"><div class="row" style="font-size:13px;color:var(--muted)"><span>من: ${esc(cur.from)}</span><span>${esc(when(cur.receivedAt))}</span></div>
       <h2 style="margin:6px 0 12px;font-size:18px;font-weight:600">${esc(cur.subject)}</h2>
       ${cur.hidden ? '' : `<div class="mail">${esc(cur.body || 'لا يتوفر نص الرسالة.')}</div>`}
       ${cur.reason ? `<p class="small" style="margin:10px 0 0">سبب الانتظار: ${esc(cur.reason)}</p>` : ''}</section>`;
     if (cur.hidden) {
-      detail = mailCard + `<section class="card"><form method="post" action="${href({ view: 'review' })}">${hiddenInputs}
+      detail = mailCard + `<section class="card"><form method="post" action="${formAction}">${hiddenInputs}
         <h2 class="h2">قد تكون الرسالة سرية</h2><p class="sub">لا تُعرض تفاصيلها هنا. افتحها في Outlook: إن لم تكن سرية فأظهر تفاصيلها لمراجعتها، وإلا فارفضها وسجّل المشروع لاحقاً في التطبيق مع قائمة الاطلاع.</p>
-        <div class="actions"><button class="btn primary" name="decision" value="unhide">ليست سرية، أظهر التفاصيل</button><button class="btn danger" name="decision" value="dismiss">رفض</button></div></form></section>`;
+        <input type="hidden" name="rejectReason" value="رسالة سرية"><div class="actions"><button class="btn primary" name="decision" value="unhide">ليست سرية، أظهر التفاصيل</button><button class="btn danger" name="decision" value="dismiss">رفض</button></div></form></section>`;
     } else {
       const opt = (value, label, selected) => `<option value="${esc(value)}"${selected ? ' selected' : ''}>${esc(label)}</option>`;
       const select = (name, label, items, current, blank) => {
@@ -379,32 +444,35 @@ function reviewView() {
         return `<select name="${name}" aria-label="${label}">${blank !== undefined ? opt('', blank, !current) : ''}${!known && current ? opt(current, current + ' (غير موجود في القائمة)', true) : ''}${items.map(([v, l]) => opt(v, l, v === current)).join('')}</select>`;
       };
       const input = (name, label, value, type) => `<input name="${name}" aria-label="${label}"${type ? ` type="${type}"` : ''}${name === 'entityName' ? ' list="entities"' : ''} value="${esc(value || '')}">`;
+      const fc = cur.fieldConfidence && typeof cur.fieldConfidence === 'object' ? cur.fieldConfidence : {};
       const f = [
-        ['الطلب', select('intent', 'الطلب', Object.entries(INTENT), cur.intent)],
-        ['الموضوع', input('title', 'الموضوع', cur.title)],
-        ['نوع المشروع', select('typeCode', 'نوع المشروع', (LISTS.types || []).map((t) => [t.code, t.name]), cur.typeCode || '', '—')],
-        ['الطبيعة', select('nature', 'الطبيعة', [['LEGISLATIVE', 'تشريعي'], ['NON_LEGISLATIVE', 'غير تشريعي']], cur.nature || '', 'غير محدد')],
-        ['الجهة المعنية', input('entityName', 'الجهة المعنية', cur.entity)],
-        ['الإدارة المختصة', select('departmentCode', 'الإدارة المختصة', (LISTS.departments || []).map((d) => [d.code, d.name]), cur.departmentCode || '', '—')],
-        ['الحالة', select('statusCode', 'الحالة', (LISTS.statuses || []).map((s) => [s.code, s.name]), cur.statusCode || '', 'دون تغيير')],
-        ['الإجراء', input('action', 'الإجراء', cur.action)],
-        ['تاريخ الورود', input('receivedAt', 'تاريخ الورود', cur.receivedOn, 'date')],
-        ['تاريخ الرد', input('repliedAt', 'تاريخ الرد', cur.repliedOn, 'date')],
-      ].map(([k, el]) => `<tr><td>${k}</td><td>${el}</td></tr>`).join('');
+        ['الطلب', select('intent', 'الطلب', Object.entries(INTENT), cur.intent), 'intent'],
+        ['الموضوع', input('title', 'الموضوع', cur.title), 'title'],
+        ['نوع المشروع', select('typeCode', 'نوع المشروع', (LISTS.types || []).map((t) => [t.code, t.name]), cur.typeCode || '', '—'), 'typeCode'],
+        ['الطبيعة', select('nature', 'الطبيعة', [['LEGISLATIVE', 'تشريعي'], ['NON_LEGISLATIVE', 'غير تشريعي']], cur.nature || '', 'غير محدد'), 'nature'],
+        ['الجهة المعنية', input('entityName', 'الجهة المعنية', cur.entity), 'entityName'],
+        ['الإدارة المختصة', select('departmentCode', 'الإدارة المختصة', (LISTS.departments || []).map((d) => [d.code, d.name]), cur.departmentCode || '', '—'), 'departmentCode'],
+        ['الحالة', select('statusCode', 'الحالة', (LISTS.statuses || []).map((s) => [s.code, s.name]), cur.statusCode || '', 'دون تغيير'), 'statusCode'],
+        ['الإجراء', input('action', 'الإجراء', cur.action), 'action'],
+        ['تاريخ الورود', input('receivedAt', 'تاريخ الورود', cur.receivedOn, 'date'), 'receivedAt'],
+        ['تاريخ الرد', input('repliedAt', 'تاريخ الرد', cur.repliedOn, 'date'), 'repliedAt'],
+      ].map(([k, el, key]) => { const [c, bg, fg] = confChip(fc[key]); return `<tr><td>${k}</td><td>${el}</td><td data-l="الثقة"><span class="chip" style="background:${bg};color:${fg}">${c}</span></td></tr>`; }).join('');
+      const hasFc = Object.keys(fc).length > 0;
       const [cl, cbg, cfg] = confChip(cur.confidence);
       const matched = cur.matchRef ? (LISTS.projects || []).find((p) => p.ref === cur.matchRef) : null;
       const method = cur.intent === 'new_project' ? 'لا يوجد تطابق' : cur.matchRef ? 'اقتراح النموذج' : 'لم يُحدَّد مشروع';
       const matchTxt = cur.intent === 'new_project' ? `إنشاء مشروع جديد${cur.title ? ': ' + esc(cur.title) : ''}` : matched ? `${esc(matched.ref)} · ${esc(matched.title)}` : esc(cur.matchRef || '—');
       const projectSelect = select('matchRef', 'المشروع القائم', (LISTS.projects || []).map((p) => [p.ref, p.ref + ' · ' + p.title]), cur.matchRef || '', '— اختر مشروعاً للتحديث —');
-      detail = mailCard + `<section class="card"><form method="post" action="${href({ view: 'review' })}">${hiddenInputs}
+      detail = mailCard + `<section class="card"><form method="post" action="${formAction}">${hiddenInputs}
         <div class="row" style="align-items:baseline"><h2 class="h2" style="margin-bottom:12px">ما فهمه الوكيل</h2><span class="small">${esc(cur.model || 'النموذج')} · ثقة إجمالية <span class="chip" style="background:${cbg};color:${cfg}">${cl}</span></span></div>
         ${cur.why ? `<p class="small" style="margin:0 0 10px">تعليل النموذج: ${esc(cur.why)}</p>` : ''}
-        <div class="scroll"><table class="fields"><thead><tr><th>الحقل</th><th>القيمة المقترحة (قابلة للتعديل)</th></tr></thead><tbody>${f}</tbody></table></div>
-        <div class="match"><div style="flex:1 1 260px"><div class="small">المشروع المقترح (${method})</div><div style="font-size:15px;font-weight:600;margin-top:2px">${matchTxt}</div></div>
+        <div class="scroll"><table class="fields"><thead><tr><th>الحقل</th><th>القيمة المقترحة (قابلة للتعديل)</th><th style="width:90px">الثقة</th></tr></thead><tbody>${f}</tbody></table></div>
+        ${hasFc ? '' : '<p class="small" style="margin:6px 0 0">لم يُرسل النموذج ثقة لكل حقل في هذه الرسالة، فتظهر الثقة الإجمالية فقط.</p>'}
+        <div class="match"><div style="flex:1 1 260px"><div class="small">المشروع المقترح (${method})</div><div style="font-size:15px;font-weight:600;margin-top:2px">${matchTxt}</div>${fc.matchRef != null && cur.intent === 'update_project' ? (() => { const [c, bg, fg] = confChip(fc.matchRef); return `<span class="chip" style="background:${bg};color:${fg};margin-top:6px">درجة التطابق ${c}</span>`; })() : ''}</div>
           <label style="flex:1 1 260px;min-width:0;display:flex;flex-direction:column;gap:4px;font-size:13px;color:var(--muted)">تغيير المشروع (عند التحديث)${projectSelect.replace('<select', '<select style="font:inherit;font-size:14px;border:1px solid #CFC9BA;border-radius:8px;padding:6px 10px;min-height:44px;background:#fff;color:#171717;width:100%;max-width:100%"')}</label></div>
         <label class="check"><input type="checkbox" name="confidential" value="1"> مشروع سري (يُخفى من هذه اللوحة)</label>
         <div class="actions"><button class="btn primary" name="decision" value="apply">قبول وتطبيق</button>
-          <label>سبب الرفض<select name="rejectReason"><option>مشروع خاطئ</option><option>نوع خاطئ</option><option>ليست رسالة مشروع</option><option>بيانات ناقصة</option></select></label>
+          <label>سبب الرفض (مطلوب للرفض)<select name="rejectReason"><option value="">اختر السبب…</option><option>مشروع خاطئ</option><option>نوع خاطئ</option><option>ليست رسالة مشروع</option><option>بيانات ناقصة</option></select></label>
           <button class="btn danger" name="decision" value="dismiss">رفض</button></div>
         <p class="small" style="margin:10px 0 0">عدّل أي حقل قبل القبول، وسيُطبَّق ما تراه في النموذج.</p></form></section>`;
     }
@@ -423,7 +491,8 @@ function reviewView() {
   const entityList = `<datalist id="entities">${(LISTS.entities || []).map((e) => `<option value="${esc(e)}">`).join('')}</datalist>`;
   return page('قائمة المراجعة', `<div><h1>قائمة المراجعة</h1><p class="sub">رسائل لم يتأكد منها الوكيل بما يكفي، أو قد تخص مشاريع سرية · ${review.length} بانتظار المراجعة</p></div>
     ${flash}${entityList}
-    <div class="rvwrap">${review.length ? `<div class="rvlist">${items}</div>` : ''}<div class="rvmain">${detail}</div></div>${log}`);
+    ${review.length ? `<div class="pills" role="group" aria-label="تصفية حسب السبب">${[['', 'الكل'], ...Object.entries(REASON).map(([k, [l]]) => [k, l])].map(([k, l]) => `<a class="pill${rf === k ? ' on' : ''}" href="${href({ view: 'review', r: k })}"${rf === k ? ' aria-current="true"' : ''}>${l} <span style="opacity:.75;margin-inline-start:6px">${review.filter((x) => !k || reasonOf(x) === k).length}</span></a>`).join('')}</div>` : ''}
+    <div class="rvwrap">${shown.length ? `<div class="rvlist">${items}</div>` : ''}<div class="rvmain">${detail}</div></div>${log}`);
 }
 
 const html = VIEW === 'projects' ? projectsView() : VIEW === 'review' ? reviewView() : mainView();

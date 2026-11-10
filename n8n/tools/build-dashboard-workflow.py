@@ -1,5 +1,5 @@
 """Builds dashboard.workflow.json: a read-only Arabic dashboard page served by n8n from the tracker database.
-Sources: n8n/dashboard/dashboard-data.sql and n8n/dashboard/render.js."""
+Sources: the files in n8n/dashboard/ (dashboard-data.sql, save-review.sql, render.js, auth.js, login.js, prepare-review.js)."""
 import json, uuid, pathlib
 root = pathlib.Path(__file__).resolve().parent.parent
 def nid(s): return str(uuid.uuid5(uuid.NAMESPACE_URL, 'tracker-dashboard/' + s))
@@ -9,6 +9,7 @@ import secrets
 auth_js = (root / 'dashboard/auth.js').read_text()
 login_js = (root / 'dashboard/login.js').read_text()
 prep_js = (root / 'dashboard/prepare-review.js').read_text()
+review_sql = (root / 'dashboard/save-review.sql').read_text()
 def respond(name, pos, body, cookie):
     return {"parameters": {"respondWith": "text", "responseBody": body,
                            "options": {"responseHeaders": {"entries": [
@@ -39,8 +40,8 @@ nodes = [
      "id": nid('if-review'), "name": "Review submitted?", "type": "n8n-nodes-base.if", "typeVersion": 2.2, "position": [960, 300]},
     {"parameters": {"jsCode": prep_js}, "id": nid('prep'), "name": "Prepare review", "type": "n8n-nodes-base.code", "typeVersion": 2, "position": [1200, 160]},
     {"parameters": {"operation": "executeQuery",
-                    "query": "SELECT tracker_review_email($1::int, $2::text, $3::jsonb, $4::boolean, $5::text) AS result;",
-                    "options": {"queryReplacement": "={{ [$json.id, $json.decision, $json.extraction, $json.confidential, $json.reviewer] }}"}},
+                    "query": review_sql,
+                    "options": {"queryReplacement": "={{ [$json.id, $json.decision, $json.extraction, $json.confidential, $json.reviewer, $json.error] }}"}},
      "id": nid('pg-review'), "name": "Save review", "type": "n8n-nodes-base.postgres", "typeVersion": 2.5, "position": [1440, 160]},
     {"parameters": {"operation": "executeQuery", "query": sql, "options": {}},
      "id": nid('pg'), "name": "Read tracker data", "type": "n8n-nodes-base.postgres", "typeVersion": 2.5, "position": [1680, 300], "executeOnce": True},
