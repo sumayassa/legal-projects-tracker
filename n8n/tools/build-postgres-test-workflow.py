@@ -54,12 +54,13 @@ let system = TEMPLATE;
 for (const [key, field] of [['TYPES','types'],['STATUSES','statuses'],['ENTITIES','entities'],['CHANNELS','channels'],['DEPARTMENTS','departments'],['PROJECTS','projects']]) {
   system = system.split(JSON.stringify('__' + key + '__')).join(JSON.stringify(ctx[field] ?? []));
 }
-const m = $json;
+const m = $('One item per email').item.json;
+const files = ($json.value ?? []).filter((a) => !a.isInline).map((a) => a.name);
 const user = [
   `From: ${m.from?.emailAddress?.name ?? ''} <${m.from?.emailAddress?.address ?? ''}>`,
   `Date: ${m.receivedDateTime}`,
   `Subject: ${m.subject ?? ''}`,
-  `Attachments: ${m.hasAttachments ? 'yes' : 'no'}`,
+  `Attachments: ${files.length ? files.join(', ') : 'none'}`,
   '',
   String(m.body?.content ?? '').slice(0, 12000),
 ].join('\\n');
@@ -97,6 +98,9 @@ try {
   error = 'Model answer is not valid JSON: ' + String(e.message ?? e).slice(0, 300)
     + (finish === 'length' ? ' (the model hit the maxTokens limit in «Ask DeepSeek»)' : '');
 }
+// Attachments stay in Outlook: keep the list (not inline signature images) and the link that opens the email.
+const files = ($('Read attachment list').item.json.value ?? []).filter((a) => !a.isInline)
+  .map((a) => ({ name: String(a.name ?? ''), contentType: String(a.contentType ?? ''), size: Number(a.size) || 0 }));
 const payload = {
   email: {
     messageId: m.id,
@@ -104,6 +108,8 @@ const payload = {
     subject: m.subject ?? '',
     receivedAt: m.receivedDateTime,
     bodyText: String(m.body?.content ?? '').slice(0, 20000),
+    webLink: m.webLink ?? null,
+    attachments: files,
   },
   model: cfg.llmModel,
 };
@@ -123,10 +129,15 @@ nodes = [
              {"name": "$filter", "value": "isRead eq false"},
              {"name": "$top", "value": "={{ " + CFG + ".batchSize }}"},
              {"name": "$orderby", "value": "receivedDateTime asc"},
-             {"name": "$select", "value": "id,subject,from,receivedDateTime,body,hasAttachments"}]},
+             {"name": "$select", "value": "id,subject,from,receivedDateTime,body,hasAttachments,webLink"}]},
           "sendHeaders": True, "headerParameters": {"parameters": [{"name": "Prefer", "value": 'outlook.body-content-type="text"'}]}}),
     {"parameters": {"fieldToSplitOut": "value", "options": {}},
      "id": nid("One item per email"), "name": "One item per email", "type": "n8n-nodes-base.splitOut", "typeVersion": 1, "position": [880, 300]},
+    http("Read attachment list", [990, 120], "GET",
+         "={{ " + CFG + ".graphUrl }}/{{ " + CFG + ".mailbox }}/messages/{{ $json.id }}/attachments",
+         {**GRAPH_AUTH, "sendQuery": True, "queryParameters": {"parameters": [
+             # Names and sizes only: the files stay in Outlook and open from the email's link.
+             {"name": "$select", "value": "id,name,contentType,size,isInline"}]}}),
     code("Build model request", [1100, 300], build_js),
     {"parameters": {"resource": "text", "operation": "message",
       "modelId": {"__rl": True, "mode": "id", "value": "={{ " + CFG + ".llmModel }}"},

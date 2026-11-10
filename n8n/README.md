@@ -63,6 +63,14 @@ SELECT id, subject, reason, jsonb_pretty(extraction) FROM "InboundEmail" WHERE s
 
 Limits of test mode: no review screen yet (read the queue with the query above), entity names must match the list exactly, and confidentiality is not managed. When the backend runs on the same database, switch to `mailbox-ingestion.workflow.json`; the data stays.
 
+## Attachments
+
+Attachments are not copied. For each email the workflow reads the list of files (name, type, size; inline signature images are skipped)
+and the email's Outlook on the web link (`webLink`), and saves both on `InboundEmail`. The dashboard lists the files and opens
+the email in Outlook, where they can be downloaded. The link works for people who can open that mailbox
+(for a shared mailbox: Full Access or delegate rights); others see the list but cannot open the files.
+The file names are also given to the model, since they often name the draft.
+
 ## Upgrading a test database
 
 If you ran an earlier `db/tracker-test-setup.sql`, run the matching upgrade once, in date order: paste the ready-made n8n workflow (for example `upgrade-2026-11-09-departments.workflow.json`) and execute it with the tracker's Postgres credential, or run the SQL file from [`db/upgrades/`](../db/upgrades/) yourself:
@@ -71,6 +79,7 @@ If you ran an earlier `db/tracker-test-setup.sql`, run the matching upgrade once
 - `2026-11-09-sector-tree.sql` (`upgrade-2026-11-09-sector-tree.workflow.json`): lets an external sector have departments under it, for the «مع القطاع» drill-down. Run it after the departments upgrade.
 - `2026-11-09-retry-unreadable.sql` (`upgrade-2026-11-09-retry-unreadable.workflow.json`): emails whose model answer could not be read are tried again on the next run. Safe to run more than once.
 - `2026-11-10-review-from-dashboard.sql` (`upgrade-2026-11-10-review-from-dashboard.workflow.json`): the dashboard can approve, correct and dismiss held emails. Includes the retry change above. Safe to run more than once.
+- `2026-11-10-outlook-attachments.sql` (`upgrade-2026-11-10-outlook-attachments.workflow.json`): each email keeps its Outlook link and attachment list (columns `webLink`, `attachments`). Includes the functions above. Safe to run more than once.
 
 Then re-import `mailbox-test-postgres.workflow.json`, since its prompt now lists the departments.
 

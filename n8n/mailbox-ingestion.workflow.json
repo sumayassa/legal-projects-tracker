@@ -184,7 +184,7 @@
             },
             {
               "name": "$select",
-              "value": "id,subject,from,receivedDateTime,body,hasAttachments"
+              "value": "id,subject,from,receivedDateTime,body,hasAttachments,webLink"
             }
           ]
         },
@@ -226,8 +226,45 @@
     },
     {
       "parameters": {
+        "method": "GET",
+        "url": "={{ $('Config').first().json.graphUrl }}/{{ $('Config').first().json.mailbox }}/messages/{{ $json.id }}/attachments",
+        "options": {
+          "timeout": 120000,
+          "batching": {
+            "batch": {
+              "batchSize": 1,
+              "batchInterval": 1000
+            }
+          }
+        },
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "microsoftOutlookOAuth2Api",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "$select",
+              "value": "id,name,contentType,size,isInline"
+            }
+          ]
+        }
+      },
+      "id": "3fc98405-cb4f-5725-b335-4845c3093cf8",
+      "name": "Read attachment list",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1430,
+        120
+      ],
+      "retryOnFail": true,
+      "maxTries": 4,
+      "waitBetweenTries": 5000
+    },
+    {
+      "parameters": {
         "mode": "runOnceForEachItem",
-        "jsCode": "// One request per email. The prompt and JSON schema come from the tracker (Get prompt and lists).\nconst ctx = $('Get prompt and lists').first().json;\nconst cfg = $('Config').first().json;\nconst m = $json;\nconst user = [\n  `From: ${m.from?.emailAddress?.name ?? ''} <${m.from?.emailAddress?.address ?? ''}>`,\n  `Date: ${m.receivedDateTime}`,\n  `Subject: ${m.subject ?? ''}`,\n  `Attachments: ${m.hasAttachments ? 'yes' : 'no'}`,\n  '',\n  String(m.body?.content ?? '').slice(0, 12000),\n].join('\\n');\n// SGLang gets plain JSON mode from the OpenAI node, so the schema is spelled out in the prompt.\nconst schema = ctx.responseFormat?.json_schema?.schema;\nreturn { json: {\n  system: ctx.systemPrompt + (schema ? '\\n\\nAnswer with one JSON object only, matching this JSON schema:\\n' + JSON.stringify(schema) : ''),\n  user,\n} };"
+        "jsCode": "// One request per email. The prompt and JSON schema come from the tracker (Get prompt and lists).\nconst ctx = $('Get prompt and lists').first().json;\nconst cfg = $('Config').first().json;\nconst m = $('One item per email').item.json;\nconst files = ($json.value ?? []).filter((a) => !a.isInline).map((a) => a.name);\nconst user = [\n  `From: ${m.from?.emailAddress?.name ?? ''} <${m.from?.emailAddress?.address ?? ''}>`,\n  `Date: ${m.receivedDateTime}`,\n  `Subject: ${m.subject ?? ''}`,\n  `Attachments: ${files.length ? files.join(', ') : 'none'}`,\n  '',\n  String(m.body?.content ?? '').slice(0, 12000),\n].join('\\n');\n// SGLang gets plain JSON mode from the OpenAI node, so the schema is spelled out in the prompt.\nconst schema = ctx.responseFormat?.json_schema?.schema;\nreturn { json: {\n  system: ctx.systemPrompt + (schema ? '\\n\\nAnswer with one JSON object only, matching this JSON schema:\\n' + JSON.stringify(schema) : ''),\n  user,\n} };"
       },
       "id": "903a7967-7314-546f-849c-ce778dbd6cc2",
       "name": "Build model request",
@@ -277,7 +314,7 @@
     {
       "parameters": {
         "mode": "runOnceForEachItem",
-        "jsCode": "// Reads the model's JSON and builds the exact body that is signed and sent.\nconst m = $('One item per email').item.json;\nconst cfg = $('Config').first().json;\nlet extraction = null, error = null;\ntry {\n  // The OpenAI node already parses JSON answers; a string means it could not.\n  const content = $json.message?.content ?? $json.choices?.[0]?.message?.content ?? '';\n  const finish = $json.finish_reason ?? $json.choices?.[0]?.finish_reason ?? '';\n  if (typeof content === 'object' && content !== null) extraction = content;\n  else {\n    // Keep only the JSON object, in case the model wrapped it in text, ``` fences or its reasoning.\n    const text = String(content).replace(/<think>[\\s\\S]*?<\\/think>/g, '');\n    const start = text.indexOf('{'), end = text.lastIndexOf('}');\n    if (start < 0 || end < start) throw new Error(text.trim() ? 'no JSON object in the answer' : 'empty answer');\n    extraction = JSON.parse(text.slice(start, end + 1));\n  }\n  if (finish === 'length' && !extraction) throw new Error('answer cut off');\n} catch (e) {\n  const finish = $json.finish_reason ?? $json.choices?.[0]?.finish_reason ?? '';\n  error = 'Model answer is not valid JSON: ' + String(e.message ?? e).slice(0, 300)\n    + (finish === 'length' ? ' (the model hit the maxTokens limit in «Ask DeepSeek»)' : '');\n}\nconst payload = {\n  email: {\n    messageId: m.id,\n    from: m.from?.emailAddress?.address ?? '',\n    subject: m.subject ?? '',\n    receivedAt: m.receivedDateTime,\n    bodyText: String(m.body?.content ?? '').slice(0, 20000),\n  },\n  model: cfg.llmModel,\n};\nif (extraction) payload.extraction = extraction; else payload.error = error;\nconst body = JSON.stringify(payload);\nconst ts = String(Math.floor(Date.now() / 1000));\nreturn { json: { messageId: m.id, ts, body, toSign: ts + '.' + body } };"
+        "jsCode": "// Reads the model's JSON and builds the exact body that is signed and sent.\nconst m = $('One item per email').item.json;\nconst cfg = $('Config').first().json;\nlet extraction = null, error = null;\ntry {\n  // The OpenAI node already parses JSON answers; a string means it could not.\n  const content = $json.message?.content ?? $json.choices?.[0]?.message?.content ?? '';\n  const finish = $json.finish_reason ?? $json.choices?.[0]?.finish_reason ?? '';\n  if (typeof content === 'object' && content !== null) extraction = content;\n  else {\n    // Keep only the JSON object, in case the model wrapped it in text, ``` fences or its reasoning.\n    const text = String(content).replace(/<think>[\\s\\S]*?<\\/think>/g, '');\n    const start = text.indexOf('{'), end = text.lastIndexOf('}');\n    if (start < 0 || end < start) throw new Error(text.trim() ? 'no JSON object in the answer' : 'empty answer');\n    extraction = JSON.parse(text.slice(start, end + 1));\n  }\n  if (finish === 'length' && !extraction) throw new Error('answer cut off');\n} catch (e) {\n  const finish = $json.finish_reason ?? $json.choices?.[0]?.finish_reason ?? '';\n  error = 'Model answer is not valid JSON: ' + String(e.message ?? e).slice(0, 300)\n    + (finish === 'length' ? ' (the model hit the maxTokens limit in «Ask DeepSeek»)' : '');\n}\n// Attachments stay in Outlook: keep the list (not inline signature images) and the link that opens the email.\nconst files = ($('Read attachment list').item.json.value ?? []).filter((a) => !a.isInline)\n  .map((a) => ({ name: String(a.name ?? ''), contentType: String(a.contentType ?? ''), size: Number(a.size) || 0 }));\nconst payload = {\n  email: {\n    messageId: m.id,\n    from: m.from?.emailAddress?.address ?? '',\n    subject: m.subject ?? '',\n    receivedAt: m.receivedDateTime,\n    bodyText: String(m.body?.content ?? '').slice(0, 20000),\n    webLink: m.webLink ?? null,\n    attachments: files,\n  },\n  model: cfg.llmModel,\n};\nif (extraction) payload.extraction = extraction; else payload.error = error;\nconst body = JSON.stringify(payload);\nconst ts = String(Math.floor(Date.now() / 1000));\nreturn { json: { messageId: m.id, ts, body, toSign: ts + '.' + body } };"
       },
       "id": "a86a8d03-76a0-55de-a79d-a94bb539784e",
       "name": "Prepare tracker update",
@@ -464,6 +501,17 @@
       ]
     },
     "One item per email": {
+      "main": [
+        [
+          {
+            "node": "Read attachment list",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read attachment list": {
       "main": [
         [
           {
