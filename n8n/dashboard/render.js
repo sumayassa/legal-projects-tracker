@@ -281,17 +281,18 @@ function mainView() {
     <div class="scroll" style="margin-top:10px"><table><thead><tr><th>الجهة</th><th>مفتوحة</th><th>وسيط الانتظار (يوم)</th></tr></thead><tbody>${entRows}</tbody></table></div></section>`;
 
   // Watch list: overdue first, then oldest
-  const watchRows = [...open].sort((a, b) => (overTarget(lastRound(b)) - overTarget(lastRound(a))) || ((b.ageDays || 0) - (a.ageDays || 0))).slice(0, 6)
-    .map((p) => `<tr><td class="ref"><a href="${href({ view: 'projects', q: p.ref })}">${esc(p.ref)}</a></td><td>${esc(p.title)}</td><td style="font-size:13px;color:#424242">${esc(p.officeDept || p.officeSector || '—')}</td><td>${chip(p.holder, true)}</td><td style="font-weight:600;color:var(--warn)">${p.ageDays ?? '—'}</td></tr>`).join('')
-    || '<tr><td colspan="5" class="empty">لا توجد مشاريع مفتوحة</td></tr>';
+  const watchRows = [...open].sort((a, b) => (overTarget(lastRound(b)) - overTarget(lastRound(a))) || ((b.ageDays || 0) - (a.ageDays || 0))).slice(0, 10)
+    .map((p) => { const r = lastRound(p); return `<tr><td class="ref"><a href="${href({ view: 'projects', q: p.ref })}">${esc(p.ref)}</a></td><td>${esc(p.title)}</td><td data-l="النوع">${esc(p.type)}</td><td data-l="الجهة">${esc(p.entity || '—')}</td><td data-l="الإدارة المختصة" style="font-size:13px;color:#424242">${esc(p.officeDept || p.officeSector || '—')}</td><td data-l="لدى">${chip(p.holder, true)}</td>`
+      + `<td data-l="الجولة الحالية"${overTarget(r) ? ' class="over"' : ''}>${r ? `الجولة ${r.n}: ${r.workingDays}${r.target != null ? ` من ${r.target}` : ''} يوم عمل` : '—'}</td><td data-l="أيام" style="font-weight:600;color:var(--warn)">${p.ageDays ?? '—'}</td></tr>`; }).join('')
+    || '<tr><td colspan="8" class="empty">لا توجد مشاريع مفتوحة</td></tr>';
   const watch = `<section class="card"><div class="row" style="align-items:baseline;gap:12px"><div><h2 class="h2">قائمة المتابعة</h2><p class="sub">أقدم المشاريع وأكثرها تجاوزاً للمدة</p></div><a href="${href({ view: 'projects' })}" style="font-size:14px">كل المشاريع</a></div>
-    <div class="scroll" style="margin-top:10px"><table><thead><tr><th>المرجع</th><th>المشروع</th><th>الإدارة المختصة</th><th>لدى</th><th>أيام</th></tr></thead><tbody>${watchRows}</tbody></table></div></section>`;
+    <div class="scroll" style="margin-top:10px"><table class="cards"><thead><tr><th>المرجع</th><th>المشروع</th><th>النوع</th><th>الجهة</th><th>الإدارة المختصة</th><th>لدى</th><th>الجولة الحالية</th><th>أيام</th></tr></thead><tbody>${watchRows}</tbody></table></div></section>`;
 
   const updated = D.generatedAt ? when(D.generatedAt) : '—';
   return page('لوحة المتابعة', `<div class="head"><div><h1>لوحة متابعة المشاريع التشريعية</h1><p class="sub">حالة المشاريع القانونية · آخر تحديث ${esc(updated)} · المشاريع السرية غير معروضة</p></div>
     <div class="pills" role="group" aria-label="الفترة">${pills}</div></div>
     ${review.length ? `<div class="why">${review.length} ${review.length === 1 ? 'رسالة' : 'رسائل'} بانتظار المراجعة · <a href="${href({ view: 'review' })}">افتح قائمة المراجعة</a></div>` : ''}
-    ${kpis}${sla}<div class="grid2">${waiting}${aging}</div>${types}<div class="grid2">${monthly}${workload}</div><div class="grid2">${entities}${watch}</div>
+    ${kpis}${sla}<div class="grid2">${waiting}${aging}</div>${types}${monthly}<div class="grid2">${workload}${entities}</div>${watch}
     <p class="note">مدة الجولة بأيام العمل بعد تاريخ الورود حتى الرد أو اليوم، دون السبت والأحد والعطل الرسمية.</p>`);
 }
 
