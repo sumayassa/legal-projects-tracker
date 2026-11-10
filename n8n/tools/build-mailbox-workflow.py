@@ -102,30 +102,38 @@ return { json: {
     {"parameters": {"resource": "text", "operation": "message",
       "modelId": {"__rl": True, "mode": "id", "value": "={{ " + CFG + ".llmModel }}"},
       "messages": {"values": [{"role": "system", "content": "={{ $json.system }}"}, {"content": "={{ $json.user }}"}]},
-      "simplify": True, "jsonOutput": True, "options": {"temperature": 0, "maxTokens": 16384}},
+      "simplify": False, "jsonOutput": True, "options": {"temperature": 0, "maxTokens": 16384}},
      # Version 1.8 calls /chat/completions, which SGLang serves; version 2 uses the Responses API.
      "id": nid("Ask DeepSeek"), "name": "Ask DeepSeek", "type": "@n8n/n8n-nodes-langchain.openAi", "typeVersion": 1.8, "retryOnFail": True, "maxTries": 3, "waitBetweenTries": 5000, "position": [1760, 300]},
     code("Prepare tracker update", [1980, 300], r"""// Reads the model's JSON and builds the exact body that is signed and sent.
 const m = $('One item per email').item.json;
 const cfg = $('Config').first().json;
-let extraction = null, error = null;
+let extraction = null, error = null, diag = '';
 try {
-  // The OpenAI node already parses JSON answers; a string means it could not.
-  const content = $json.message?.content ?? $json.choices?.[0]?.message?.content ?? '';
+  // Full model response (Simplify Output off), so the reasoning and token counts are visible when something goes wrong.
+  const msg = $json.message ?? $json.choices?.[0]?.message ?? {};
+  const content = msg.content ?? '';
   const finish = $json.finish_reason ?? $json.choices?.[0]?.finish_reason ?? '';
+  const reasoning = String(msg.reasoning_content ?? msg.reasoning ?? '');
+  const usage = $json.usage ?? {};
+  diag = ` [finish: ${finish || '?'}, output tokens: ${usage.completion_tokens ?? '?'}, input tokens: ${usage.prompt_tokens ?? '?'}, reasoning: ${reasoning.length} characters]`;
+  // The last JSON object in the text that has an intent (the model may wrap it in text, fences or its reasoning).
+  const pick = (t) => {
+    t = String(t).replace(/<think>[\s\S]*?<\/think>/g, '');
+    const end = t.lastIndexOf('}');
+    for (let s = t.lastIndexOf('{', end), n = 0; s >= 0 && n < 200; s = t.lastIndexOf('{', s - 1), n++) {
+      try { const o = JSON.parse(t.slice(s, end + 1)); if (o && typeof o === 'object' && o.intent) return o; } catch (e) { /* keep looking */ }
+    }
+    return null;
+  };
   if (typeof content === 'object' && content !== null) extraction = content;
-  else {
-    // Keep only the JSON object, in case the model wrapped it in text, ``` fences or its reasoning.
-    const text = String(content).replace(/<think>[\s\S]*?<\/think>/g, '');
-    const start = text.indexOf('{'), end = text.lastIndexOf('}');
-    if (start < 0 || end < start) throw new Error(text.trim() ? 'no JSON object in the answer' : 'empty answer');
-    extraction = JSON.parse(text.slice(start, end + 1));
-  }
-  if (finish === 'length' && !extraction) throw new Error('answer cut off');
+  // An empty answer whose reasoning already ends with the JSON (the model ran out of room) is still used.
+  else extraction = pick(content) ?? (String(content).trim() ? null : pick(reasoning));
+  if (!extraction) throw new Error(String(content).trim() ? 'no JSON object in the answer' : 'empty answer');
 } catch (e) {
   const finish = $json.finish_reason ?? $json.choices?.[0]?.finish_reason ?? '';
   error = 'Model answer is not valid JSON: ' + String(e.message ?? e).slice(0, 300)
-    + (finish === 'length' ? ' (the model hit the maxTokens limit in «Ask DeepSeek»)' : '');
+    + (finish === 'length' ? ' (the model hit the maxTokens limit in «Ask DeepSeek»)' : '') + diag;
 }
 // Attachments stay in Outlook: keep the list (not inline signature images) and the link that opens the email.
 const files = ($('Read attachment list').item.json.value ?? []).filter((a) => !a.isInline)
