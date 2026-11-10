@@ -1,0 +1,133 @@
+{
+  "name": "Legal tracker · error alert",
+  "nodes": [
+    {
+      "parameters": {},
+      "id": "7263199a-eae6-5dbc-9ad5-228bf3d24af7",
+      "name": "When a workflow fails",
+      "type": "n8n-nodes-base.errorTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "manual",
+        "assignments": {
+          "assignments": [
+            {
+              "id": "c0ad7e52-80ec-58be-b793-9d1a7026beca",
+              "name": "alertTo",
+              "value": "PASTE-YOUR-EMAIL",
+              "type": "string"
+            },
+            {
+              "id": "a5b21dd9-c651-5db1-9871-1a106bf39580",
+              "name": "quietMinutes",
+              "value": "60",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "41517d3e-3b4c-51ac-bc5f-6dc3c3b2bacb",
+      "name": "Alert settings",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        220,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// One alert per workflow per hour; static data is kept between production runs.\nconst cfg = $('Alert settings').first().json;\nconst store = $getWorkflowStaticData('global');\nconst e = $('When a workflow fails').first().json;\nconst wf = e.workflow?.name ?? 'workflow';\nconst key = 'last:' + wf;\nconst now = Date.now();\nif (store[key] && now - store[key] < (Number(cfg.quietMinutes) || 60) * 60000) return [];\nstore[key] = now;\nconst node = e.execution?.lastNodeExecuted ?? '';\nconst msg = String(e.execution?.error?.message ?? 'Unknown error');\nconst hint = /blocked|forbidden|ECONNREFUSED|ETIMEDOUT|timeout|502|503|504|unavailable|PermissionDenied/i.test(msg) && /DeepSeek|model/i.test(node + msg)\n  ? 'The AI model server is not answering. Emails stay unread and are processed automatically once it is back.'\n  : 'Emails that were not processed stay unread and are tried again on the next run.';\nconst esc = (v) => String(v).replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));\nconst html = `<div dir=\"rtl\" style=\"font-family:Calibri,Arial,sans-serif;font-size:15px\">\n<p><b>تعذّر تشغيل سير العمل «${esc(wf)}»</b></p><p>الخطوة: ${esc(node)}<br>الخطأ: ${esc(msg)}</p>\n<p dir=\"ltr\" style=\"text-align:left\">${esc(hint)}</p>\n${e.execution?.url ? `<p><a href=\"${esc(e.execution.url)}\">فتح التنفيذ في n8n</a></p>` : ''}\n<p style=\"color:#666;font-size:13px\">لن تصلك رسالة أخرى عن هذا السير قبل ${Number(cfg.quietMinutes) || 60} دقيقة.</p></div>`;\nreturn [{ json: { message: { subject: `متتبع المشاريع: خطأ في «${wf}»`, body: { contentType: 'HTML', content: html },\n  toRecipients: String(cfg.alertTo).split(/[;,]/).map((a) => a.trim()).filter(Boolean).map((address) => ({ emailAddress: { address } })) },\n  saveToSentItems: false } }];"
+      },
+      "id": "e3eec5bf-7876-5165-9cd7-b4fec214ea23",
+      "name": "Once an hour",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        440,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://graph.microsoft.com/v1.0/me/sendMail",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "microsoftOutlookOAuth2Api",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json) }}",
+        "options": {}
+      },
+      "id": "0ff35d54-c11e-5539-b017-55156e63e8d8",
+      "name": "Email me",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        660,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "width": 520,
+        "height": 300,
+        "content": "## Error alert · تنبيه عند الخطأ\n1. **Alert settings**: put your email in `alertTo` (several: separate with `;`).\n2. **Email me**: pick your Outlook credential (needs Mail.Send).\n3. Save this workflow (it does not need to be published to work as an error workflow).\n4. In the mailbox workflow: **⋯ → Settings → Error workflow** → pick this one, Save.\n\nRuns only when the mailbox workflow fails on its schedule (not for manual test runs). At most one email per hour."
+      },
+      "id": "d538f9fb-16ca-5d3c-80be-8a303a371f50",
+      "name": "Notes",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        0,
+        -60
+      ]
+    }
+  ],
+  "connections": {
+    "When a workflow fails": {
+      "main": [
+        [
+          {
+            "node": "Alert settings",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Alert settings": {
+      "main": [
+        [
+          {
+            "node": "Once an hour",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Once an hour": {
+      "main": [
+        [
+          {
+            "node": "Email me",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {}
+}

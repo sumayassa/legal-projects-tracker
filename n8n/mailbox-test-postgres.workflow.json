@@ -295,6 +295,9 @@
       "name": "Ask DeepSeek",
       "type": "@n8n/n8n-nodes-langchain.openAi",
       "typeVersion": 1.8,
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
       "position": [
         1320,
         300

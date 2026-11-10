@@ -163,7 +163,7 @@ nodes = [
       "messages": {"values": [{"role": "system", "content": "={{ $json.system }}"}, {"content": "={{ $json.user }}"}]},
       "simplify": True, "jsonOutput": True, "options": {"temperature": 0, "maxTokens": 16384}},
      # Version 1.8 calls /chat/completions, which SGLang serves; version 2 uses the Responses API.
-     "id": nid("Ask DeepSeek"), "name": "Ask DeepSeek", "type": "@n8n/n8n-nodes-langchain.openAi", "typeVersion": 1.8, "position": [1320, 300]},
+     "id": nid("Ask DeepSeek"), "name": "Ask DeepSeek", "type": "@n8n/n8n-nodes-langchain.openAi", "typeVersion": 1.8, "retryOnFail": True, "maxTries": 3, "waitBetweenTries": 5000, "position": [1320, 300]},
     code("Prepare record", [1540, 300], prepare_js),
     pg("Save to tracker database", [1760, 300], "SELECT tracker_ingest_email($1::jsonb, $2::numeric) AS result;",
        "={{ [$json.payload, $json.threshold] }}"),

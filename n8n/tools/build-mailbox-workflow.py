@@ -104,7 +104,7 @@ return { json: {
       "messages": {"values": [{"role": "system", "content": "={{ $json.system }}"}, {"content": "={{ $json.user }}"}]},
       "simplify": True, "jsonOutput": True, "options": {"temperature": 0, "maxTokens": 16384}},
      # Version 1.8 calls /chat/completions, which SGLang serves; version 2 uses the Responses API.
-     "id": nid("Ask DeepSeek"), "name": "Ask DeepSeek", "type": "@n8n/n8n-nodes-langchain.openAi", "typeVersion": 1.8, "position": [1760, 300]},
+     "id": nid("Ask DeepSeek"), "name": "Ask DeepSeek", "type": "@n8n/n8n-nodes-langchain.openAi", "typeVersion": 1.8, "retryOnFail": True, "maxTries": 3, "waitBetweenTries": 5000, "position": [1760, 300]},
     code("Prepare tracker update", [1980, 300], r"""// Reads the model's JSON and builds the exact body that is signed and sent.
 const m = $('One item per email').item.json;
 const cfg = $('Config').first().json;
