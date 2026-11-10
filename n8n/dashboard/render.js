@@ -66,7 +66,7 @@ function chatPanel() {
       answer = String(typeof msg.content === 'string' ? msg.content : '').replace(/<think>[\s\S]*?<\/think>/g, '').replace(/\*\*/g, '').trim();
       if (!answer) failed = true;
     } catch (e) { failed = true; }
-    fresh = { q: chat.question, a: failed ? 'تعذّر الحصول على إجابة من المساعد الآن. حاول مرة أخرى بعد قليل، وإن تكرر ذلك فتحقق من إعداد عقدة «Ask DeepSeek» في n8n.' : answer, failed };
+    fresh = { q: chat.question, a: failed ? 'تعذّر الحصول على إجابة في الوقت المتاح. جرّب سؤالاً أقصر أو أكثر تحديداً (مثل رقم المرجع)، أو حاول مرة أخرى بعد قليل.' : answer, failed };
     turns.push(fresh);
   }
   const refs = new Set(projects.map((p) => p.ref));
