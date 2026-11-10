@@ -1,194 +1,419 @@
-// Builds the read-only dashboard page from the database query («Read tracker data»).
-// Everything is rendered here, so the page works even where n8n blocks scripts in webhook pages;
-// the small script at the end only adds search and filters.
+// Builds the dashboard pages from the database query («Read tracker data»), following the approved prototype:
+// a navy side menu and three views chosen by ?view= : the landing page (لوحة المتابعة), the projects list
+// (المشاريع) and the review queue (قائمة المراجعة). Everything is rendered here and every control is a plain
+// link or form, so the pages work even where n8n blocks scripts in webhook pages.
 const D = $input.first().json.data || {};
+const req = $('Login settings').first().json;
+const Q = req.query || {};
 const projects = D.projects || [];
 const emails = D.emails || [];
-const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const day = (v) => (v ? String(v).slice(0, 10) : '—');
-const avg = (a) => (a.length ? Math.round(a.reduce((x, y) => x + y, 0) / a.length) : null);
-
-const HOLDERS = [
-  ['OFFICE', 'لدى الشؤون القانونية والتشريعات', '#163F5F'],
-  ['ENTITY', 'مع الجهة', '#86784E'],
-  ['SECTOR', 'مع القطاع', '#06626A'],
-  ['STOPPED', 'موقوف', '#A08EB9'],
-];
-const HOLDER_NAME = Object.fromEntries([...HOLDERS.map(([k, l]) => [k, l]), ['CLOSED', 'منجز']]);
-const HOLDER_CHIP = { OFFICE: ['#E2E8EE', '#163F5F'], ENTITY: ['#EFEBE1', '#5C5236'], SECTOR: ['#E3F0F1', '#06626A'], STOPPED: ['#EEEAF4', '#5B4B78'], CLOSED: ['#E6EFE9', '#3C7855'] };
-
-const open = projects.filter((p) => p.holder !== 'CLOSED');
-const closed = projects.length - open.length;
-const lastRound = (p) => (p.rounds && p.rounds.length ? p.rounds[p.rounds.length - 1] : null);
-const overTarget = (r) => r && r.target != null && !r.replied && r.workingDays > r.target;
-const allRounds = projects.flatMap((p) => p.rounds || []);
-const repliedWithTarget = allRounds.filter((r) => r.replied && r.target != null);
-const within = repliedWithTarget.filter((r) => r.workingDays <= r.target).length;
-const openOver = open.filter((p) => overTarget(lastRound(p))).length;
-
-// Groups projects into sector → department rows for the waiting chart.
-function breakdown(items, sectorKey, deptKey, total) {
-  const groups = new Map();
-  for (const p of items) {
-    const s = p[sectorKey] || 'غير محدد';
-    if (!groups.has(s)) groups.set(s, { items: [], depts: new Map() });
-    const g = groups.get(s);
-    g.items.push(p);
-    if (p[deptKey]) {
-      if (!g.depts.has(p[deptKey])) g.depts.set(p[deptKey], []);
-      g.depts.get(p[deptKey]).push(p);
-    }
-  }
-  const row = (name, list, cls) => {
-    const days = avg(list.map((p) => p.ageDays).filter((d) => d != null));
-    const over = list.filter((p) => overTarget(lastRound(p))).length;
-    return `<div class="${cls}"><div class="row"><span>${esc(name)}</span><span><b>${list.length}</b>${days != null ? ` · ${days} يوماً` : ''}${over ? ` · <span class="warn">${over} متجاوزة</span>` : ''}</span></div>`
-      + `<div class="bar ${cls}-bar"><i style="width:${total ? (list.length / total) * 100 : 0}%"></i></div></div>`;
-  };
-  return [...groups.entries()].sort((a, b) => b[1].items.length - a[1].items.length).map(([name, g]) =>
-    row(name, g.items, 'sec') + [...g.depts.entries()].map(([dn, dl]) => row(dn, dl, 'dept')).join('')).join('');
-}
-
-const maxHolder = Math.max(1, ...HOLDERS.map(([k]) => open.filter((p) => p.holder === k).length));
-const holderRows = HOLDERS.map(([k, label, color]) => {
-  const list = open.filter((p) => p.holder === k);
-  const days = avg(list.map((p) => p.ageDays).filter((d) => d != null));
-  const head = `<div class="row"><span><i class="dot" style="background:${color}"></i>${label}</span><span><b>${list.length}</b>${days != null ? ` <span class="muted">· متوسط ${days} يوماً</span>` : ''}</span></div>`
-    + `<div class="bar"><i style="width:${(list.length / maxHolder) * 100}%;background:${color}"></i></div>`;
-  if ((k === 'OFFICE' || k === 'SECTOR') && list.length) {
-    const inner = k === 'OFFICE' ? breakdown(list, 'officeSector', 'officeDept', list.length) : breakdown(list, 'extSector', 'extDept', list.length);
-    return `<details class="holder" ${k === 'OFFICE' ? 'open' : ''}><summary>${head}<span class="more">التفصيل حسب القطاع والإدارة</span></summary><div class="tree">${inner}</div></details>`;
-  }
-  return `<div class="holder">${head}</div>`;
-}).join('');
-
-const types = new Map();
-for (const p of projects) {
-  const t = types.get(p.type) || { open: 0, closed: 0 };
-  if (p.holder === 'CLOSED') t.closed++; else t.open++;
-  types.set(p.type, t);
-}
-const typeRows = [...types.entries()].sort((a, b) => (b[1].open + b[1].closed) - (a[1].open + a[1].closed))
-  .map(([t, c]) => `<tr><td>${esc(t)}</td><td class="num">${c.open}</td><td class="num">${c.closed}</td></tr>`).join('')
-  || '<tr><td colspan="3" class="empty">لا توجد مشاريع بعد</td></tr>';
-
-const chip = (h) => { const [bg, fg] = HOLDER_CHIP[h] || ['#eee', '#333']; return `<span class="chip" style="background:${bg};color:${fg}">${esc(HOLDER_NAME[h] || h)}</span>`; };
-const projectRows = projects.map((p) => {
-  const r = lastRound(p);
-  const roundTxt = r ? `الجولة ${r.n}: ${r.workingDays} يوم عمل${r.target != null ? ` من ${r.target}` : ''}${r.replied ? ' (رُدّ عليها)' : ''}` : '—';
-  const unit = [p.officeDept || p.officeSector, p.holder === 'SECTOR' ? [p.extSector, p.extDept].filter(Boolean).join(' ← ') : null].filter(Boolean).join(' · ');
-  const hist = (p.rounds || []).map((x) => `<li>الجولة ${x.n}: ورد ${day(x.received)}${x.replied ? `، رُدّ ${day(x.replied)}` : '، بانتظار الرد'} · ${x.workingDays} يوم عمل${x.target != null ? ` (المؤشر ${x.target})` : ''}</li>`).join('');
-  const search = [p.ref, p.title, p.type, p.status, p.entity, unit].join(' ');
-  return `<tr class="p" data-holder="${esc(p.holder)}" data-search="${esc(search)}"><td class="ref">${esc(p.ref)}</td>`
-    + `<td><details><summary>${esc(p.title)}</summary><div class="detail"><div>آخر إجراء: ${esc(p.lastAction || '—')}</div><ul>${hist}</ul></div></details></td>`
-    + `<td data-l="النوع">${esc(p.type)}</td><td data-l="الحالة">${chip(p.holder)}<div class="small">${esc(p.status)}</div></td><td data-l="الجهة">${esc(p.entity || '—')}</td><td data-l="الإدارة / القطاع">${esc(unit || '—')}</td>`
-    + `<td class="num" data-l="العمر (يوم)">${p.ageDays ?? '—'}</td><td data-l="الجولة الحالية" class="${overTarget(r) ? 'warn' : ''}">${esc(roundTxt)}</td></tr>`;
-}).join('') || '<tr><td colspan="8" class="empty">لا توجد مشاريع بعد. أرسل بريداً تجريبياً وشغّل سير العمل.</td></tr>';
-
-const EMAIL = { APPLIED: ['طُبّق', '#E6EFE9', '#3C7855'], PENDING_REVIEW: ['بانتظار المراجعة', '#FBF0DC', '#8A5A00'], IGNORED: ['غير متعلق', '#EEEEEE', '#555'], FAILED: ['تعذّرت القراءة', '#F8E3DC', '#B4441B'], DISMISSED: ['مستبعد', '#EEEEEE', '#555'] };
-const INTENT = { new_project: 'مشروع جديد', update_project: 'تحديث مشروع', not_relevant: 'غير متعلق' };
-// Emails waiting for review: what the model extracted, in a form the reviewer can correct, then approve or dismiss.
-const NATURE = { LEGISLATIVE: 'تشريعي', NON_LEGISLATIVE: 'غير تشريعي' };
 const review = D.review || [];
 const LISTS = D.lists || {};
 const CSRF = $('Check login').first().json.csrf || '';
-const opt = (value, label, selected) => `<option value="${esc(value)}"${selected ? ' selected' : ''}>${esc(label)}</option>`;
-const select = (name, items, current, blank) => {
-  const known = items.some(([v]) => v === current);
-  return `<select name="${name}">${blank !== undefined ? opt('', blank, !current) : ''}${!known && current ? opt(current, current + ' (غير موجود في القائمة)', true) : ''}${items.map(([v, l]) => opt(v, l, v === current)).join('')}</select>`;
+const USER = String(req.username || '');
+
+const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const day = (v) => (v ? String(v).slice(0, 10) : '—');
+const avg = (a) => (a.length ? Math.round(a.reduce((x, y) => x + y, 0) / a.length) : null);
+const median = (a) => { if (!a.length) return null; const s = [...a].sort((x, y) => x - y); const m = s.length >> 1; return s.length % 2 ? s[m] : Math.round((s[m - 1] + s[m]) / 2); };
+const pct = (n, d) => (d ? (n / d) * 100 : 0);
+const when = (v) => (v ? new Date(v).toLocaleString('en-GB', { timeZone: 'Asia/Dubai', dateStyle: 'short', timeStyle: 'short' }) : '—');
+const href = (params) => '?' + Object.entries(params).filter(([, v]) => v !== undefined && v !== null && v !== '').map(([k, v]) => `${k}=${encodeURIComponent(v)}`).join('&');
+
+const VIEW = ['projects', 'review'].includes(Q.view) ? Q.view : 'main';
+const TODAY = String(D.today || new Date().toISOString().slice(0, 10)).slice(0, 10);
+const YEAR = TODAY.slice(0, 4);
+
+// Waiting place colours and labels, as in the prototype.
+const HOLDERS = [
+  ['OFFICE', 'لدى الشؤون القانونية والتشريعات', '#163F5F'],
+  ['ENTITY', 'مع الجهة', '#86784E'],
+  ['SECTOR', 'مع القطاع', '#9BC7CA'],
+  ['STOPPED', 'موقوف', '#A08EB9'],
+];
+const HOLDER_NAME = Object.fromEntries([...HOLDERS.map(([k, l]) => [k, l]), ['CLOSED', 'منجز']]);
+const HOLDER_SHORT = { OFFICE: 'لدى الشؤون القانونية', ENTITY: 'مع الجهة', SECTOR: 'مع القطاع', STOPPED: 'موقوف', CLOSED: 'منجز' };
+const HOLDER_CHIP = { OFFICE: ['#E2E8EE', '#163F5F'], ENTITY: ['#EFEBE1', '#5C5236'], SECTOR: ['#E3F0F1', '#06626A'], STOPPED: ['#EEEAF4', '#5B4B78'], CLOSED: ['#E6EFE9', '#3C7855'] };
+const chip = (h, short) => { const [bg, fg] = HOLDER_CHIP[h] || ['#EEE', '#333']; return `<span class="chip" style="background:${bg};color:${fg}">${esc((short ? HOLDER_SHORT : HOLDER_NAME)[h] || h)}</span>`; };
+
+const open = projects.filter((p) => p.holder !== 'CLOSED');
+const lastRound = (p) => (p.rounds && p.rounds.length ? p.rounds[p.rounds.length - 1] : null);
+const overTarget = (r) => r && r.target != null && !r.replied && r.workingDays > r.target;
+const unitOf = (p) => [p.officeDept || p.officeSector, p.holder === 'SECTOR' ? [p.extSector, p.extDept].filter(Boolean).join(' ← ') : null].filter(Boolean).join(' · ');
+
+// ---------- Side menu and page frame ----------
+const ICON = {
+  main: '<rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/>',
+  projects: '<path d="M4 6h16M4 12h16M4 18h10"/>',
+  review: '<path d="M4 6l8 6 8-6"/><rect x="3" y="5" width="18" height="14" rx="2"/>',
 };
-const entityOptions = `<datalist id="entities">${(LISTS.entities || []).map((e) => `<option value="${esc(e)}">`).join('')}</datalist>`;
-// Shows the result of the last approve / dismiss.
-let flash = '';
-try {
-  const r = $('Save review').first().json.result || {};
-  flash = r.status === 'APPLIED' ? `<div class="flash ok">تم الاعتماد${r.projectRef ? `: ${esc(r.projectRef)}` : ''}</div>`
-    : r.status === 'DISMISSED' ? '<div class="flash ok">تم الاستبعاد</div>'
-    : r.status === 'UNHIDDEN' ? '<div class="flash ok">أُظهرت تفاصيل الرسالة</div>'
-    : r.status ? `<div class="flash err">لم يُعتمد: ${esc(r.reason || r.status)}</div>` : '';
-} catch (e) { /* no review action in this request */ }
-const reviewCards = review.map((r) => {
-  const when = r.receivedAt ? new Date(r.receivedAt).toLocaleString('en-GB', { timeZone: 'Asia/Dubai', dateStyle: 'short', timeStyle: 'short' }) : '—';
-  const head = `<div class="row"><b>${esc(r.subject)}</b><span class="small nowrap">${esc(when)}</span></div><div class="small">${esc(r.from)}${r.confidence != null ? ` · ثقة ${Math.round(r.confidence * 100)}%` : ''}</div>`
-    + `<div class="why">سبب الانتظار: ${esc(r.reason || '—')}</div>`;
-  if (r.hidden) {
-    return `<form class="rv" method="post" action="?">${head}<input type="hidden" name="review" value="${r.id}"><input type="hidden" name="csrf" value="${esc(CSRF)}">
-      <p class="small">قد تكون الرسالة سرية، لذلك لا تُعرض تفاصيلها هنا. افتحها في Outlook: إن لم تكن سرية فأظهر تفاصيلها لمراجعتها، وإلا فاستبعدها وسجّل المشروع لاحقاً في التطبيق مع قائمة الاطلاع.</p>
-      <div class="btns"><button name="decision" value="unhide" class="b2">ليست سرية، أظهر التفاصيل</button><button name="decision" value="dismiss" class="b3">استبعاد</button></div></form>`;
-  }
-  const types = (LISTS.types || []).map((t) => [t.code, t.name]);
-  const fields = `
-    <label>الطلب ${select('intent', [['new_project', 'مشروع جديد'], ['update_project', 'تحديث مشروع قائم'], ['not_relevant', 'غير متعلق']], r.intent)}</label>
-    <label>المشروع القائم (للتحديث) ${select('matchRef', (LISTS.projects || []).map((p) => [p.ref, p.ref + ' · ' + p.title]), r.matchRef || '', '—')}</label>
-    <label class="wide">الموضوع <input name="title" value="${esc(r.title || '')}"></label>
-    <label>نوع المشروع ${select('typeCode', types, r.typeCode || '', '—')}</label>
-    <label>الطبيعة ${select('nature', [['LEGISLATIVE', 'تشريعي'], ['NON_LEGISLATIVE', 'غير تشريعي']], r.nature || '', 'غير محدد')}</label>
-    <label>الجهة <input name="entityName" list="entities" value="${esc(r.entity || '')}"></label>
-    <label>الإدارة المختصة ${select('departmentCode', (LISTS.departments || []).map((d) => [d.code, d.name]), r.departmentCode || '', '—')}</label>
-    <label>الحالة ${select('statusCode', (LISTS.statuses || []).map((s) => [s.code, s.name]), r.statusCode || '', 'دون تغيير')}</label>
-    <label>تاريخ الورود <input type="date" name="receivedAt" value="${esc(r.receivedOn || '')}"></label>
-    <label>تاريخ الرد <input type="date" name="repliedAt" value="${esc(r.repliedOn || '')}"></label>
-    <label class="wide">آخر إجراء <input name="action" value="${esc(r.action || '')}"></label>
-    <label class="check"><input type="checkbox" name="confidential" value="1"> مشروع سري (يُخفى من هذه اللوحة)</label>`;
-  return `<form class="rv" method="post" action="?">${head}${r.why ? `<div class="small">تعليل النموذج: ${esc(r.why)}</div>` : ''}
-    <input type="hidden" name="review" value="${r.id}"><input type="hidden" name="csrf" value="${esc(CSRF)}"><div class="grid">${fields}</div>
-    <div class="btns"><button name="decision" value="apply" class="b1">اعتماد</button><button name="decision" value="dismiss" class="b3">استبعاد</button></div></form>`;
-}).join('') || '<p class="empty">لا توجد رسائل بانتظار المراجعة</p>';
+const navLink = (id, label, badge) => `<a class="${VIEW === id ? 'on' : ''}" href="${href({ view: id === 'main' ? '' : id })}"${VIEW === id ? ' aria-current="page"' : ''}><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">${ICON[id]}</svg><span>${label}</span>${badge ? `<span class="badge">${badge}</span>` : ''}</a>`;
+const nav = `<nav class="nav" aria-label="القائمة الرئيسية"><div class="stick">
+  <div class="brand"><div class="bt">متتبع المشاريع القانونية</div><div class="bs">الشؤون القانونية والتشريعات</div></div>
+  <div class="links">${navLink('main', 'لوحة المتابعة')}${navLink('projects', 'المشاريع')}${navLink('review', 'قائمة المراجعة', review.length || '')}</div>
+  <div class="who"><div class="wn">${esc(USER)}</div><a href="?logout=1">تسجيل الخروج</a></div>
+</div></nav>`;
 
-const emailRows = emails.map((e) => {
-  const [label, bg, fg] = EMAIL[e.status] || [e.status, '#eee', '#333'];
-  const when = e.receivedAt ? new Date(e.receivedAt).toLocaleString('en-GB', { timeZone: 'Asia/Dubai', dateStyle: 'short', timeStyle: 'short' }) : '—';
-  return `<tr><td class="nowrap">${esc(when)}</td><td>${esc(e.subject)}<div class="small">${esc(e.from)}</div></td>`
-    + `<td data-l="النتيجة"><span class="chip" style="background:${bg};color:${fg}">${label}</span></td><td data-l="التصنيف">${esc(INTENT[e.intent] || '—')}${e.confidence != null ? `<div class="small">ثقة ${Math.round(e.confidence * 100)}%</div>` : ''}</td>`
-    + `<td data-l="المشروع">${esc(e.ref || '—')}</td><td class="small" data-l="السبب">${esc(e.reason || '')}</td></tr>`;
-}).join('') || '<tr><td colspan="6" class="empty">لم تصل رسائل بعد</td></tr>';
-const ec = D.emailCounts || {};
-
-const tile = (label, value, note) => `<div class="tile"><div class="tl">${label}</div><div class="tv">${value}</div>${note ? `<div class="small">${note}</div>` : ''}</div>`;
-const count = (k) => open.filter((p) => p.holder === k).length;
-
-const html = `<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>لوحة متابعة المشاريع التشريعية</title><style>
-:root{--navy:#163F5F;--gold:#86784E;--teal:#06626A;--ink:#171717;--muted:#5A5A5A;--line:#E4DFD3;--bg:#F7F5F0;--card:#fff;--warn:#B4441B}
-*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.6 "Graphik Arabic","Segoe UI",Tahoma,"Noto Sans Arabic",sans-serif}
-header{background:var(--navy);color:#fff;padding:18px 16px}header .in,main{max-width:1240px;margin:0 auto}
-h1{margin:0;font-size:22px;font-weight:600}header .small{color:#C9D6E0}main{padding:16px;display:flex;flex-direction:column;gap:16px}
-.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:18px}h2{margin:0 0 4px;font-size:17px;color:var(--navy)}
-.sub{margin:0 0 14px;color:var(--muted);font-size:13.5px}.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:12px}
-.tile{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px;border-top:3px solid var(--gold)}.tl{color:var(--muted);font-size:13px}.tv{font-size:26px;font-weight:700;color:var(--navy)}
+const page = (title, body) => `<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>${esc(title)} · لوحة متابعة المشاريع التشريعية</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&display=swap">
+<style>
+:root{--navy:#163F5F;--navy2:#205882;--gold:#86784E;--teal:#06626A;--ink:#171717;--muted:#5A5A5A;--line:#E4E0D6;--line2:#EFECE5;--bg:#F4F2EE;--warn:#B4441B}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.6 "Graphik Arabic","IBM Plex Sans Arabic","Segoe UI",Tahoma,sans-serif}
+a{color:var(--navy)}a:hover{color:#0F2C43}
+.shell{display:flex;min-height:100vh}
+.nav{flex:0 0 240px;background:var(--navy);padding:24px 16px;display:flex;flex-direction:column;gap:6px}
+.nav .stick{position:sticky;top:24px;display:flex;flex-direction:column;gap:6px;min-height:calc(100vh - 48px)}
+.brand{padding:4px 14px 18px}.bt{color:#fff;font-size:18px;font-weight:700}.bs{color:#B9C5CF;font-size:13px}
+.links{display:flex;flex-direction:column;gap:6px}
+.nav .links a{display:flex;align-items:center;gap:10px;padding:10px 14px;border-radius:8px;text-decoration:none;color:#D5DEE5;font-size:15px;min-height:44px}
+.nav .links a:hover{background:var(--navy2);color:#fff}
+.nav .links a.on{background:#fff;color:var(--navy);font-weight:600}
+.badge{margin-inline-start:auto;background:var(--gold);color:#fff;border-radius:999px;font-size:12px;padding:1px 8px;font-weight:500}
+.who{margin-top:auto;border-top:1px solid #2E5675;padding:16px 14px 0;color:#D5DEE5;font-size:13px}.who .wn{font-weight:600;color:#fff}.who a{color:#D5DEE5}
+main{flex:1;min-width:0;padding:clamp(16px,4vw,32px) clamp(16px,4vw,32px) 48px;display:flex;flex-direction:column;gap:20px}
+h1{margin:0;font-size:26px;font-weight:700}
+.sub{margin:4px 0 0;font-size:13px;color:var(--muted)}
+.head{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:16px}
+.card{background:#fff;border:1px solid var(--line);border-radius:12px;padding:20px 22px;min-width:0}
+.card.gold{border-top:3px solid var(--gold)}
+.h2{margin:0;font-size:17px;font-weight:600}
+.pills{display:flex;flex-wrap:wrap;gap:8px}
+.pill{border:1px solid #CFC9BA;background:#fff;color:var(--ink);border-radius:999px;padding:8px 16px;font-size:14px;min-height:40px;text-decoration:none;display:inline-flex;align-items:center}
+.pill.on{background:var(--navy);border-color:var(--navy);color:#fff}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:16px}
+.kl{font-size:14px;color:var(--muted);display:flex;align-items:center;gap:6px}.kv{font-size:36px;font-weight:700;margin-top:6px;line-height:1.3}.kn{font-size:13px;color:var(--muted)}
+.card.alert{border-color:#F0B9A3;border-top:3px solid var(--warn)}.card.alert .kv{color:var(--warn)}
 .grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(420px,100%),1fr));gap:16px}
-.row{display:flex;justify-content:space-between;gap:8px;align-items:center}.dot{display:inline-block;width:10px;height:10px;border-radius:3px;margin-inline-end:8px}
-.bar{height:10px;background:#EFECE5;border-radius:4px;margin:6px 0 12px;overflow:hidden}.bar i{display:block;height:100%;border-radius:4px;background:#45657F}
-.sec-bar{height:7px}.dept-bar{height:5px}.dept-bar i{background:#7E95A7}.sec{font-weight:600;font-size:14px}.dept{font-size:13px;color:#424242;padding-inline-start:16px}
-details.holder>summary{list-style:none;cursor:pointer}details.holder>summary::-webkit-details-marker{display:none}.more{font-size:13px;color:var(--navy);text-decoration:underline}
-.tree{border-inline-start:2px solid #D5DEE5;padding-inline-start:12px;margin:8px 0 14px}
-table{width:100%;border-collapse:collapse;font-size:14px}th{background:#F1EEE6;color:var(--navy);font-weight:600;text-align:start;padding:8px}td{padding:8px;border-top:1px solid var(--line);vertical-align:top}
-.num{text-align:center}.ref{white-space:nowrap;font-weight:600;color:var(--navy)}.nowrap{white-space:nowrap}.small{font-size:12.5px;color:var(--muted)}.muted{color:var(--muted)}
-.warn{color:var(--warn)}.empty{text-align:center;color:var(--muted);padding:24px}.chip{display:inline-block;padding:1px 10px;border-radius:999px;font-size:12.5px;white-space:nowrap}
-.scroll{overflow-x:auto}.tools{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px}.tools input,.tools select{font:inherit;padding:6px 10px;border:1px solid var(--line);border-radius:8px;min-height:40px;background:#fff}
-.tools input{flex:1;min-width:200px}td details summary{cursor:pointer}.detail{margin-top:6px;font-size:13px;color:#424242}.detail ul{margin:4px 0;padding-inline-start:18px}
-.note{font-size:12.5px;color:var(--muted)}.grid{display:grid;grid-template-columns:1fr 1fr;gap:8px 12px;margin-top:10px}.grid label{display:flex;flex-direction:column;gap:3px;font-size:12.5px;color:var(--muted)}.grid .wide,.grid .check{grid-column:1/-1}.grid .check{flex-direction:row;align-items:center;gap:8px;color:#424242;font-size:13.5px}.grid input:not([type=checkbox]),.grid select{font:inherit;font-size:14px;color:var(--ink);padding:6px 8px;border:1px solid #CFC9BA;border-radius:6px;min-height:38px;background:#fff;width:100%}.btns{display:flex;gap:8px;margin-top:12px;flex-wrap:wrap}.btns button{font:inherit;border-radius:8px;min-height:40px;padding:0 16px;cursor:pointer;border:1px solid transparent}.b1{background:var(--navy);color:#fff}.b2{background:#E2E8EE;color:var(--navy)}.b3{background:#fff;border-color:#CFC9BA !important;color:#424242}.flash{margin:0 0 12px;padding:10px 12px;border-radius:8px;font-size:14px}.flash.ok{background:#E6EFE9;color:#3C7855}.flash.err{background:#F8E3DC;color:var(--warn)}@media (max-width:520px){.grid{grid-template-columns:1fr}}.rvs{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(460px,100%),1fr));gap:12px}.rv{border:1px solid var(--line);border-inline-start:4px solid #C9A04A;border-radius:10px;padding:12px 14px}.rv .row{align-items:flex-start}.fields{margin-top:8px;font-size:14px;display:flex;flex-direction:column;gap:2px}.why{margin-top:8px;font-size:12.5px;color:#8A5A00;background:#FBF0DC;border-radius:6px;padding:4px 8px}.top{display:flex;justify-content:space-between;align-items:center;gap:12px}.out{color:#fff;font-size:13.5px;border:1px solid #5C7A92;border-radius:8px;padding:6px 12px;text-decoration:none;white-space:nowrap}.out:hover{background:#0F3049}
-@media (max-width:700px){table.cards thead{display:none}table.cards tr{display:block;border-top:1px solid var(--line);padding:10px 0}table.cards td{display:block;border:none;padding:2px 4px;text-align:start}table.cards td[data-l]::before{content:attr(data-l) ": ";color:var(--muted);font-size:12.5px}table.cards td.ref{font-size:15px}}
-</style></head><body>
-<header><div class="in"><div class="top"><h1>لوحة متابعة المشاريع التشريعية</h1><a class="out" href="?logout=1">تسجيل الخروج</a></div><div class="small">نسخة تجريبية · بيانات ${esc(day(D.today))} · المشاريع السرية غير معروضة</div></div></header>
-<main>
-<div class="tiles">
-${tile('المشاريع المفتوحة', open.length)}${tile('لدى الشؤون القانونية', count('OFFICE'))}${tile('مع الجهة', count('ENTITY'))}${tile('مع القطاع', count('SECTOR'))}${tile('موقوف', count('STOPPED'))}${tile('منجزة', closed)}
-${tile('الرد ضمن المؤشر', repliedWithTarget.length ? Math.round((within / repliedWithTarget.length) * 100) + '%' : '—', `${within} من ${repliedWithTarget.length} جولة`)}${tile('جولات مفتوحة متجاوزة', openOver)}
-</div>
-<div class="grid2">
-<section class="card"><h2>حالة الانتظار حسب الجهة</h2><p class="sub">المشاريع المفتوحة حسب من لديه المشروع الآن، مع متوسط العمر منذ أول ورود.</p>${holderRows}</section>
-<section class="card"><h2>حسب نوع المشروع</h2><p class="sub">عدد المشاريع المفتوحة والمنجزة</p><div class="scroll"><table><thead><tr><th>النوع</th><th class="num">مفتوح</th><th class="num">منجز</th></tr></thead><tbody>${typeRows}</tbody></table></div></section>
-</div>
-<section class="card"><h2>المشاريع</h2><p class="sub">اضغط على عنوان المشروع لعرض الجولات وآخر إجراء.</p>
-<div class="tools"><input id="q" type="search" placeholder="بحث بالمرجع أو العنوان أو الجهة"><select id="h"><option value="">كل الحالات</option><option value="OPEN">المفتوحة</option>${[...HOLDERS, ['CLOSED', 'منجز']].map(([k, l]) => `<option value="${k}">${l}</option>`).join('')}</select></div>
-<div class="scroll"><table class="cards"><thead><tr><th>المرجع</th><th>الموضوع</th><th>النوع</th><th>الحالة</th><th>الجهة</th><th>الإدارة / القطاع</th><th class="num">العمر (يوم)</th><th>مدة الجولة الحالية</th></tr></thead><tbody>${projectRows}</tbody></table></div></section>
-<section class="card" id="review"><h2>بانتظار المراجعة</h2><p class="sub">ما استخرجه النموذج من كل رسالة لم تُطبّق تلقائياً. صحّح ما يلزم ثم اعتمد أو استبعد.</p>${flash}${entityOptions}<div class="rvs">${reviewCards}</div></section>
-<section class="card"><h2>آخر الرسائل الواردة</h2><p class="sub">طُبّق ${ec.APPLIED || 0} · بانتظار المراجعة ${ec.PENDING_REVIEW || 0} · غير متعلق ${ec.IGNORED || 0} · تعذّرت القراءة ${ec.FAILED || 0}</p>
-<div class="scroll"><table class="cards"><thead><tr><th>الوقت</th><th>الموضوع</th><th>النتيجة</th><th>التصنيف</th><th>المشروع</th><th>السبب</th></tr></thead><tbody>${emailRows}</tbody></table></div></section>
-<p class="note">مدة الجولة بأيام العمل بعد تاريخ الورود حتى الرد أو اليوم، دون السبت والأحد والعطل الرسمية.</p>
-</main>
-<script>(function(){var q=document.getElementById('q'),h=document.getElementById('h');function f(){var t=q.value.trim(),v=h.value;document.querySelectorAll('tr.p').forEach(function(r){var ok=(!t||r.dataset.search.indexOf(t)>-1)&&(!v||(v==='OPEN'?r.dataset.holder!=='CLOSED':r.dataset.holder===v));r.style.display=ok?'':'none';});}q.addEventListener('input',f);h.addEventListener('change',f);})();</script>
-</body></html>`;
+.row{display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px}
+.sw{display:inline-block;width:10px;height:10px;border-radius:3px}
+.track{background:var(--line2);border-radius:4px;overflow:hidden;display:flex}.track i{display:block;border-radius:4px}
+.legend{display:flex;flex-wrap:wrap;gap:14px;font-size:13px;color:var(--muted)}.legend span{display:flex;align-items:center;gap:6px}
+.stack{display:flex;flex-direction:column;gap:14px;margin-top:18px}
+details.drill>summary{list-style:none;cursor:pointer;margin-top:8px;font-size:13px;color:var(--navy);min-height:32px;display:flex;align-items:center}
+details.drill>summary::-webkit-details-marker{display:none}
+details.drill>summary .hide{display:none}details.drill[open]>summary .hide{display:inline}details.drill[open]>summary .show{display:none}
+.tree{display:flex;flex-direction:column;gap:12px;margin-top:6px;padding-inline-start:14px;border-inline-start:2px solid #D5DEE5}
+.tree .depts{display:flex;flex-direction:column;gap:8px;margin-top:8px;padding-inline-start:14px}
+.over{color:var(--warn)}
+.cols{display:flex;align-items:flex-end;height:200px;margin-top:18px;border-bottom:1px solid #CFC9BA;padding:0 8px}
+.cols>div{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;height:100%}
+.cols b{font-size:14px;font-weight:600;margin-bottom:6px}
+.collabels{display:flex;padding:8px 8px 0}.collabels div{flex:1;text-align:center;font-size:13px;color:var(--muted)}
+.typerow{display:grid;grid-template-columns:minmax(110px,220px) minmax(0,1fr) 32px;align-items:center;gap:12px;font-size:14px}
+.segs{display:flex;gap:2px;height:18px}.segs i{display:block;height:18px;border-radius:3px}
+.months{display:flex;align-items:flex-end;gap:10px;height:180px;margin-top:18px;border-bottom:1px solid #CFC9BA}
+.months>div{flex:1;display:flex;align-items:flex-end;justify-content:center;gap:2px;height:100%}.months i{display:block;width:40%;border-radius:4px 4px 0 0}
+.mlabels{display:flex;gap:10px;padding-top:8px}.mlabels div{flex:1;text-align:center;font-size:12.5px;color:var(--muted)}
+.team{display:grid;grid-template-columns:minmax(100px,150px) minmax(0,1fr) 32px;align-items:center;gap:12px;font-size:14px}
+table{border-collapse:collapse;width:100%;font-size:14px}
+th{font-weight:500;color:var(--muted);text-align:right;padding:8px 10px;border-bottom:1px solid var(--line);white-space:nowrap}
+td{padding:10px;border-bottom:1px solid var(--line2);text-align:right;vertical-align:top}
+.scroll{overflow-x:auto}
+.chip{display:inline-block;border-radius:999px;padding:3px 10px;font-size:12.5px;font-weight:500;white-space:nowrap}
+.empty{text-align:center;color:var(--muted);padding:24px;font-size:14px}
+.small{font-size:12.5px;color:var(--muted)}.nowrap{white-space:nowrap}.num{text-align:center}
+.ref{white-space:nowrap;font-weight:600}
+.note{font-size:12.5px;color:var(--muted);margin:0}
+.tools{display:flex;flex-wrap:wrap;gap:8px;margin:14px 0}
+.tools input,.tools select{font:inherit;font-size:14px;padding:6px 12px;border:1px solid #CFC9BA;border-radius:8px;min-height:44px;background:#fff;color:var(--ink)}
+.tools input{flex:1;min-width:200px}
+.btn{border:1px solid #CFC9BA;background:#fff;color:var(--ink);border-radius:8px;padding:9px 16px;font:inherit;font-size:14px;min-height:44px;cursor:pointer;text-decoration:none;display:inline-flex;align-items:center}
+.btn.primary{background:var(--navy);border-color:var(--navy);color:#fff}.btn.primary:hover{background:#0F2C43}
+.btn.danger{color:#A3261F;border-color:#E7B4AF}
+td details summary{cursor:pointer}.detail{margin-top:6px;font-size:13px;color:#424242}.detail ul{margin:4px 0;padding-inline-start:18px}
+/* Review queue */
+.rvwrap{display:flex;flex-wrap:wrap;gap:16px;align-items:flex-start}
+.rvlist{flex:1 1 300px;max-width:100%;display:flex;flex-direction:column;gap:10px}
+.rvmain{flex:999 1 520px;min-width:0;display:flex;flex-direction:column;gap:16px}
+.item{display:block;border:1px solid var(--line);background:#fff;border-radius:10px;padding:12px 14px;color:var(--ink);text-decoration:none}
+.item:hover{border-color:#B9C5CF;color:var(--ink)}
+.item.on{border-color:var(--navy);box-shadow:0 0 0 1px var(--navy);background:#EEF2F5}
+.item .meta{display:flex;justify-content:space-between;gap:8px;font-size:12.5px;color:var(--muted)}
+.item .subj{font-size:14.5px;font-weight:500;margin:4px 0 6px}
+.mail{background:#F7F5F1;border:1px solid var(--line2);border-radius:8px;padding:14px 16px;font-size:14.5px;line-height:1.8;white-space:pre-line;max-height:360px;overflow:auto}
+.fields td{vertical-align:middle;padding:8px 10px}
+.fields td:first-child{width:170px;color:#424242}
+.fields input,.fields select{font:inherit;font-size:14px;border:1px solid #CFC9BA;border-radius:8px;padding:6px 10px;min-height:40px;width:100%;background:#fff;color:var(--ink)}
+.match{margin-top:16px;border:1px solid var(--line);border-radius:10px;padding:14px 16px;display:flex;flex-wrap:wrap;gap:12px;justify-content:space-between;align-items:center}
+.actions{display:flex;flex-wrap:wrap;gap:10px;margin-top:18px;align-items:center}
+.actions label{display:flex;gap:8px;align-items:center;font-size:13px;color:var(--muted)}
+.actions select{font:inherit;font-size:14px;border:1px solid #CFC9BA;border-radius:8px;padding:8px 10px;min-height:44px;background:#fff;color:var(--ink)}
+.check{display:flex;gap:8px;align-items:center;font-size:13.5px;color:#424242;margin-top:12px}
+.flash{padding:10px 16px;border-radius:10px;font-size:14px}.flash.ok{background:#E6EFE9;color:#3C7855}.flash.err{background:#F8E3DC;color:var(--warn)}
+.why{background:#EFEBE1;border:1px solid #D9D2BF;color:#4E4530;border-radius:10px;padding:10px 16px;font-size:14px}
+@media (max-width:860px){
+  .shell{flex-direction:column}
+  .nav{flex:none;padding:14px 16px}.nav .stick{position:static;min-height:0;gap:10px}
+  .brand{padding:0}.links{flex-direction:row;flex-wrap:wrap}.nav .links a{padding:8px 12px}
+  .who{margin-top:0;border-top:none;padding:0;display:flex;gap:12px;align-items:center}
+  table.cards thead{display:none}table.cards tr{display:block;border-top:1px solid var(--line);padding:10px 0}
+  table.cards td{display:block;border:none;padding:2px 4px}table.cards td[data-l]::before{content:attr(data-l) ": ";color:var(--muted);font-size:12.5px}
+}
+</style></head><body><div class="shell">${nav}<main>${body}</main></div></body></html>`;
 
+// ---------- Landing page (لوحة المتابعة) ----------
+function mainView() {
+  const RANGES = [['year', 'هذا العام'], ['q', 'آخر 90 يوماً'], ['all', 'الكل']];
+  const range = RANGES.some(([k]) => k === Q.range) ? Q.range : 'year';
+  const since = range === 'year' ? `${YEAR}-01-01` : range === 'q' ? new Date(Date.parse(TODAY) - 90 * 864e5).toISOString().slice(0, 10) : '0000-01-01';
+  const inRange = (d) => d && String(d).slice(0, 10) >= since;
+  const rangeLabel = { year: `منذ 1 يناير ${YEAR}`, q: 'في آخر 90 يوماً', all: 'منذ البداية' }[range];
+  const pills = RANGES.map(([k, l]) => `<a class="pill${k === range ? ' on' : ''}" href="${href({ range: k === 'year' ? '' : k })}"${k === range ? ' aria-current="true"' : ''}>${l}</a>`).join('');
+
+  // KPI cards
+  const closedInRange = projects.filter((p) => p.holder === 'CLOSED' && inRange(p.closedAt)).length;
+  const typeCount = new Set(open.map((p) => p.type)).size;
+  const stopped = open.filter((p) => p.holder === 'STOPPED').length;
+  const overNow = open.filter((p) => overTarget(lastRound(p))).length;
+  const kpis = `<div class="kpis">
+    <div class="card gold"><div class="kl">المشاريع المفتوحة</div><div class="kv">${open.length}</div><div class="kn">${typeCount ? `في ${typeCount} ${typeCount > 2 && typeCount < 11 ? 'أنواع' : 'نوعاً'}` : 'لا توجد مشاريع مفتوحة'}</div></div>
+    <div class="card gold"><div class="kl">صدر ${range === 'year' ? 'هذا العام' : range === 'q' ? 'في آخر 90 يوماً' : 'إجمالاً'}</div><div class="kv">${closedInRange}</div><div class="kn">${rangeLabel}</div></div>
+    <div class="card gold"><div class="kl">موقوفة</div><div class="kv">${stopped}</div><div class="kn">بانتظار تعليمات</div></div>
+    <div class="card alert"><div class="kl"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#B4441B" stroke-width="2" aria-hidden="true"><path d="M12 8v5M12 16.5v.5"/><circle cx="12" cy="12" r="9"/></svg>متجاوزة لمؤشر مدة الرد</div><div class="kv">${overNow}</div><div class="kn">جولات لم يُرد عليها تخطت المستهدف</div></div>
+  </div>`;
+
+  // Response-time KPI, grouped by target (20 working days for legislation, 5 for decrees and non-legislative decisions).
+  const rounds = projects.flatMap((p) => (p.rounds || []).map((r) => ({ ...r, project: p }))).filter((r) => r.target != null);
+  const targets = [...new Set(rounds.map((r) => r.target))].sort((a, b) => b - a);
+  const SLA_LABEL = { 20: 'التشريعات', 5: 'المراسيم وقرارات رئيس المجلس التنفيذي وقرارات المجلس التنفيذي غير التشريعية' };
+  const daysTxt = (n) => (n == null ? '—' : `${n} ${n >= 3 && n <= 10 ? 'أيام' : 'يوم'} عمل`);
+  let allWithin = 0, allTotal = 0;
+  const slaRows = targets.map((t) => {
+    const rs = rounds.filter((r) => r.target === t);
+    const replied = rs.filter((r) => r.replied && inRange(r.received));
+    const within = replied.filter((r) => r.workingDays <= t).length;
+    allWithin += within; allTotal += replied.length;
+    const openOver = rs.filter((r) => overTarget(r) && r.project.holder !== 'CLOSED').length;
+    return `<div><div class="row" style="font-size:14px;margin-bottom:6px"><span><b>${esc(SLA_LABEL[t] || `مؤشر ${t} يوم عمل`)}</b> <span class="small">· المستهدف ${daysTxt(t)}</span></span>
+      <span><b>${replied.length ? Math.round(pct(within, replied.length)) + '%' : '—'}</b> <span class="small">ضمن المؤشر (${within} من ${replied.length}) · الوسيط ${daysTxt(median(replied.map((r) => r.workingDays)))} · متجاوز حالياً ${openOver}</span></span></div>
+      <div class="track" style="height:14px" title="${within} من ${replied.length} ضمن المؤشر"><i style="height:14px;background:#163F5F;width:${pct(within, replied.length)}%"></i><i style="height:14px;background:#B4441B;width:${pct(replied.length - within, replied.length)}%;margin-inline-start:${replied.length - within ? 2 : 0}px"></i></div></div>`;
+  }).join('') || '<p class="empty">لا توجد جولات لها مؤشر بعد</p>';
+  const sla = `<section class="card gold"><div class="row" style="align-items:flex-start;gap:12px"><div><h2 class="h2">مؤشر مدة الرد على الموضوع</h2>
+    <p class="sub">من تاريخ الورود إلى تاريخ الرد في كل جولة، بأيام العمل مع استبعاد العطل الرسمية</p></div>
+    <div style="font-size:14px"><span class="small">ضمن المؤشر ${range === 'year' ? 'هذا العام' : range === 'q' ? 'في آخر 90 يوماً' : 'إجمالاً'}: </span><b style="font-size:22px">${allTotal ? Math.round(pct(allWithin, allTotal)) + '%' : '—'}</b> <span class="small">(${allWithin} من ${allTotal} رداً)</span></div></div>
+    <div class="stack" style="gap:18px">${slaRows}<div class="legend"><span><i class="sw" style="background:#163F5F"></i>رُدّ عليها ضمن المؤشر</span><span><i class="sw" style="background:#B4441B"></i>رُدّ عليها بعد المؤشر</span></div></div></section>`;
+
+  // Waiting place, with sector → department drill-down for the office and for external sectors.
+  const maxHolder = Math.max(1, ...HOLDERS.map(([k]) => open.filter((p) => p.holder === k).length));
+  const tree = (items, sectorKey, deptKey, note) => {
+    const total = items.length || 1;
+    const groups = new Map();
+    for (const p of items) {
+      const s = p[sectorKey] || 'غير محدد';
+      if (!groups.has(s)) groups.set(s, { items: [], depts: new Map() });
+      const g = groups.get(s); g.items.push(p);
+      if (p[deptKey]) { if (!g.depts.has(p[deptKey])) g.depts.set(p[deptKey], []); g.depts.get(p[deptKey]).push(p); }
+    }
+    const stat = (list) => { const d = avg(list.map((p) => p.ageDays).filter((x) => x != null)); const o = list.filter((p) => overTarget(lastRound(p))).length; return { d, o }; };
+    return `<div class="tree">${note ? `<p class="small" style="margin:0">${note}</p>` : ''}${[...groups.entries()].sort((a, b) => b[1].items.length - a[1].items.length).map(([name, g]) => {
+      const s = stat(g.items);
+      return `<div><div class="row" style="font-size:13.5px;margin-bottom:4px"><span style="font-weight:600">${esc(name)}</span><span><b>${g.items.length}</b>${s.d != null ? ` <span class="small">· متوسط ${s.d} يوماً</span>` : ''}${s.o ? ` <span class="over">· ${s.o} متجاوزة</span>` : ''}</span></div>
+        <div class="track" style="height:8px"><i style="height:8px;background:#45657F;width:${pct(g.items.length, total)}%"></i></div>
+        <div class="depts">${[...g.depts.entries()].map(([dn, dl]) => { const t = stat(dl); return `<div><div class="row" style="font-size:13px;color:#424242;margin-bottom:3px"><span>${esc(dn)}</span><span><b>${dl.length}</b>${t.d != null ? ` · ${t.d} يوماً` : ''}${t.o ? ` <span class="over">· ${t.o} متجاوزة</span>` : ''}</span></div><div class="track" style="height:6px"><i style="height:6px;background:#7E95A7;width:${pct(dl.length, total)}%"></i></div></div>`; }).join('')}</div></div>`;
+    }).join('')}</div>`;
+  };
+  const holders = HOLDERS.map(([k, label, color]) => {
+    const list = open.filter((p) => p.holder === k);
+    const d = avg(list.map((p) => p.ageDays).filter((x) => x != null));
+    const head = `<div class="row" style="font-size:14px;margin-bottom:6px"><span style="display:flex;align-items:center;gap:8px"><i class="sw" style="background:${color}"></i>${label}</span><span><b>${list.length}</b>${d != null ? ` <span class="small">· متوسط ${d} يوماً</span>` : ''}</span></div>
+      <div class="track" style="height:12px"><i style="height:12px;background:${color};width:${pct(list.length, maxHolder)}%"></i></div>`;
+    const drill = (k === 'OFFICE' || k === 'SECTOR') && list.length
+      ? `<details class="drill"${k === 'OFFICE' ? ' open' : ''}><summary><span class="show">عرض</span><span class="hide">إخفاء</span>&nbsp;التفصيل حسب القطاع والإدارة</summary>${k === 'OFFICE' ? tree(list, 'officeSector', 'officeDept') : tree(list, 'extSector', 'extDept')}</details>` : '';
+    return `<div>${head}${drill}</div>`;
+  }).join('');
+  const waiting = `<section class="card"><h2 class="h2">حالة الانتظار حسب الجهة</h2>
+    <p class="sub">المشاريع المفتوحة حسب الجهة التي لديها المشروع الآن، مع متوسط أيام الانتظار. ما لدى الشؤون القانونية والتشريعات وما مع القطاع يُفصَّلان حسب القطاع والإدارة.</p>
+    <div class="stack">${holders}</div></section>`;
+
+  // Age of open projects
+  const BUCKETS = [['أقل من 30 يوماً', 0, 30, '#B9C5CF'], ['30 إلى 90', 30, 90, '#7E95A7'], ['90 إلى 180', 90, 180, '#45657F'], ['أكثر من 180', 180, Infinity, '#163F5F']];
+  const ages = BUCKETS.map(([label, lo, hi, color]) => ({ label, color, n: open.filter((p) => p.ageDays != null && p.ageDays >= lo && p.ageDays < hi).length }));
+  const maxAge = Math.max(1, ...ages.map((a) => a.n));
+  const aging = `<section class="card"><h2 class="h2">أعمار المشاريع المفتوحة</h2><p class="sub">عدد المشاريع حسب المدة منذ أول ورود</p>
+    <div class="cols" style="gap:20px">${ages.map((a) => `<div title="${a.label}: ${a.n}"><b>${a.n}</b><i style="display:block;width:100%;max-width:72px;border-radius:4px 4px 0 0;background:${a.color};height:${(a.n / maxAge) * 150}px"></i></div>`).join('')}</div>
+    <div class="collabels" style="gap:20px">${ages.map((a) => `<div>${a.label}</div>`).join('')}</div></section>`;
+
+  // Open projects by type, split by waiting place
+  const byType = new Map();
+  for (const p of open) { const t = byType.get(p.type) || { OFFICE: 0, ENTITY: 0, SECTOR: 0, STOPPED: 0, total: 0 }; t[p.holder] = (t[p.holder] || 0) + 1; t.total++; byType.set(p.type, t); }
+  const maxType = Math.max(1, ...[...byType.values()].map((t) => t.total));
+  const typeRows = [...byType.entries()].sort((a, b) => b[1].total - a[1].total).map(([name, t]) => `<div class="typerow"><span>${esc(name)}</span>
+    <div class="segs">${HOLDERS.filter(([k]) => t[k]).map(([k, l, c]) => `<i title="${esc(name)} · ${l}: ${t[k]}" style="background:${c};width:${pct(t[k], maxType)}%"></i>`).join('')}</div><b style="text-align:left">${t.total}</b></div>`).join('')
+    || '<p class="empty">لا توجد مشاريع مفتوحة بعد</p>';
+  const types = `<section class="card"><div class="row" style="gap:12px;align-items:flex-start"><div><h2 class="h2">المشاريع المفتوحة حسب النوع</h2><p class="sub">مقسمة حسب مكان الانتظار</p></div>
+    <div class="legend" style="color:var(--ink)">${HOLDERS.map(([, l, c]) => `<span><i class="sw" style="background:${c}"></i>${l}</span>`).join('')}</div></div>
+    <div style="display:flex;flex-direction:column;gap:8px;margin-top:16px">${typeRows}</div></section>`;
+
+  // Received and completed per month, this year
+  const MONTHS = ['يناير', 'فبراير', 'مارس', 'أبريل', 'مايو', 'يونيو', 'يوليو', 'أغسطس', 'سبتمبر', 'أكتوبر', 'نوفمبر', 'ديسمبر'];
+  const lastMonth = Number(TODAY.slice(5, 7));
+  const mon = (d) => (d && String(d).slice(0, 4) === YEAR ? Number(String(d).slice(5, 7)) : 0);
+  const months = MONTHS.slice(0, lastMonth).map((label, i) => ({ label, inn: projects.filter((p) => mon(p.firstReceivedAt) === i + 1).length, out: projects.filter((p) => p.holder === 'CLOSED' && mon(p.closedAt) === i + 1).length }));
+  const maxM = Math.max(1, ...months.flatMap((m) => [m.inn, m.out]));
+  const monthly = `<section class="card"><div class="row" style="gap:12px"><div><h2 class="h2">الوارد والمنجز شهرياً</h2><p class="sub">${YEAR}، عدد المشاريع</p></div>
+    <div class="legend" style="color:var(--ink)"><span><i class="sw" style="background:#163F5F"></i>وارد</span><span><i class="sw" style="background:#86784E"></i>منجز (صدر، انتهى، مغلق)</span></div></div>
+    <div class="scroll"><div style="min-width:480px"><div class="months">${months.map((m) => `<div><i title="${m.label} · وارد: ${m.inn}" style="background:#163F5F;height:${(m.inn / maxM) * 150}px"></i><i title="${m.label} · منجز: ${m.out}" style="background:#86784E;height:${(m.out / maxM) * 150}px"></i></div>`).join('')}</div>
+    <div class="mlabels">${months.map((m) => `<div>${m.label}</div>`).join('')}</div></div></div></section>`;
+
+  // Workload per consultant (open projects assigned)
+  const load = new Map();
+  for (const p of open) for (const m of p.members || []) load.set(m, (load.get(m) || 0) + 1);
+  const team = [...load.entries()].sort((a, b) => b[1] - a[1]).slice(0, 8);
+  const maxT = Math.max(1, ...team.map(([, n]) => n));
+  const workload = `<section class="card"><h2 class="h2">عبء العمل لكل مستشار</h2><p class="sub">المشاريع المفتوحة المسندة</p>
+    <div style="display:flex;flex-direction:column;gap:12px;margin-top:18px">${team.map(([name, n]) => `<div class="team"><span>${esc(name)}</span><div class="track" style="height:12px"><i style="height:12px;background:#163F5F;width:${pct(n, maxT)}%"></i></div><b style="text-align:left">${n}</b></div>`).join('')
+      || '<p class="empty">لم يُسند أي مشروع مفتوح إلى مستشار بعد</p>'}</div></section>`;
+
+  // Entities with the most open projects, and the median wait while the project is with them
+  const ent = new Map();
+  for (const p of open) {
+    if (!p.entity) continue;
+    const e = ent.get(p.entity) || { n: 0, waits: [] }; e.n++;
+    const r = lastRound(p);
+    if (p.holder === 'ENTITY' && r && r.replied) e.waits.push(Math.round((Date.parse(TODAY) - Date.parse(String(r.replied).slice(0, 10))) / 864e5));
+    ent.set(p.entity, e);
+  }
+  const entRows = [...ent.entries()].sort((a, b) => b[1].n - a[1].n).slice(0, 6)
+    .map(([name, e]) => `<tr><td>${esc(name)}</td><td>${e.n}</td><td>${median(e.waits) ?? '—'}</td></tr>`).join('') || '<tr><td colspan="3" class="empty">لا توجد مشاريع مفتوحة لدى جهات</td></tr>';
+  const entities = `<section class="card"><h2 class="h2">الجهات الأكثر مشاريع مفتوحة</h2><p class="sub">مع وسيط أيام الانتظار لدى الجهة</p>
+    <div class="scroll" style="margin-top:10px"><table><thead><tr><th>الجهة</th><th>مفتوحة</th><th>وسيط الانتظار (يوم)</th></tr></thead><tbody>${entRows}</tbody></table></div></section>`;
+
+  // Watch list: overdue first, then oldest
+  const watchRows = [...open].sort((a, b) => (overTarget(lastRound(b)) - overTarget(lastRound(a))) || ((b.ageDays || 0) - (a.ageDays || 0))).slice(0, 6)
+    .map((p) => `<tr><td class="ref"><a href="${href({ view: 'projects', q: p.ref })}">${esc(p.ref)}</a></td><td>${esc(p.title)}</td><td style="font-size:13px;color:#424242">${esc(p.officeDept || p.officeSector || '—')}</td><td>${chip(p.holder, true)}</td><td style="font-weight:600;color:var(--warn)">${p.ageDays ?? '—'}</td></tr>`).join('')
+    || '<tr><td colspan="5" class="empty">لا توجد مشاريع مفتوحة</td></tr>';
+  const watch = `<section class="card"><div class="row" style="align-items:baseline;gap:12px"><div><h2 class="h2">قائمة المتابعة</h2><p class="sub">أقدم المشاريع وأكثرها تجاوزاً للمدة</p></div><a href="${href({ view: 'projects' })}" style="font-size:14px">كل المشاريع</a></div>
+    <div class="scroll" style="margin-top:10px"><table><thead><tr><th>المرجع</th><th>المشروع</th><th>الإدارة المختصة</th><th>لدى</th><th>أيام</th></tr></thead><tbody>${watchRows}</tbody></table></div></section>`;
+
+  const updated = D.generatedAt ? when(D.generatedAt) : '—';
+  return page('لوحة المتابعة', `<div class="head"><div><h1>لوحة متابعة المشاريع التشريعية</h1><p class="sub">حالة المشاريع القانونية · آخر تحديث ${esc(updated)} · المشاريع السرية غير معروضة</p></div>
+    <div class="pills" role="group" aria-label="الفترة">${pills}</div></div>
+    ${review.length ? `<div class="why">${review.length} ${review.length === 1 ? 'رسالة' : 'رسائل'} بانتظار المراجعة · <a href="${href({ view: 'review' })}">افتح قائمة المراجعة</a></div>` : ''}
+    ${kpis}${sla}<div class="grid2">${waiting}${aging}</div>${types}<div class="grid2">${monthly}${workload}</div><div class="grid2">${entities}${watch}</div>
+    <p class="note">مدة الجولة بأيام العمل بعد تاريخ الورود حتى الرد أو اليوم، دون السبت والأحد والعطل الرسمية.</p>`);
+}
+
+// ---------- Projects list (المشاريع) ----------
+function projectsView() {
+  const q = String(Q.q || '').trim();
+  const h = String(Q.h || '');
+  const list = projects.filter((p) => {
+    const text = [p.ref, p.title, p.type, p.status, p.entity, unitOf(p)].join(' ');
+    return (!q || text.includes(q)) && (!h || (h === 'OPEN' ? p.holder !== 'CLOSED' : p.holder === h));
+  });
+  const rows = list.map((p) => {
+    const r = lastRound(p);
+    const roundTxt = r ? `الجولة ${r.n}: ${r.workingDays} يوم عمل${r.target != null ? ` من ${r.target}` : ''}${r.replied ? ' (رُدّ عليها)' : ''}` : '—';
+    const hist = (p.rounds || []).map((x) => `<li>الجولة ${x.n}: ورد ${day(x.received)}${x.replied ? `، رُدّ ${day(x.replied)}` : '، بانتظار الرد'} · ${x.workingDays} يوم عمل${x.target != null ? ` (المؤشر ${x.target})` : ''}</li>`).join('');
+    return `<tr><td class="ref">${esc(p.ref)}</td><td><details><summary>${esc(p.title)}</summary><div class="detail"><div>آخر إجراء: ${esc(p.lastAction || '—')}</div>${(p.members || []).length ? `<div>المستشارون: ${esc(p.members.join('، '))}</div>` : ''}<ul>${hist}</ul></div></details></td>`
+      + `<td data-l="النوع">${esc(p.type)}</td><td data-l="الحالة">${chip(p.holder)}<div class="small">${esc(p.status)}</div></td><td data-l="الجهة">${esc(p.entity || '—')}</td><td data-l="الإدارة / القطاع">${esc(unitOf(p) || '—')}</td>`
+      + `<td class="num" data-l="العمر (يوم)">${p.ageDays ?? '—'}</td><td data-l="الجولة الحالية"${overTarget(r) ? ' class="over"' : ''}>${esc(roundTxt)}</td></tr>`;
+  }).join('') || `<tr><td colspan="8" class="empty">${projects.length ? 'لا توجد مشاريع تطابق البحث' : 'لا توجد مشاريع بعد. أرسل بريداً تجريبياً وشغّل سير العمل.'}</td></tr>`;
+  const opts = [['', 'كل الحالات'], ['OPEN', 'المفتوحة'], ...HOLDERS.map(([k, l]) => [k, l]), ['CLOSED', 'منجز']].map(([k, l]) => `<option value="${k}"${k === h ? ' selected' : ''}>${l}</option>`).join('');
+  return page('المشاريع', `<div class="head"><div><h1>المشاريع</h1><p class="sub">${list.length} من ${projects.length} مشروعاً · اضغط على عنوان المشروع لعرض الجولات وآخر إجراء</p></div></div>
+    <section class="card"><form class="tools" method="get" action="?"><input type="hidden" name="view" value="projects">
+      <input name="q" type="search" value="${esc(q)}" placeholder="بحث بالمرجع أو العنوان أو الجهة" aria-label="بحث"><select name="h" aria-label="الحالة">${opts}</select><button class="btn primary" type="submit">بحث</button>${q || h ? `<a class="btn" href="${href({ view: 'projects' })}">مسح</a>` : ''}</form>
+    <div class="scroll"><table class="cards"><thead><tr><th>المرجع</th><th>الموضوع</th><th>النوع</th><th>الحالة</th><th>الجهة</th><th>الإدارة / القطاع</th><th class="num">العمر (يوم)</th><th>مدة الجولة الحالية</th></tr></thead><tbody>${rows}</tbody></table></div></section>
+    <p class="note">مدة الجولة بأيام العمل بعد تاريخ الورود حتى الرد أو اليوم، دون السبت والأحد والعطل الرسمية.</p>`);
+}
+
+// ---------- Review queue (قائمة المراجعة) ----------
+function reviewView() {
+  const INTENT = { new_project: 'مشروع جديد', update_project: 'تحديث مشروع قائم', not_relevant: 'غير متعلق' };
+  const reasonChip = (r) => {
+    if (r.hidden) return ['مشروع سري محتمل', '#EEEAF4', '#5B4B78'];
+    if (r.intent === 'new_project') return ['مشروع جديد محتمل', '#E2E8EE', '#163F5F'];
+    if (r.intent === 'update_project') return ['تطابق غير مؤكد', '#EFEBE1', '#5C5236'];
+    return ['ثقة منخفضة', '#EFEBE1', '#5C5236'];
+  };
+  const confChip = (c) => (c == null ? ['—', '#EEE', '#555'] : c >= 0.9 ? [Math.round(c * 100) + '%', '#E3F0F1', '#06626A'] : c >= 0.7 ? [Math.round(c * 100) + '%', '#EFEBE1', '#5C5236'] : [Math.round(c * 100) + '%', '#FDECEC', '#A3261F']);
+
+  let flash = '';
+  try {
+    const r = $('Save review').first().json.result || {};
+    flash = r.status === 'APPLIED' ? `<div class="flash ok">تم القبول والتطبيق${r.projectRef ? `: ${esc(r.projectRef)}` : ''}</div>`
+      : r.status === 'DISMISSED' ? '<div class="flash ok">تم رفض الرسالة</div>'
+      : r.status === 'UNHIDDEN' ? '<div class="flash ok">أُظهرت تفاصيل الرسالة</div>'
+      : r.status ? `<div class="flash err">لم يُطبّق: ${esc(r.reason || r.status)}</div>` : '';
+  } catch (e) { /* no review action in this request */ }
+
+  const selId = Number(Q.id);
+  const cur = review.find((r) => r.id === selId) || review[0];
+  const items = review.map((r) => {
+    const [label, bg, fg] = reasonChip(r);
+    return `<a class="item${cur && r.id === cur.id ? ' on' : ''}" href="${href({ view: 'review', id: r.id })}"${cur && r.id === cur.id ? ' aria-current="true"' : ''}>
+      <div class="meta"><span>${esc(r.from)}</span><span class="nowrap">${esc(when(r.receivedAt))}</span></div>
+      <div class="subj">${esc(r.subject)}</div><span class="chip" style="background:${bg};color:${fg}">${label}</span></a>`;
+  }).join('');
+
+  let detail = '';
+  if (!cur) {
+    detail = '<section class="card"><p class="empty">لا توجد رسائل بانتظار المراجعة</p></section>';
+  } else {
+    const hiddenInputs = `<input type="hidden" name="review" value="${cur.id}"><input type="hidden" name="csrf" value="${esc(CSRF)}">`;
+    const mailCard = `<section class="card"><div class="row" style="font-size:13px;color:var(--muted)"><span>من: ${esc(cur.from)}</span><span>${esc(when(cur.receivedAt))}</span></div>
+      <h2 style="margin:6px 0 12px;font-size:18px;font-weight:600">${esc(cur.subject)}</h2>
+      ${cur.hidden ? '' : `<div class="mail">${esc(cur.body || 'لا يتوفر نص الرسالة.')}</div>`}
+      ${cur.reason ? `<p class="small" style="margin:10px 0 0">سبب الانتظار: ${esc(cur.reason)}</p>` : ''}</section>`;
+    if (cur.hidden) {
+      detail = mailCard + `<section class="card"><form method="post" action="${href({ view: 'review' })}">${hiddenInputs}
+        <h2 class="h2">قد تكون الرسالة سرية</h2><p class="sub">لا تُعرض تفاصيلها هنا. افتحها في Outlook: إن لم تكن سرية فأظهر تفاصيلها لمراجعتها، وإلا فارفضها وسجّل المشروع لاحقاً في التطبيق مع قائمة الاطلاع.</p>
+        <div class="actions"><button class="btn primary" name="decision" value="unhide">ليست سرية، أظهر التفاصيل</button><button class="btn danger" name="decision" value="dismiss">رفض</button></div></form></section>`;
+    } else {
+      const opt = (value, label, selected) => `<option value="${esc(value)}"${selected ? ' selected' : ''}>${esc(label)}</option>`;
+      const select = (name, label, items, current, blank) => {
+        const known = items.some(([v]) => v === current);
+        return `<select name="${name}" aria-label="${label}">${blank !== undefined ? opt('', blank, !current) : ''}${!known && current ? opt(current, current + ' (غير موجود في القائمة)', true) : ''}${items.map(([v, l]) => opt(v, l, v === current)).join('')}</select>`;
+      };
+      const input = (name, label, value, type) => `<input name="${name}" aria-label="${label}"${type ? ` type="${type}"` : ''}${name === 'entityName' ? ' list="entities"' : ''} value="${esc(value || '')}">`;
+      const f = [
+        ['الطلب', select('intent', 'الطلب', Object.entries(INTENT), cur.intent)],
+        ['الموضوع', input('title', 'الموضوع', cur.title)],
+        ['نوع المشروع', select('typeCode', 'نوع المشروع', (LISTS.types || []).map((t) => [t.code, t.name]), cur.typeCode || '', '—')],
+        ['الطبيعة', select('nature', 'الطبيعة', [['LEGISLATIVE', 'تشريعي'], ['NON_LEGISLATIVE', 'غير تشريعي']], cur.nature || '', 'غير محدد')],
+        ['الجهة المعنية', input('entityName', 'الجهة المعنية', cur.entity)],
+        ['الإدارة المختصة', select('departmentCode', 'الإدارة المختصة', (LISTS.departments || []).map((d) => [d.code, d.name]), cur.departmentCode || '', '—')],
+        ['الحالة', select('statusCode', 'الحالة', (LISTS.statuses || []).map((s) => [s.code, s.name]), cur.statusCode || '', 'دون تغيير')],
+        ['الإجراء', input('action', 'الإجراء', cur.action)],
+        ['تاريخ الورود', input('receivedAt', 'تاريخ الورود', cur.receivedOn, 'date')],
+        ['تاريخ الرد', input('repliedAt', 'تاريخ الرد', cur.repliedOn, 'date')],
+      ].map(([k, el]) => `<tr><td>${k}</td><td>${el}</td></tr>`).join('');
+      const [cl, cbg, cfg] = confChip(cur.confidence);
+      const matched = cur.matchRef ? (LISTS.projects || []).find((p) => p.ref === cur.matchRef) : null;
+      const method = cur.intent === 'new_project' ? 'لا يوجد تطابق' : cur.matchRef ? 'اقتراح النموذج' : 'لم يُحدَّد مشروع';
+      const matchTxt = cur.intent === 'new_project' ? `إنشاء مشروع جديد${cur.title ? ': ' + esc(cur.title) : ''}` : matched ? `${esc(matched.ref)} · ${esc(matched.title)}` : esc(cur.matchRef || '—');
+      const projectSelect = select('matchRef', 'المشروع القائم', (LISTS.projects || []).map((p) => [p.ref, p.ref + ' · ' + p.title]), cur.matchRef || '', '— اختر مشروعاً للتحديث —');
+      detail = mailCard + `<section class="card"><form method="post" action="${href({ view: 'review' })}">${hiddenInputs}
+        <div class="row" style="align-items:baseline"><h2 class="h2" style="margin-bottom:12px">ما فهمه الوكيل</h2><span class="small">${esc(cur.model || 'النموذج')} · ثقة إجمالية <span class="chip" style="background:${cbg};color:${cfg}">${cl}</span></span></div>
+        ${cur.why ? `<p class="small" style="margin:0 0 10px">تعليل النموذج: ${esc(cur.why)}</p>` : ''}
+        <div class="scroll"><table class="fields"><thead><tr><th>الحقل</th><th>القيمة المقترحة (قابلة للتعديل)</th></tr></thead><tbody>${f}</tbody></table></div>
+        <div class="match"><div style="flex:1 1 260px"><div class="small">المشروع المقترح (${method})</div><div style="font-size:15px;font-weight:600;margin-top:2px">${matchTxt}</div></div>
+          <label style="flex:1 1 260px;display:flex;flex-direction:column;gap:4px;font-size:13px;color:var(--muted)">تغيير المشروع (عند التحديث)${projectSelect.replace('<select', '<select style="font:inherit;font-size:14px;border:1px solid #CFC9BA;border-radius:8px;padding:6px 10px;min-height:44px;background:#fff;color:#171717"')}</label></div>
+        <label class="check"><input type="checkbox" name="confidential" value="1"> مشروع سري (يُخفى من هذه اللوحة)</label>
+        <div class="actions"><button class="btn primary" name="decision" value="apply">قبول وتطبيق</button>
+          <label>سبب الرفض<select name="rejectReason"><option>مشروع خاطئ</option><option>نوع خاطئ</option><option>ليست رسالة مشروع</option><option>بيانات ناقصة</option></select></label>
+          <button class="btn danger" name="decision" value="dismiss">رفض</button></div>
+        <p class="small" style="margin:10px 0 0">عدّل أي حقل قبل القبول، وسيُطبَّق ما تراه في النموذج.</p></form></section>`;
+    }
+  }
+
+  // Recent emails log, under the queue.
+  const EMAIL = { APPLIED: ['طُبّق', '#E6EFE9', '#3C7855'], PENDING_REVIEW: ['بانتظار المراجعة', '#EFEBE1', '#5C5236'], IGNORED: ['غير متعلق', '#EEEEEE', '#555'], FAILED: ['تعذّرت القراءة', '#F8E3DC', '#B4441B'], DISMISSED: ['مرفوض', '#EEEEEE', '#555'] };
+  const ec = D.emailCounts || {};
+  const emailRows = emails.slice(0, 15).map((e) => {
+    const [label, bg, fg] = EMAIL[e.status] || [e.status, '#EEE', '#333'];
+    return `<tr><td class="nowrap">${esc(when(e.receivedAt))}</td><td>${esc(e.subject)}<div class="small">${esc(e.from)}</div></td><td data-l="النتيجة"><span class="chip" style="background:${bg};color:${fg}">${label}</span></td><td data-l="المشروع">${esc(e.ref || '—')}</td><td class="small" data-l="السبب">${esc(e.reason || '')}</td></tr>`;
+  }).join('') || '<tr><td colspan="5" class="empty">لم تصل رسائل بعد</td></tr>';
+  const log = `<section class="card"><h2 class="h2">آخر الرسائل الواردة</h2><p class="sub">طُبّق ${ec.APPLIED || 0} · بانتظار المراجعة ${ec.PENDING_REVIEW || 0} · غير متعلق ${ec.IGNORED || 0} · مرفوض ${ec.DISMISSED || 0} · تعذّرت القراءة ${ec.FAILED || 0}</p>
+    <div class="scroll" style="margin-top:10px"><table class="cards"><thead><tr><th>الوقت</th><th>الموضوع</th><th>النتيجة</th><th>المشروع</th><th>السبب</th></tr></thead><tbody>${emailRows}</tbody></table></div></section>`;
+
+  const entityList = `<datalist id="entities">${(LISTS.entities || []).map((e) => `<option value="${esc(e)}">`).join('')}</datalist>`;
+  return page('قائمة المراجعة', `<div><h1>قائمة المراجعة</h1><p class="sub">رسائل لم يتأكد منها الوكيل بما يكفي، أو قد تخص مشاريع سرية · ${review.length} بانتظار المراجعة</p></div>
+    ${flash}${entityList}
+    <div class="rvwrap">${review.length ? `<div class="rvlist">${items}</div>` : ''}<div class="rvmain">${detail}</div></div>${log}`);
+}
+
+const html = VIEW === 'projects' ? projectsView() : VIEW === 'review' ? reviewView() : mainView();
 return [{ json: { html } }];

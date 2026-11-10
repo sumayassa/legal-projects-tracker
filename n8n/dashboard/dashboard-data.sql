@@ -36,6 +36,11 @@ SELECT jsonb_build_object(
       'entity', p.entity, 'officeSector', p.office_sector, 'officeDept', p.office_dept, 'extSector', p.ext_sector, 'extDept', p.ext_dept,
       'firstReceivedAt', p."firstReceivedAt", 'ageDays', (SELECT d FROM today) - p."firstReceivedAt",
       'lastAction', p."lastAction", 'updatedAt', p."updatedAt",
+      'closedAt', CASE WHEN p.holder = 'CLOSED' THEN COALESCE((SELECT max(ev."createdAt") FROM "ProjectEvent" ev
+                     WHERE ev."projectId" = p.id AND ev.kind = 'STATUS_CHANGED'), p."updatedAt") END,
+      'members', COALESCE((SELECT jsonb_agg(tm."nameAr" ORDER BY pm."isLead" DESC, tm."nameAr")
+                           FROM "ProjectMember" pm JOIN "TeamMember" tm ON tm.id = pm."teamMemberId"
+                           WHERE pm."projectId" = p.id), '[]'::jsonb),
       'rounds', COALESCE((SELECT jsonb_agg(jsonb_build_object('n', r.number, 'received', r."receivedAt", 'replied', r."repliedAt",
                                    'workingDays', r.working_days, 'target', r.target) ORDER BY r.number)
                           FROM rounds r WHERE r."projectId" = p.id), '[]'::jsonb)
@@ -68,7 +73,9 @@ SELECT jsonb_build_object(
       'repliedOn', CASE WHEN hint THEN NULL ELSE e.extraction->'update'->>'repliedAt' END,
       'action', CASE WHEN hint THEN NULL ELSE e.extraction->'update'->>'action' END,
       'matchRef', CASE WHEN hint THEN NULL ELSE e.extraction->>'matchRef' END,
-      'why', CASE WHEN hint THEN NULL ELSE e.extraction->>'reason' END
+      'why', CASE WHEN hint THEN NULL ELSE e.extraction->>'reason' END,
+      'body', CASE WHEN hint THEN NULL ELSE left(e."bodyText", 4000) END,
+      'model', e.model
     ) ORDER BY e."receivedAt" DESC)
     FROM (SELECT x.*, COALESCE(x.extraction->'confidentialHint' = 'true'::jsonb, false) AS hint
           FROM "InboundEmail" x WHERE x.status = 'PENDING_REVIEW' ORDER BY x.id DESC LIMIT 50) e

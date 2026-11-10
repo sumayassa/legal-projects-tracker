@@ -7,6 +7,8 @@ const extraction = {
   matchRef: v('intent') === 'update_project' ? v('matchRef') : null,
   project: { title: v('title'), typeCode: v('typeCode'), entityName: v('entityName'), channelName: null, nature: v('nature'), departmentCode: v('departmentCode') },
   update: { statusCode: v('statusCode'), receivedAt: v('receivedAt'), repliedAt: v('repliedAt'), action: v('action') },
+  // Kept with the dismissed email (finalExtraction) for the agent quality report.
+  rejectReason: b.decision === 'dismiss' ? v('rejectReason') : null,
 };
 return [{ json: {
   id: Number(b.review),
