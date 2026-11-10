@@ -1007,17 +1007,17 @@ INSERT INTO public."Status" VALUES (8, 'FINISHED', 'انتهى', 'CLOSED', 8);
 -- Data for Name: User; Type: TABLE DATA; Schema: public; Owner: -
 --
 
-INSERT INTO public."User" VALUES (1, NULL, 'agent@system.local', 'المساعد الذكي', 'ASSISTANT', true, '2026-11-09 16:07:11.178');
+INSERT INTO public."User" VALUES (1, NULL, 'agent@system.local', 'المساعد الذكي', 'ASSISTANT', true, '2026-11-10 05:59:28.835');
 
 
 --
 -- Data for Name: _prisma_migrations; Type: TABLE DATA; Schema: public; Owner: -
 --
 
-INSERT INTO public._prisma_migrations VALUES ('2708da04-07cc-4abc-ad31-8b31c459bd3d', 'efe475cfd673b24c69c372f6ccaea4ff334cbee95d11583eef807117b56381cc', '2026-11-09 16:07:10.478981+00', '20261105095210_init', NULL, NULL, '2026-11-09 16:07:10.436704+00', 1);
-INSERT INTO public._prisma_migrations VALUES ('202de0f4-23e0-4c7f-957f-d250a8ac79fe', 'e4406aa0fa3f7b5003327dfd00dd3cccb91a0e55844532d102220f235ae0a427', '2026-11-09 16:07:10.486749+00', '20261106053011_inbound_email', NULL, NULL, '2026-11-09 16:07:10.479721+00', 1);
-INSERT INTO public._prisma_migrations VALUES ('8f508c51-fbe4-488d-9470-bf342eb2dedc', 'fa8744cee8124c093c830d879de39870931f2e5fca34b263ba5a00e52796ee5b', '2026-11-09 16:07:10.493986+00', '20261109094455_org_units', NULL, NULL, '2026-11-09 16:07:10.487304+00', 1);
-INSERT INTO public._prisma_migrations VALUES ('2b285cf5-d1d1-4d12-9d11-5273283d613e', '3988e535b49fec62544fc4e265c9ca8a94061fbcd892f18f1b7971ea53161075', '2026-11-09 16:07:10.497057+00', '20261109100343_sector_tree', NULL, NULL, '2026-11-09 16:07:10.494409+00', 1);
+INSERT INTO public._prisma_migrations VALUES ('5d3d1e18-989b-448a-bce6-82dc5e075e46', 'efe475cfd673b24c69c372f6ccaea4ff334cbee95d11583eef807117b56381cc', '2026-11-10 05:59:28.127816+00', '20261105095210_init', NULL, NULL, '2026-11-10 05:59:28.087018+00', 1);
+INSERT INTO public._prisma_migrations VALUES ('b2b239c0-b97c-435d-99a9-c54974250b0b', 'e4406aa0fa3f7b5003327dfd00dd3cccb91a0e55844532d102220f235ae0a427', '2026-11-10 05:59:28.133877+00', '20261106053011_inbound_email', NULL, NULL, '2026-11-10 05:59:28.128201+00', 1);
+INSERT INTO public._prisma_migrations VALUES ('07ac0151-ebaf-4be0-b7a2-49af015e47c3', 'fa8744cee8124c093c830d879de39870931f2e5fca34b263ba5a00e52796ee5b', '2026-11-10 05:59:28.139922+00', '20261109094455_org_units', NULL, NULL, '2026-11-10 05:59:28.13427+00', 1);
+INSERT INTO public._prisma_migrations VALUES ('39e7a0a5-0b15-4484-a6d9-00b1360905eb', '3988e535b49fec62544fc4e265c9ca8a94061fbcd892f18f1b7971ea53161075', '2026-11-10 05:59:28.143046+00', '20261109100343_sector_tree', NULL, NULL, '2026-11-10 05:59:28.140539+00', 1);
 
 
 --
@@ -1630,7 +1630,8 @@ ALTER TABLE ONLY public."TeamMember"
 -- backend API is deployed. Same tables as the backend, so the data stays when the API arrives.
 -- The rules follow the backend's /api/agent/email-updates (simplified); once the API runs,
 -- switch to n8n/mailbox-ingestion.workflow.json and drop these functions:
---   DROP FUNCTION tracker_agent_context(); DROP FUNCTION tracker_ingest_email(jsonb, numeric);
+--   DROP FUNCTION tracker_review_email(int, text, jsonb, boolean, text); DROP FUNCTION tracker_ingest_email(jsonb, numeric);
+--   DROP FUNCTION tracker_apply_extraction(int, jsonb, numeric, boolean, boolean, text); DROP FUNCTION tracker_agent_context();
 
 -- Lists the model needs to classify and match an email.
 CREATE OR REPLACE FUNCTION tracker_agent_context() RETURNS jsonb LANGUAGE sql STABLE AS $$
@@ -1651,6 +1652,141 @@ CREATE OR REPLACE FUNCTION tracker_agent_context() RETURNS jsonb LANGUAGE sql ST
   );
 $$;
 
+-- Checks an extraction and, when it fits, creates or updates the project. Used by the mailbox
+-- (p_review = false: low confidence and possible confidentiality hold the email for review) and by the
+-- review screen (p_review = true: the reviewer's corrected extraction is applied as they confirmed it).
+CREATE OR REPLACE FUNCTION tracker_apply_extraction(p_email_id int, x jsonb, auto_apply numeric, p_review boolean,
+                                                    p_confidential boolean DEFAULT false, p_reviewer text DEFAULT NULL) RETURNS jsonb
+LANGUAGE plpgsql AS $$
+DECLARE
+  v_email_id int := p_email_id;
+  intent text := CASE WHEN jsonb_typeof(x) = 'object' THEN x->>'intent' END;
+  conf numeric := CASE WHEN jsonb_typeof(x->'confidence') = 'number' THEN (x->>'confidence')::numeric ELSE 0 END;
+  pr jsonb := COALESCE(x->'project', '{}');
+  up jsonb := COALESCE(x->'update', '{}');
+  email_day date := (SELECT ("receivedAt" AT TIME ZONE 'UTC' AT TIME ZONE 'Asia/Dubai')::date FROM "InboundEmail" WHERE id = p_email_id);
+  today date := (now() AT TIME ZONE 'Asia/Dubai')::date;
+  reasons text[] := '{}';
+  v_agent int; v_actor int; v_source "EventSource"; v_type "ProjectType"%ROWTYPE; v_status_id int; v_status_name text;
+  v_entity int; v_channel int; v_project "Project"%ROWTYPE; v_ref text; v_n int; v_last "Round"%ROWTYPE;
+  v_received date; v_replied date; v_old_status text; v_unit "OrgUnit"%ROWTYPE; v_old_unit text;
+BEGIN
+  IF intent IS NULL OR intent NOT IN ('new_project', 'update_project') THEN
+    RETURN jsonb_build_object('id', v_email_id, 'status', 'INVALID', 'reason', 'نوع الطلب غير معروف');
+  END IF;
+  -- Check everything before changing anything.
+  -- Dates must be YYYY-MM-DD; anything else (e.g. 05/11/2026, which is ambiguous) goes to review.
+  IF NULLIF(up->>'receivedAt', '') IS NOT NULL THEN
+    IF up->>'receivedAt' ~ '^\d{4}-\d{2}-\d{2}$' THEN
+      BEGIN v_received := (up->>'receivedAt')::date; EXCEPTION WHEN others THEN reasons := reasons || ('تاريخ ورود غير صالح: ' || (up->>'receivedAt')); END;
+    ELSE reasons := reasons || ('تاريخ ورود غير صالح: ' || (up->>'receivedAt')); END IF;
+  END IF;
+  IF NULLIF(up->>'repliedAt', '') IS NOT NULL THEN
+    IF up->>'repliedAt' ~ '^\d{4}-\d{2}-\d{2}$' THEN
+      BEGIN v_replied := (up->>'repliedAt')::date; EXCEPTION WHEN others THEN reasons := reasons || ('تاريخ رد غير صالح: ' || (up->>'repliedAt')); END;
+    ELSE reasons := reasons || ('تاريخ رد غير صالح: ' || (up->>'repliedAt')); END IF;
+  END IF;
+  IF v_received > today OR v_replied > today THEN reasons := reasons || 'تاريخ في المستقبل'::text; END IF;
+  IF NULLIF(up->>'statusCode', '') IS NOT NULL THEN
+    SELECT id, "nameAr" INTO v_status_id, v_status_name FROM "Status" WHERE code = up->>'statusCode';
+    IF NOT FOUND THEN reasons := reasons || ('حالة غير معروفة: ' || (up->>'statusCode')); END IF;
+  END IF;
+  IF NULLIF(pr->>'departmentCode', '') IS NOT NULL THEN
+    SELECT * INTO v_unit FROM "OrgUnit" WHERE code = pr->>'departmentCode' AND active;
+    IF NOT FOUND THEN reasons := reasons || ('إدارة غير معروفة: ' || (pr->>'departmentCode')); END IF;
+  END IF;
+  IF NOT p_review AND conf < auto_apply THEN reasons := reasons || format('ثقة النموذج %s أقل من %s', conf, auto_apply); END IF;
+
+  IF intent = 'new_project' THEN
+    IF NULLIF(pr->>'title', '') IS NULL THEN reasons := reasons || 'لا يوجد عنوان للمشروع'::text; END IF;
+    SELECT * INTO v_type FROM "ProjectType" WHERE code = pr->>'typeCode';
+    IF NOT FOUND THEN reasons := reasons || ('نوع المشروع غير معروف: ' || COALESCE(pr->>'typeCode', '—')); END IF;
+    IF NULLIF(pr->>'entityName', '') IS NOT NULL THEN
+      SELECT id INTO v_entity FROM "Entity" WHERE "nameAr" = btrim(regexp_replace(pr->>'entityName', '\s+', ' ', 'g'));
+      IF NOT FOUND THEN reasons := reasons || ('الجهة غير موجودة في القائمة: ' || (pr->>'entityName')); END IF;
+    END IF;
+    IF NOT p_review AND x->'confidentialHint' = 'true'::jsonb THEN reasons := reasons || 'قد يكون المشروع سرياً؛ يلزم تحديد قائمة الاطلاع'::text; END IF;
+  ELSE
+    SELECT * INTO v_project FROM "Project" WHERE ref = x->>'matchRef';
+    IF NOT FOUND THEN reasons := reasons || ('المرجع غير موجود: ' || COALESCE(x->>'matchRef', '—')); END IF;
+  END IF;
+
+  IF array_length(reasons, 1) > 0 THEN
+    IF p_review THEN
+      -- A reviewer's correction that still does not fit changes nothing; the reasons are shown to them.
+      RETURN jsonb_build_object('id', v_email_id, 'status', 'INVALID', 'reason', array_to_string(reasons, ' · '));
+    END IF;
+    UPDATE "InboundEmail" SET status = 'PENDING_REVIEW', reason = array_to_string(reasons, ' · '), "projectId" = v_project.id WHERE id = v_email_id;
+    RETURN jsonb_build_object('id', v_email_id, 'status', 'PENDING_REVIEW', 'reason', array_to_string(reasons, ' · '));
+  END IF;
+
+  SELECT id INTO v_agent FROM "User" WHERE email = 'agent@system.local';
+  -- Changes approved on the review screen are the reviewer's, not the agent's.
+  v_source := CASE WHEN p_review THEN 'USER' ELSE 'AGENT' END::"EventSource";
+  v_actor := CASE WHEN p_review THEN NULL ELSE v_agent END;
+
+  IF intent = 'new_project' THEN
+    SELECT id INTO v_channel FROM "Channel" WHERE "nameAr" = COALESCE(pr->>'channelName', 'البريد الإلكتروني');
+    IF NOT FOUND THEN SELECT id INTO v_channel FROM "Channel" WHERE "nameAr" = 'البريد الإلكتروني'; END IF;
+    v_received := COALESCE(v_received, email_day);
+    INSERT INTO "RefCounter" (prefix, year, last) VALUES (v_type."refPrefix", extract(year FROM v_received)::int, 1)
+      ON CONFLICT (prefix, year) DO UPDATE SET last = "RefCounter".last + 1 RETURNING last INTO v_n;
+    v_ref := format('%s-%s-%s', v_type."refPrefix", extract(year FROM v_received)::int, lpad(v_n::text, 4, '0'));
+    INSERT INTO "Project" (ref, title, "typeId", "statusId", "entityId", "channelId", "orgUnitId", nature, "firstReceivedAt", "lastAction", confidential, "updatedAt")
+    VALUES (v_ref, btrim(pr->>'title'), v_type.id, COALESCE(v_status_id, (SELECT id FROM "Status" WHERE code = 'UNDER_STUDY')),
+            v_entity, v_channel, v_unit.id, CASE WHEN v_type."hasNature" AND pr->>'nature' IN ('LEGISLATIVE', 'NON_LEGISLATIVE') THEN (pr->>'nature')::"Nature" END,
+            v_received, NULLIF(up->>'action', ''), p_review AND p_confidential, now())
+    RETURNING * INTO v_project;
+    INSERT INTO "Round" ("projectId", number, "receivedAt", "repliedAt") VALUES (v_project.id, 1, v_received, CASE WHEN v_replied >= v_received THEN v_replied END);
+    INSERT INTO "ProjectEvent" ("projectId", kind, text, source, "actorUserId", "emailId")
+    VALUES (v_project.id, 'CREATED', 'أُنشئ المشروع ' || v_ref || COALESCE(' وأُسند إلى ' || v_unit."nameAr", ''), v_source, v_actor, v_email_id);
+  ELSE
+    SELECT * INTO v_last FROM "Round" WHERE "projectId" = v_project.id ORDER BY number DESC LIMIT 1;
+    -- A reply closes the open round; a new receipt opens the next one.
+    IF v_replied IS NOT NULL AND v_last.id IS NOT NULL AND v_last."repliedAt" IS NULL AND v_replied >= v_last."receivedAt" THEN
+      UPDATE "Round" SET "repliedAt" = v_replied WHERE id = v_last.id;
+      INSERT INTO "ProjectEvent" ("projectId", kind, text, data, source, "actorUserId", "emailId")
+      VALUES (v_project.id, 'ROUND_REPLIED', format('تم الرد على الجولة %s بتاريخ %s', v_last.number, v_replied),
+              jsonb_build_object('number', v_last.number, 'repliedAt', v_replied), v_source, v_actor, v_email_id);
+      v_last."repliedAt" := v_replied;
+    END IF;
+    IF v_received IS NOT NULL AND (v_last.id IS NULL OR (v_last."repliedAt" IS NOT NULL AND v_received >= v_last."repliedAt")) THEN
+      v_n := COALESCE(v_last.number, 0) + 1;
+      INSERT INTO "Round" ("projectId", number, "receivedAt") VALUES (v_project.id, v_n, v_received);
+      INSERT INTO "ProjectEvent" ("projectId", kind, text, data, source, "actorUserId", "emailId")
+      VALUES (v_project.id, 'ROUND_OPENED', format('ورد المشروع (الجولة %s) بتاريخ %s', v_n, v_received),
+              jsonb_build_object('number', v_n, 'receivedAt', v_received), v_source, v_actor, v_email_id);
+    END IF;
+    IF v_status_id IS NOT NULL AND v_status_id <> v_project."statusId" THEN
+      SELECT "nameAr" INTO v_old_status FROM "Status" WHERE id = v_project."statusId";
+      INSERT INTO "ProjectEvent" ("projectId", kind, text, source, "actorUserId", "emailId")
+      VALUES (v_project.id, 'STATUS_CHANGED', format('تغيّرت الحالة من «%s» إلى «%s»', v_old_status, v_status_name), v_source, v_actor, v_email_id);
+    END IF;
+    IF v_unit.id IS NOT NULL AND v_unit.id IS DISTINCT FROM v_project."orgUnitId" THEN
+      SELECT "nameAr" INTO v_old_unit FROM "OrgUnit" WHERE id = v_project."orgUnitId";
+      INSERT INTO "ProjectEvent" ("projectId", kind, text, data, source, "actorUserId", "emailId")
+      VALUES (v_project.id, 'TRANSFERRED',
+              CASE WHEN v_old_unit IS NULL THEN format('أُسند المشروع إلى «%s»', v_unit."nameAr") ELSE format('أُحيل المشروع من «%s» إلى «%s»', v_old_unit, v_unit."nameAr") END,
+              jsonb_build_object('from', (SELECT code FROM "OrgUnit" WHERE id = v_project."orgUnitId"), 'to', v_unit.code), v_source, v_actor, v_email_id);
+    END IF;
+    UPDATE "Project" SET "statusId" = COALESCE(v_status_id, "statusId"), "orgUnitId" = COALESCE(v_unit.id, "orgUnitId"), "lastAction" = COALESCE(NULLIF(up->>'action', ''), "lastAction"),
+      "firstReceivedAt" = COALESCE("firstReceivedAt", v_received), "updatedAt" = now()
+    WHERE id = v_project.id;
+    v_ref := v_project.ref;
+  END IF;
+
+  IF NULLIF(up->>'action', '') IS NOT NULL THEN
+    INSERT INTO "ProjectEvent" ("projectId", kind, text, source, "actorUserId", "emailId")
+    VALUES (v_project.id, 'ACTION', up->>'action', v_source, v_actor, v_email_id);
+  END IF;
+  UPDATE "InboundEmail" SET status = 'APPLIED', "projectId" = v_project.id, "finalExtraction" = x,
+    reason = CASE WHEN p_review THEN COALESCE('اعتمدها ' || NULLIF(p_reviewer, ''), 'اعتُمدت من المراجعة') ELSE x->>'reason' END,
+    edited = p_review AND x IS DISTINCT FROM extraction, "reviewedAt" = CASE WHEN p_review THEN now() END
+  WHERE id = v_email_id;
+  RETURN jsonb_build_object('id', v_email_id, 'status', 'APPLIED', 'projectRef', v_ref);
+END;
+$$;
+
 -- Records one email (once per message id) and applies the model's extraction when it is
 -- confident and complete; otherwise leaves it PENDING_REVIEW with the reasons.
 CREATE OR REPLACE FUNCTION tracker_ingest_email(payload jsonb, auto_apply numeric DEFAULT 0.85) RETURNS jsonb
@@ -1660,14 +1796,7 @@ DECLARE
   x jsonb := payload->'extraction';
   intent text := CASE WHEN jsonb_typeof(x) = 'object' THEN x->>'intent' END;
   conf numeric := CASE WHEN jsonb_typeof(x->'confidence') = 'number' THEN (x->>'confidence')::numeric ELSE 0 END;
-  pr jsonb := COALESCE(x->'project', '{}');
-  up jsonb := COALESCE(x->'update', '{}');
-  email_day date := ((em->>'receivedAt')::timestamptz AT TIME ZONE 'Asia/Dubai')::date;
-  today date := (now() AT TIME ZONE 'Asia/Dubai')::date;
-  reasons text[] := '{}';
-  v_email_id int; v_agent int; v_type "ProjectType"%ROWTYPE; v_status_id int; v_status_name text;
-  v_entity int; v_channel int; v_project "Project"%ROWTYPE; v_ref text; v_n int; v_last "Round"%ROWTYPE;
-  v_received date; v_replied date; v_old_status text; v_unit "OrgUnit"%ROWTYPE; v_old_unit text;
+  v_email_id int;
 BEGIN
   SELECT id INTO v_email_id FROM "InboundEmail" WHERE "messageId" = em->>'messageId';
   IF FOUND THEN
@@ -1694,105 +1823,35 @@ BEGIN
     RETURN jsonb_build_object('id', v_email_id, 'status', CASE WHEN conf >= auto_apply THEN 'IGNORED' ELSE 'PENDING_REVIEW' END);
   END IF;
 
-  -- Check everything before changing anything.
-  -- Dates must be YYYY-MM-DD; anything else (e.g. 05/11/2026, which is ambiguous) goes to review.
-  IF NULLIF(up->>'receivedAt', '') IS NOT NULL THEN
-    IF up->>'receivedAt' ~ '^\d{4}-\d{2}-\d{2}$' THEN
-      BEGIN v_received := (up->>'receivedAt')::date; EXCEPTION WHEN others THEN reasons := reasons || ('تاريخ ورود غير صالح: ' || (up->>'receivedAt')); END;
-    ELSE reasons := reasons || ('تاريخ ورود غير صالح: ' || (up->>'receivedAt')); END IF;
-  END IF;
-  IF NULLIF(up->>'repliedAt', '') IS NOT NULL THEN
-    IF up->>'repliedAt' ~ '^\d{4}-\d{2}-\d{2}$' THEN
-      BEGIN v_replied := (up->>'repliedAt')::date; EXCEPTION WHEN others THEN reasons := reasons || ('تاريخ رد غير صالح: ' || (up->>'repliedAt')); END;
-    ELSE reasons := reasons || ('تاريخ رد غير صالح: ' || (up->>'repliedAt')); END IF;
-  END IF;
-  IF v_received > today OR v_replied > today THEN reasons := reasons || 'تاريخ في المستقبل'::text; END IF;
-  IF NULLIF(up->>'statusCode', '') IS NOT NULL THEN
-    SELECT id, "nameAr" INTO v_status_id, v_status_name FROM "Status" WHERE code = up->>'statusCode';
-    IF NOT FOUND THEN reasons := reasons || ('حالة غير معروفة: ' || (up->>'statusCode')); END IF;
-  END IF;
-  IF NULLIF(pr->>'departmentCode', '') IS NOT NULL THEN
-    SELECT * INTO v_unit FROM "OrgUnit" WHERE code = pr->>'departmentCode' AND active;
-    IF NOT FOUND THEN reasons := reasons || ('إدارة غير معروفة: ' || (pr->>'departmentCode')); END IF;
-  END IF;
-  IF conf < auto_apply THEN reasons := reasons || format('ثقة النموذج %s أقل من %s', conf, auto_apply); END IF;
+  RETURN tracker_apply_extraction(v_email_id, x, auto_apply, false);
+END;
+$$;
 
-  IF intent = 'new_project' THEN
-    IF NULLIF(pr->>'title', '') IS NULL THEN reasons := reasons || 'لا يوجد عنوان للمشروع'::text; END IF;
-    SELECT * INTO v_type FROM "ProjectType" WHERE code = pr->>'typeCode';
-    IF NOT FOUND THEN reasons := reasons || ('نوع المشروع غير معروف: ' || COALESCE(pr->>'typeCode', '—')); END IF;
-    IF NULLIF(pr->>'entityName', '') IS NOT NULL THEN
-      SELECT id INTO v_entity FROM "Entity" WHERE "nameAr" = btrim(regexp_replace(pr->>'entityName', '\s+', ' ', 'g'));
-      IF NOT FOUND THEN reasons := reasons || ('الجهة غير موجودة في القائمة: ' || (pr->>'entityName')); END IF;
-    END IF;
-    IF x->'confidentialHint' = 'true'::jsonb THEN reasons := reasons || 'قد يكون المشروع سرياً؛ يلزم تحديد قائمة الاطلاع'::text; END IF;
-  ELSE
-    SELECT * INTO v_project FROM "Project" WHERE ref = x->>'matchRef';
-    IF NOT FOUND THEN reasons := reasons || ('المرجع غير موجود: ' || COALESCE(x->>'matchRef', '—')); END IF;
+-- The review screen's decision on a held email: 'apply' (with the reviewer's corrections in x), 'dismiss',
+-- or 'unhide' (a possibly confidential email the reviewer checked and found not confidential).
+CREATE OR REPLACE FUNCTION tracker_review_email(p_email_id int, p_decision text, x jsonb DEFAULT NULL,
+                                                p_confidential boolean DEFAULT false, p_reviewer text DEFAULT NULL) RETURNS jsonb
+LANGUAGE plpgsql AS $$
+DECLARE
+  v_status text;
+BEGIN
+  SELECT status::text INTO v_status FROM "InboundEmail" WHERE id = p_email_id FOR UPDATE;
+  IF NOT FOUND THEN RETURN jsonb_build_object('status', 'INVALID', 'reason', 'الرسالة غير موجودة'); END IF;
+  IF v_status NOT IN ('PENDING_REVIEW', 'FAILED') THEN
+    RETURN jsonb_build_object('id', p_email_id, 'status', 'INVALID', 'reason', 'تمت معالجة هذه الرسالة');
   END IF;
-
-  IF array_length(reasons, 1) > 0 THEN
-    UPDATE "InboundEmail" SET status = 'PENDING_REVIEW', reason = array_to_string(reasons, ' · '), "projectId" = v_project.id WHERE id = v_email_id;
-    RETURN jsonb_build_object('id', v_email_id, 'status', 'PENDING_REVIEW', 'reason', array_to_string(reasons, ' · '));
+  IF p_decision = 'unhide' THEN
+    -- The reviewer checked the email and it is not confidential: show its details for review.
+    UPDATE "InboundEmail" SET extraction = jsonb_set(extraction, '{confidentialHint}', 'false'::jsonb),
+      reason = NULLIF(btrim(replace(replace(reason, 'قد يكون المشروع سرياً؛ يلزم تحديد قائمة الاطلاع', ''), ' ·  · ', ' · '), ' ·'), '')
+    WHERE id = p_email_id AND jsonb_typeof(extraction) = 'object';
+    RETURN jsonb_build_object('id', p_email_id, 'status', 'UNHIDDEN');
   END IF;
-
-  SELECT id INTO v_agent FROM "User" WHERE email = 'agent@system.local';
-
-  IF intent = 'new_project' THEN
-    SELECT id INTO v_channel FROM "Channel" WHERE "nameAr" = COALESCE(pr->>'channelName', 'البريد الإلكتروني');
-    IF NOT FOUND THEN SELECT id INTO v_channel FROM "Channel" WHERE "nameAr" = 'البريد الإلكتروني'; END IF;
-    v_received := COALESCE(v_received, email_day);
-    INSERT INTO "RefCounter" (prefix, year, last) VALUES (v_type."refPrefix", extract(year FROM v_received)::int, 1)
-      ON CONFLICT (prefix, year) DO UPDATE SET last = "RefCounter".last + 1 RETURNING last INTO v_n;
-    v_ref := format('%s-%s-%s', v_type."refPrefix", extract(year FROM v_received)::int, lpad(v_n::text, 4, '0'));
-    INSERT INTO "Project" (ref, title, "typeId", "statusId", "entityId", "channelId", "orgUnitId", nature, "firstReceivedAt", "lastAction", "updatedAt")
-    VALUES (v_ref, btrim(pr->>'title'), v_type.id, COALESCE(v_status_id, (SELECT id FROM "Status" WHERE code = 'UNDER_STUDY')),
-            v_entity, v_channel, v_unit.id, CASE WHEN v_type."hasNature" AND pr->>'nature' IN ('LEGISLATIVE', 'NON_LEGISLATIVE') THEN (pr->>'nature')::"Nature" END,
-            v_received, NULLIF(up->>'action', ''), now())
-    RETURNING * INTO v_project;
-    INSERT INTO "Round" ("projectId", number, "receivedAt", "repliedAt") VALUES (v_project.id, 1, v_received, CASE WHEN v_replied >= v_received THEN v_replied END);
-    INSERT INTO "ProjectEvent" ("projectId", kind, text, source, "actorUserId", "emailId")
-    VALUES (v_project.id, 'CREATED', 'أُنشئ المشروع ' || v_ref || COALESCE(' وأُسند إلى ' || v_unit."nameAr", ''), 'AGENT', v_agent, v_email_id);
-  ELSE
-    SELECT * INTO v_last FROM "Round" WHERE "projectId" = v_project.id ORDER BY number DESC LIMIT 1;
-    -- A reply closes the open round; a new receipt opens the next one.
-    IF v_replied IS NOT NULL AND v_last.id IS NOT NULL AND v_last."repliedAt" IS NULL AND v_replied >= v_last."receivedAt" THEN
-      UPDATE "Round" SET "repliedAt" = v_replied WHERE id = v_last.id;
-      INSERT INTO "ProjectEvent" ("projectId", kind, text, data, source, "actorUserId", "emailId")
-      VALUES (v_project.id, 'ROUND_REPLIED', format('تم الرد على الجولة %s بتاريخ %s', v_last.number, v_replied),
-              jsonb_build_object('number', v_last.number, 'repliedAt', v_replied), 'AGENT', v_agent, v_email_id);
-      v_last."repliedAt" := v_replied;
-    END IF;
-    IF v_received IS NOT NULL AND (v_last.id IS NULL OR (v_last."repliedAt" IS NOT NULL AND v_received >= v_last."repliedAt")) THEN
-      v_n := COALESCE(v_last.number, 0) + 1;
-      INSERT INTO "Round" ("projectId", number, "receivedAt") VALUES (v_project.id, v_n, v_received);
-      INSERT INTO "ProjectEvent" ("projectId", kind, text, data, source, "actorUserId", "emailId")
-      VALUES (v_project.id, 'ROUND_OPENED', format('ورد المشروع (الجولة %s) بتاريخ %s', v_n, v_received),
-              jsonb_build_object('number', v_n, 'receivedAt', v_received), 'AGENT', v_agent, v_email_id);
-    END IF;
-    IF v_status_id IS NOT NULL AND v_status_id <> v_project."statusId" THEN
-      SELECT "nameAr" INTO v_old_status FROM "Status" WHERE id = v_project."statusId";
-      INSERT INTO "ProjectEvent" ("projectId", kind, text, source, "actorUserId", "emailId")
-      VALUES (v_project.id, 'STATUS_CHANGED', format('تغيّرت الحالة من «%s» إلى «%s»', v_old_status, v_status_name), 'AGENT', v_agent, v_email_id);
-    END IF;
-    IF v_unit.id IS NOT NULL AND v_unit.id IS DISTINCT FROM v_project."orgUnitId" THEN
-      SELECT "nameAr" INTO v_old_unit FROM "OrgUnit" WHERE id = v_project."orgUnitId";
-      INSERT INTO "ProjectEvent" ("projectId", kind, text, data, source, "actorUserId", "emailId")
-      VALUES (v_project.id, 'TRANSFERRED',
-              CASE WHEN v_old_unit IS NULL THEN format('أُسند المشروع إلى «%s»', v_unit."nameAr") ELSE format('أُحيل المشروع من «%s» إلى «%s»', v_old_unit, v_unit."nameAr") END,
-              jsonb_build_object('from', (SELECT code FROM "OrgUnit" WHERE id = v_project."orgUnitId"), 'to', v_unit.code), 'AGENT', v_agent, v_email_id);
-    END IF;
-    UPDATE "Project" SET "statusId" = COALESCE(v_status_id, "statusId"), "orgUnitId" = COALESCE(v_unit.id, "orgUnitId"), "lastAction" = COALESCE(NULLIF(up->>'action', ''), "lastAction"),
-      "firstReceivedAt" = COALESCE("firstReceivedAt", v_received), "updatedAt" = now()
-    WHERE id = v_project.id;
-    v_ref := v_project.ref;
+  IF p_decision = 'dismiss' OR x->>'intent' = 'not_relevant' THEN
+    UPDATE "InboundEmail" SET status = 'DISMISSED', "reviewedAt" = now(), "finalExtraction" = x,
+      reason = COALESCE('استبعدها ' || NULLIF(p_reviewer, ''), 'استُبعدت من المراجعة') WHERE id = p_email_id;
+    RETURN jsonb_build_object('id', p_email_id, 'status', 'DISMISSED');
   END IF;
-
-  IF NULLIF(up->>'action', '') IS NOT NULL THEN
-    INSERT INTO "ProjectEvent" ("projectId", kind, text, source, "actorUserId", "emailId")
-    VALUES (v_project.id, 'ACTION', up->>'action', 'AGENT', v_agent, v_email_id);
-  END IF;
-  UPDATE "InboundEmail" SET status = 'APPLIED', reason = x->>'reason', "projectId" = v_project.id, "finalExtraction" = x WHERE id = v_email_id;
-  RETURN jsonb_build_object('id', v_email_id, 'status', 'APPLIED', 'projectRef', v_ref);
+  RETURN tracker_apply_extraction(p_email_id, x, 1, true, p_confidential, p_reviewer);
 END;
 $$;

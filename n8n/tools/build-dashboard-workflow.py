@@ -8,6 +8,7 @@ js = (root / 'dashboard/render.js').read_text()
 import secrets
 auth_js = (root / 'dashboard/auth.js').read_text()
 login_js = (root / 'dashboard/login.js').read_text()
+prep_js = (root / 'dashboard/prepare-review.js').read_text()
 def respond(name, pos, body, cookie):
     return {"parameters": {"respondWith": "text", "responseBody": body,
                            "options": {"responseHeaders": {"entries": [
@@ -31,26 +32,39 @@ nodes = [
                                                    "operator": {"type": "boolean", "operation": "true", "singleValue": True}}],
                                    "combinator": "and"}, "options": {}},
      "id": nid('if'), "name": "Signed in?", "type": "n8n-nodes-base.if", "typeVersion": 2.2, "position": [720, 400]},
+    {"parameters": {"conditions": {"options": {"caseSensitive": True, "leftValue": "", "typeValidation": "loose", "version": 2},
+                                   "conditions": [{"id": nid('cond-review'), "leftValue": "={{ $('Check login').first().json.reviewAllowed }}", "rightValue": "",
+                                                   "operator": {"type": "boolean", "operation": "true", "singleValue": True}}],
+                                   "combinator": "and"}, "options": {}},
+     "id": nid('if-review'), "name": "Review submitted?", "type": "n8n-nodes-base.if", "typeVersion": 2.2, "position": [960, 300]},
+    {"parameters": {"jsCode": prep_js}, "id": nid('prep'), "name": "Prepare review", "type": "n8n-nodes-base.code", "typeVersion": 2, "position": [1200, 160]},
+    {"parameters": {"operation": "executeQuery",
+                    "query": "SELECT tracker_review_email($1::int, $2::text, $3::jsonb, $4::boolean, $5::text) AS result;",
+                    "options": {"queryReplacement": "={{ [$json.id, $json.decision, $json.extraction, $json.confidential, $json.reviewer] }}"}},
+     "id": nid('pg-review'), "name": "Save review", "type": "n8n-nodes-base.postgres", "typeVersion": 2.5, "position": [1440, 160]},
     {"parameters": {"operation": "executeQuery", "query": sql, "options": {}},
-     "id": nid('pg'), "name": "Read tracker data", "type": "n8n-nodes-base.postgres", "typeVersion": 2.5, "position": [960, 300]},
-    {"parameters": {"jsCode": js}, "id": nid('code'), "name": "Build page", "type": "n8n-nodes-base.code", "typeVersion": 2, "position": [1200, 300]},
-    respond("Send page", [1440, 300], "={{ $json.html }}", "={{ $('Check login').first().json.setCookie }}"),
+     "id": nid('pg'), "name": "Read tracker data", "type": "n8n-nodes-base.postgres", "typeVersion": 2.5, "position": [1680, 300], "executeOnce": True},
+    {"parameters": {"jsCode": js}, "id": nid('code'), "name": "Build page", "type": "n8n-nodes-base.code", "typeVersion": 2, "position": [1920, 300]},
+    respond("Send page", [2160, 300], "={{ $json.html }}", "={{ $('Check login').first().json.setCookie }}"),
     {"parameters": {"jsCode": login_js}, "id": nid('login'), "name": "Login page", "type": "n8n-nodes-base.code", "typeVersion": 2, "position": [960, 520]},
     respond("Send login page", [1200, 520], "={{ $json.html }}", "={{ $('Check login').first().json.setCookie }}"),
     {"parameters": {"width": 660, "height": 330, "content":
-        "## لوحة المتابعة (عرض فقط) · Read-only dashboard\n"
+        "## لوحة المتابعة · Tracker dashboard\n"
         "1. **Login settings**: set your own `username` and `password` (replace CHANGE-ME). Anyone who can edit this workflow can see them.\n"
-        "2. **Read tracker data**: pick the *Legal tracker DB* Postgres credential.\n"
+        "2. **Read tracker data** and **Save review**: pick the *Legal tracker DB* Postgres credential.\n"
         "3. Save, then **Publish**. Signing in takes two requests, so use the **Production URL** of *Open dashboard*, not the Test URL.\n"
         "4. Open the Production URL in your browser and sign in. The session lasts `sessionHours`; «تسجيل الخروج» signs out.\n\n"
-        "Confidential projects and emails about them are never shown. Nothing is changed in the database."},
+        "Confidential projects and emails about them are never shown. The only change it makes is approving or dismissing held emails (section «بانتظار المراجعة»)."},
      "id": nid('note'), "name": "Notes", "type": "n8n-nodes-base.stickyNote", "typeVersion": 1, "position": [0, 0]},
 ]
 to = lambda n: {"node": n, "type": "main", "index": 0}
 conn = {"Open dashboard": {"main": [[to("Login settings")], [to("Login settings")]]},
         "Login settings": {"main": [[to("Check login")]]},
         "Check login": {"main": [[to("Signed in?")]]},
-        "Signed in?": {"main": [[to("Read tracker data")], [to("Login page")]]},
+        "Signed in?": {"main": [[to("Review submitted?")], [to("Login page")]]},
+        "Review submitted?": {"main": [[to("Prepare review")], [to("Read tracker data")]]},
+        "Prepare review": {"main": [[to("Save review")]]},
+        "Save review": {"main": [[to("Read tracker data")]]},
         "Read tracker data": {"main": [[to("Build page")]]},
         "Build page": {"main": [[to("Send page")]]},
         "Login page": {"main": [[to("Send login page")]]}}

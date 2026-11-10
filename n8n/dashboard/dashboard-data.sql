@@ -52,7 +52,10 @@ SELECT jsonb_build_object(
   -- Emails waiting for review, with what the model extracted. Possibly confidential ones show no details.
   'review', COALESCE((
     SELECT jsonb_agg(jsonb_build_object(
-      'receivedAt', e."receivedAt", 'from', e."fromAddress", 'reason', e.reason, 'confidence', e.confidence, 'intent', e.intent,
+      'id', e.id, 'receivedAt', e."receivedAt", 'from', e."fromAddress", 'reason', e.reason, 'confidence', e.confidence, 'intent', e.intent,
+      'typeCode', CASE WHEN hint THEN NULL ELSE e.extraction->'project'->>'typeCode' END,
+      'departmentCode', CASE WHEN hint THEN NULL ELSE e.extraction->'project'->>'departmentCode' END,
+      'statusCode', CASE WHEN hint THEN NULL ELSE e.extraction->'update'->>'statusCode' END,
       'hidden', hint,
       'subject', CASE WHEN hint THEN 'رسالة قد تكون سرية' ELSE e.subject END,
       'title', CASE WHEN hint THEN NULL ELSE e.extraction->'project'->>'title' END,
@@ -74,5 +77,14 @@ SELECT jsonb_build_object(
     LEFT JOIN "OrgUnit" u ON u.code = e.extraction->'project'->>'departmentCode'
     LEFT JOIN "Status" st ON st.code = e.extraction->'update'->>'statusCode'
     WHERE pp.id IS NULL OR NOT pp.confidential), '[]'::jsonb),
+  -- Choices for the review form.
+  'lists', jsonb_build_object(
+    'types', (SELECT jsonb_agg(jsonb_build_object('code', code, 'name', "nameAr", 'hasNature', "hasNature") ORDER BY "sortOrder") FROM "ProjectType"),
+    'statuses', (SELECT jsonb_agg(jsonb_build_object('code', code, 'name', "nameAr") ORDER BY "sortOrder") FROM "Status"),
+    'entities', (SELECT jsonb_agg("nameAr" ORDER BY "nameAr") FROM "Entity" WHERE active),
+    'departments', (SELECT jsonb_agg(jsonb_build_object('code', u.code, 'name', u."nameAr") ORDER BY u."sortOrder") FROM "OrgUnit" u WHERE u.active AND u.level <> 'GENERAL'),
+    'projects', COALESCE((SELECT jsonb_agg(jsonb_build_object('ref', p.ref, 'title', p.title) ORDER BY p."updatedAt" DESC)
+                          FROM "Project" p JOIN "Status" s ON s.id = p."statusId" WHERE NOT p.confidential AND s.holder <> 'CLOSED'), '[]'::jsonb)
+  ),
   'emailCounts', COALESCE((SELECT jsonb_object_agg(status, n) FROM (SELECT status::text, count(*) n FROM "InboundEmail" GROUP BY status) c), '{}'::jsonb)
 ) AS data;

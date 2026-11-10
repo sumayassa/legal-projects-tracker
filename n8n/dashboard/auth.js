@@ -47,8 +47,10 @@ function hmacHex(key, msg) {
 const same = (a, b) => { a = String(a); b = String(b); let d = a.length ^ b.length; for (let i = 0; i < Math.max(a.length, b.length); i++) d |= (a.charCodeAt(i) || 0) ^ (b.charCodeAt(i) || 0); return d === 0; };
 
 const headers = cfg.headers || {};
-const secure = String(headers['x-forwarded-proto'] || '').includes('https') || String(cfg.webhookUrl || '').startsWith('https');
-const cookieAttrs = `Path=/; HttpOnly; SameSite=Lax${secure ? '; Secure' : ''}`;
+// n8n serves webhook pages in a sandbox, so the page's own forms count as cross-site: the cookie must be
+// SameSite=None (which requires Secure, i.e. https; browsers also accept it on http://localhost).
+// Review forms carry a token derived from the secret, so other sites cannot submit them.
+const cookieAttrs = 'Path=/; HttpOnly; SameSite=None; Secure';
 const clear = `${COOKIE}=; Max-Age=0; ${cookieAttrs}`;
 const cookies = Object.fromEntries(String(headers.cookie || '').split(';').map((c) => c.trim().split('=')).filter((p) => p[0]).map(([k, ...v]) => [k, v.join('=')]));
 const user = String(cfg.username || '');
@@ -57,6 +59,7 @@ const issue = () => {
   const exp = Math.floor(Date.now() / 1000) + hours * 3600;
   return `${COOKIE}=${exp}.${hmacHex(cfg.sessionSecret, user + '.' + exp)}; Max-Age=${hours * 3600}; ${cookieAttrs}`;
 };
+const csrf = hmacHex(cfg.sessionSecret || '', 'csrf.' + user);
 const body = typeof cfg.body === 'object' && cfg.body ? cfg.body : {};
 const query = cfg.query || {};
 
@@ -65,7 +68,7 @@ if (!cfg.password || !cfg.sessionSecret || String(cfg.password).startsWith('CHAN
 }
 if (body.username !== undefined || body.password !== undefined) {
   if (same(String(body.username || '').trim(), user) && same(String(body.password || ''), cfg.password)) {
-    return [{ json: { ok: true, setCookie: issue() } }];
+    return [{ json: { ok: true, setCookie: issue(), csrf, reviewAllowed: false } }];
   }
   return [{ json: { ok: false, setCookie: clear, message: 'اسم المستخدم أو كلمة المرور غير صحيحة.' } }];
 }
@@ -75,6 +78,6 @@ if (query.logout !== undefined) return [{ json: { ok: false, setCookie: clear, m
 const tok = cookies[COOKIE] || '';
 const [exp, sig] = tok.split('.');
 if (exp && sig && Number(exp) > Date.now() / 1000 && same(sig, hmacHex(cfg.sessionSecret, user + '.' + exp))) {
-  return [{ json: { ok: true, setCookie: issue() } }];
+  return [{ json: { ok: true, setCookie: issue(), csrf, reviewAllowed: body.review !== undefined && same(String(body.csrf || ''), csrf) } }];
 }
 return [{ json: { ok: false, setCookie: clear, message: tok ? 'انتهت الجلسة، يرجى تسجيل الدخول مجدداً.' : '' } }];

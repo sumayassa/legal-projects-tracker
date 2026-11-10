@@ -70,6 +70,7 @@ If you ran an earlier `db/tracker-test-setup.sql`, run the matching upgrade once
 - `2026-11-09-departments.sql`: adds the legal office structure (الشؤون القانونية والتشريعات → sectors → departments) and each project's handling department, and updates the two test-mode functions.
 - `2026-11-09-sector-tree.sql` (`upgrade-2026-11-09-sector-tree.workflow.json`): lets an external sector have departments under it, for the «مع القطاع» drill-down. Run it after the departments upgrade.
 - `2026-11-09-retry-unreadable.sql` (`upgrade-2026-11-09-retry-unreadable.workflow.json`): emails whose model answer could not be read are tried again on the next run. Safe to run more than once.
+- `2026-11-10-review-from-dashboard.sql` (`upgrade-2026-11-10-review-from-dashboard.workflow.json`): the dashboard can approve, correct and dismiss held emails. Includes the retry change above. Safe to run more than once.
 
 Then re-import `mailbox-test-postgres.workflow.json`, since its prompt now lists the departments.
 
@@ -77,6 +78,6 @@ Then re-import `mailbox-test-postgres.workflow.json`, since its prompt now lists
 
 The workflow reads unread emails in one folder and marks them as read. Do not point it at your Inbox while testing: create a folder such as «Tracker test», run `find-mail-folders.workflow.json` to get its id, put that id in Config `folder`, and set `batchSize` to 1.
 
-## Read-only dashboard (before the front end exists)
+## Dashboard (before the front end exists)
 
-`dashboard.workflow.json` serves an Arabic dashboard page straight from the tracker database: waiting status with sector and department drill-down, response-target figures, projects by type, a searchable project list and the latest emails. Set your own user name and password in «Login settings», pick the tracker's Postgres credential on «Read tracker data», publish the workflow, and open the Production URL of «Open dashboard» (signing in takes two requests, so the Test URL is not enough). The page shows its own sign-in form and keeps a signed session cookie for `sessionHours`. Confidential projects and emails about them are never shown. The page is built from `dashboard/dashboard-data.sql` and `dashboard/render.js` together with `dashboard/auth.js` and `dashboard/login.js` by `tools/build-dashboard-workflow.py`.
+`dashboard.workflow.json` serves an Arabic dashboard page straight from the tracker database: waiting status with sector and department drill-down, response-target figures, projects by type, a searchable project list and the latest emails. Set your own user name and password in «Login settings», pick the tracker's Postgres credential on «Read tracker data», publish the workflow, and open the Production URL of «Open dashboard» (signing in takes two requests, so the Test URL is not enough). The page shows its own sign-in form and keeps a signed session cookie for `sessionHours`. Held emails («بانتظار المراجعة») can be corrected, approved or dismissed from the page; possibly confidential ones stay hidden until a reviewer confirms they are not. Confidential projects and emails about them are never shown. The page is built from `dashboard/dashboard-data.sql` and `dashboard/render.js` together with `dashboard/auth.js` and `dashboard/login.js` by `tools/build-dashboard-workflow.py`.
