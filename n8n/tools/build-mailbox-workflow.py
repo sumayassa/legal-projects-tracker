@@ -52,19 +52,25 @@ nodes = [
              {"name": "$filter", "value": "isRead eq false"},
              {"name": "$top", "value": "={{ " + CFG + ".batchSize }}"},
              {"name": "$orderby", "value": "receivedDateTime asc"},
-             {"name": "$select", "value": "id,subject,from,receivedDateTime,body,hasAttachments"}]},
+             {"name": "$select", "value": "id,subject,from,receivedDateTime,body,hasAttachments,webLink"}]},
           **headers(("Prefer", 'outlook.body-content-type="text"'))}),
     {"parameters": {"fieldToSplitOut": "value", "options": {}},
      "id": nid("One item per email"), "name": "One item per email", "type": "n8n-nodes-base.splitOut", "typeVersion": 1, "position": [1320, 300]},
+    http("Read attachment list", [1430, 120], "GET",
+         "={{ " + CFG + ".graphUrl }}/{{ " + CFG + ".mailbox }}/messages/{{ $json.id }}/attachments",
+         {**GRAPH_AUTH, "sendQuery": True, "queryParameters": {"parameters": [
+             # Names and sizes only: the files stay in Outlook and open from the email's link.
+             {"name": "$select", "value": "id,name,contentType,size,isInline"}]}}),
     code("Build model request", [1540, 300], r"""// One request per email. The prompt and JSON schema come from the tracker (Get prompt and lists).
 const ctx = $('Get prompt and lists').first().json;
 const cfg = $('Config').first().json;
-const m = $json;
+const m = $('One item per email').item.json;
+const files = ($json.value ?? []).filter((a) => !a.isInline).map((a) => a.name);
 const user = [
   `From: ${m.from?.emailAddress?.name ?? ''} <${m.from?.emailAddress?.address ?? ''}>`,
   `Date: ${m.receivedDateTime}`,
   `Subject: ${m.subject ?? ''}`,
-  `Attachments: ${m.hasAttachments ? 'yes' : 'no'}`,
+  `Attachments: ${files.length ? files.join(', ') : 'none'}`,
   '',
   String(m.body?.content ?? '').slice(0, 12000),
 ].join('\n');
@@ -102,6 +108,9 @@ try {
   error = 'Model answer is not valid JSON: ' + String(e.message ?? e).slice(0, 300)
     + (finish === 'length' ? ' (the model hit the maxTokens limit in «Ask DeepSeek»)' : '');
 }
+// Attachments stay in Outlook: keep the list (not inline signature images) and the link that opens the email.
+const files = ($('Read attachment list').item.json.value ?? []).filter((a) => !a.isInline)
+  .map((a) => ({ name: String(a.name ?? ''), contentType: String(a.contentType ?? ''), size: Number(a.size) || 0 }));
 const payload = {
   email: {
     messageId: m.id,
@@ -109,6 +118,8 @@ const payload = {
     subject: m.subject ?? '',
     receivedAt: m.receivedDateTime,
     bodyText: String(m.body?.content ?? '').slice(0, 20000),
+    webLink: m.webLink ?? null,
+    attachments: files,
   },
   model: cfg.llmModel,
 };

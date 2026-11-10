@@ -80,8 +80,13 @@ export class AgentService {
           subject: dto.email.subject,
           receivedAt: new Date(dto.email.receivedAt),
           bodyText: dto.email.bodyText?.slice(0, 20000),
+          webLink: dto.email.webLink ?? null,
+          attachments: dto.email.attachments?.map((a) => ({ name: a.name, contentType: a.contentType ?? '', size: a.size ?? 0 })),
           model: dto.model,
-          extraction: (dto.extraction ?? undefined) as Prisma.InputJsonValue | undefined,
+          // Stored as the model sent it, except per-field scores keep only valid numbers (empty fields have no key).
+          extraction: (dto.extraction && typeof dto.extraction === 'object'
+            ? { ...(dto.extraction as Record<string, unknown>), fieldConfidence: parsed.value?.fieldConfidence }
+            : dto.extraction ?? undefined) as Prisma.InputJsonValue | undefined,
           confidence: parsed.value?.confidence,
           intent: parsed.value?.intent,
           status: EmailStatus.PENDING_REVIEW,

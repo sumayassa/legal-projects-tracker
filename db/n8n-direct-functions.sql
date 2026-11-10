@@ -180,9 +180,16 @@ BEGIN
     END IF;
   END IF;
 
-  INSERT INTO "InboundEmail" ("messageId", "fromAddress", subject, "receivedAt", "bodyText", model, extraction, confidence, intent, status, reason)
+  INSERT INTO "InboundEmail" ("messageId", "fromAddress", subject, "receivedAt", "bodyText", "webLink", attachments, model, extraction, confidence, intent, status, reason)
   VALUES (em->>'messageId', COALESCE(em->>'from', ''), COALESCE(em->>'subject', ''), (em->>'receivedAt')::timestamptz,
-          left(em->>'bodyText', 20000), payload->>'model', x, CASE WHEN x IS NULL THEN NULL ELSE conf END, intent,
+          left(em->>'bodyText', 20000),
+          -- Attachments stay in Outlook: the link opens the email there, and only names and sizes are kept.
+          CASE WHEN em->>'webLink' ~ '^https://' THEN left(em->>'webLink', 2000) END,
+          (SELECT jsonb_agg(jsonb_build_object('name', left(a->>'name', 500), 'contentType', COALESCE(left(a->>'contentType', 200), ''),
+                                               'size', CASE WHEN jsonb_typeof(a->'size') = 'number' THEN (a->>'size')::bigint ELSE 0 END))
+             FROM jsonb_array_elements(CASE WHEN jsonb_typeof(em->'attachments') = 'array' THEN em->'attachments' ELSE '[]'::jsonb END) a
+            WHERE jsonb_typeof(a) = 'object' AND COALESCE(a->>'name', '') <> ''),
+          payload->>'model', x, CASE WHEN x IS NULL THEN NULL ELSE conf END, intent,
           'FAILED', COALESCE(payload->>'error', 'لا توجد مخرجات من النموذج'))
   RETURNING id INTO v_email_id;
   IF x IS NULL OR intent IS NULL OR intent NOT IN ('new_project', 'update_project', 'not_relevant') THEN

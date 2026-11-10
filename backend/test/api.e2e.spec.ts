@@ -359,5 +359,22 @@ describe.skipIf(!DB)('API', () => {
       expect(again.body).toMatchObject({ duplicate: true, status: 'IGNORED' });
       expect(await prisma.inboundEmail.count({ where: { messageId: 'm6r' } })).toBe(1);
     });
+
+    it('keeps the per-field certainty the model sends, without empty or invalid entries', async () => {
+      const x = { ...extraction({ intent: 'not_relevant' }), fieldConfidence: { intent: 0.9, matchRef: null, title: 1.5, typeCode: 'high', entityName: 0.4, other: 0.7 } };
+      await signed('post', '/api/agent/email-updates', { email: email('m7fc'), extraction: x }).expect(200);
+      const row = await prisma.inboundEmail.findUniqueOrThrow({ where: { messageId: 'm7fc' } });
+      expect((row.extraction as { fieldConfidence: unknown }).fieldConfidence).toEqual({ intent: 0.9, entityName: 0.4 });
+    });
+
+    it('keeps the Outlook link and the attachment list, and refuses a link that is not https', async () => {
+      const files = [{ name: 'مسودة القانون.docx', contentType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', size: 48213 }];
+      const webLink = 'https://outlook.office365.com/owa/?ItemID=AAk%3D&exvsurl=1&viewmodel=ReadMessageItem';
+      await signed('post', '/api/agent/email-updates', { email: { ...email('m8at'), webLink, attachments: files }, extraction: extraction({ intent: 'not_relevant' }) }).expect(200);
+      const row = await prisma.inboundEmail.findUniqueOrThrow({ where: { messageId: 'm8at' } });
+      expect(row.webLink).toBe(webLink);
+      expect(row.attachments).toEqual(files);
+      await signed('post', '/api/agent/email-updates', { email: { ...email('m8bad'), webLink: 'javascript:alert(1)' }, extraction: extraction({ intent: 'not_relevant' }) }).expect(400);
+    });
   });
 });

@@ -1,5 +1,12 @@
 import { Type } from 'class-transformer';
-import { IsISO8601, IsNotEmpty, IsObject, IsOptional, IsString, MaxLength, ValidateNested } from 'class-validator';
+import { ArrayMaxSize, IsArray, IsInt, IsISO8601, IsNotEmpty, IsObject, IsOptional, IsString, IsUrl, MaxLength, Min, ValidateNested } from 'class-validator';
+
+/** An attachment's name and size; the file itself stays in Outlook. */
+export class AttachmentMetaDto {
+  @IsString() @MaxLength(500) name: string;
+  @IsOptional() @IsString() @MaxLength(200) contentType?: string;
+  @IsOptional() @IsInt() @Min(0) size?: number;
+}
 
 export class EmailMetaDto {
   @IsString() @IsNotEmpty() @MaxLength(500) messageId: string;
@@ -7,6 +14,9 @@ export class EmailMetaDto {
   @IsString() @MaxLength(1000) subject: string;
   @IsISO8601() receivedAt: string;
   @IsOptional() @IsString() bodyText?: string;
+  /** Outlook on the web link that opens the email (and its attachments) for people with access to the mailbox. */
+  @IsOptional() @IsUrl({ protocols: ['https'], require_protocol: true }) @MaxLength(2000) webLink?: string | null;
+  @IsOptional() @IsArray() @ArrayMaxSize(100) @ValidateNested({ each: true }) @Type(() => AttachmentMetaDto) attachments?: AttachmentMetaDto[];
 }
 
 /** What n8n sends for each email it read. `extraction` is the model's JSON, checked by the service. */

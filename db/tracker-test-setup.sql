@@ -253,7 +253,9 @@ CREATE TABLE public."InboundEmail" (
     "projectId" integer,
     "reviewedById" integer,
     "reviewedAt" timestamp(3) without time zone,
-    "createdAt" timestamp(3) without time zone DEFAULT CURRENT_TIMESTAMP NOT NULL
+    "createdAt" timestamp(3) without time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
+    "webLink" text,
+    attachments jsonb
 );
 
 
@@ -1007,17 +1009,18 @@ INSERT INTO public."Status" VALUES (8, 'FINISHED', 'انتهى', 'CLOSED', 8);
 -- Data for Name: User; Type: TABLE DATA; Schema: public; Owner: -
 --
 
-INSERT INTO public."User" VALUES (1, NULL, 'agent@system.local', 'المساعد الذكي', 'ASSISTANT', true, '2026-11-10 05:59:28.835');
+INSERT INTO public."User" VALUES (1, NULL, 'agent@system.local', 'المساعد الذكي', 'ASSISTANT', true, '2026-11-10 07:13:42.207');
 
 
 --
 -- Data for Name: _prisma_migrations; Type: TABLE DATA; Schema: public; Owner: -
 --
 
-INSERT INTO public._prisma_migrations VALUES ('5d3d1e18-989b-448a-bce6-82dc5e075e46', 'efe475cfd673b24c69c372f6ccaea4ff334cbee95d11583eef807117b56381cc', '2026-11-10 05:59:28.127816+00', '20261105095210_init', NULL, NULL, '2026-11-10 05:59:28.087018+00', 1);
-INSERT INTO public._prisma_migrations VALUES ('b2b239c0-b97c-435d-99a9-c54974250b0b', 'e4406aa0fa3f7b5003327dfd00dd3cccb91a0e55844532d102220f235ae0a427', '2026-11-10 05:59:28.133877+00', '20261106053011_inbound_email', NULL, NULL, '2026-11-10 05:59:28.128201+00', 1);
-INSERT INTO public._prisma_migrations VALUES ('07ac0151-ebaf-4be0-b7a2-49af015e47c3', 'fa8744cee8124c093c830d879de39870931f2e5fca34b263ba5a00e52796ee5b', '2026-11-10 05:59:28.139922+00', '20261109094455_org_units', NULL, NULL, '2026-11-10 05:59:28.13427+00', 1);
-INSERT INTO public._prisma_migrations VALUES ('39e7a0a5-0b15-4484-a6d9-00b1360905eb', '3988e535b49fec62544fc4e265c9ca8a94061fbcd892f18f1b7971ea53161075', '2026-11-10 05:59:28.143046+00', '20261109100343_sector_tree', NULL, NULL, '2026-11-10 05:59:28.140539+00', 1);
+INSERT INTO public._prisma_migrations VALUES ('ea89e9de-8cdd-4fb0-9f93-b0cff826b56b', 'efe475cfd673b24c69c372f6ccaea4ff334cbee95d11583eef807117b56381cc', '2026-11-10 07:13:41.369525+00', '20261105095210_init', NULL, NULL, '2026-11-10 07:13:41.312031+00', 1);
+INSERT INTO public._prisma_migrations VALUES ('86009c9e-c0d6-4fe2-8827-441e88e240b4', 'e4406aa0fa3f7b5003327dfd00dd3cccb91a0e55844532d102220f235ae0a427', '2026-11-10 07:13:41.37752+00', '20261106053011_inbound_email', NULL, NULL, '2026-11-10 07:13:41.370172+00', 1);
+INSERT INTO public._prisma_migrations VALUES ('76c6c672-af6f-4cdd-9434-da8180cf9143', 'fa8744cee8124c093c830d879de39870931f2e5fca34b263ba5a00e52796ee5b', '2026-11-10 07:13:41.384495+00', '20261109094455_org_units', NULL, NULL, '2026-11-10 07:13:41.377944+00', 1);
+INSERT INTO public._prisma_migrations VALUES ('fc210fef-39ba-4c61-92dd-379354f19cf0', '3988e535b49fec62544fc4e265c9ca8a94061fbcd892f18f1b7971ea53161075', '2026-11-10 07:13:41.387668+00', '20261109100343_sector_tree', NULL, NULL, '2026-11-10 07:13:41.384934+00', 1);
+INSERT INTO public._prisma_migrations VALUES ('0643476f-91cc-45af-bd33-3aceb6ea37a9', 'ff9ba4a610709ceb62608db675e5dc545cc7e0bff30fa099aff0141be48c1260', '2026-11-10 07:13:41.390389+00', '20261110080000_email_outlook_link', NULL, NULL, '2026-11-10 07:13:41.388331+00', 1);
 
 
 --
@@ -1808,9 +1811,16 @@ BEGIN
     END IF;
   END IF;
 
-  INSERT INTO "InboundEmail" ("messageId", "fromAddress", subject, "receivedAt", "bodyText", model, extraction, confidence, intent, status, reason)
+  INSERT INTO "InboundEmail" ("messageId", "fromAddress", subject, "receivedAt", "bodyText", "webLink", attachments, model, extraction, confidence, intent, status, reason)
   VALUES (em->>'messageId', COALESCE(em->>'from', ''), COALESCE(em->>'subject', ''), (em->>'receivedAt')::timestamptz,
-          left(em->>'bodyText', 20000), payload->>'model', x, CASE WHEN x IS NULL THEN NULL ELSE conf END, intent,
+          left(em->>'bodyText', 20000),
+          -- Attachments stay in Outlook: the link opens the email there, and only names and sizes are kept.
+          CASE WHEN em->>'webLink' ~ '^https://' THEN left(em->>'webLink', 2000) END,
+          (SELECT jsonb_agg(jsonb_build_object('name', left(a->>'name', 500), 'contentType', COALESCE(left(a->>'contentType', 200), ''),
+                                               'size', CASE WHEN jsonb_typeof(a->'size') = 'number' THEN (a->>'size')::bigint ELSE 0 END))
+             FROM jsonb_array_elements(CASE WHEN jsonb_typeof(em->'attachments') = 'array' THEN em->'attachments' ELSE '[]'::jsonb END) a
+            WHERE jsonb_typeof(a) = 'object' AND COALESCE(a->>'name', '') <> ''),
+          payload->>'model', x, CASE WHEN x IS NULL THEN NULL ELSE conf END, intent,
           'FAILED', COALESCE(payload->>'error', 'لا توجد مخرجات من النموذج'))
   RETURNING id INTO v_email_id;
   IF x IS NULL OR intent IS NULL OR intent NOT IN ('new_project', 'update_project', 'not_relevant') THEN

@@ -281,6 +281,8 @@ model InboundEmail {
   subject         String
   receivedAt      DateTime
   bodyText        String?
+  webLink         String? /// opens the email in Outlook on the web; attachments are opened there
+  attachments     Json? /// [{ name, contentType, size }] of the email's files (not inline images)
   model           String?
   extraction      Json? /// what the model proposed
   finalExtraction Json? /// what was applied (differs when an assistant edited it)
