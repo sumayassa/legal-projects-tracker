@@ -4,7 +4,7 @@
  * from GET /api/agent/context on every run instead of keeping its own copy.
  */
 
-export const PROMPT_VERSION = '2026-11-09.1';
+export const PROMPT_VERSION = '2026-11-10.1';
 
 export type Intent = 'new_project' | 'update_project' | 'not_relevant';
 
@@ -87,7 +87,7 @@ export function systemPrompt(lists: PromptLists): string {
     '- update.repliedAt: YYYY-MM-DD when the email shows the office SENT its reply or comments.',
     '- update.statusCode: from STATUSES when the email clearly shows a new status (e.g. sent back to the entity → WITH_ENTITY; issued/published → ISSUED). null if unchanged.',
     '- update.action: one short Arabic sentence describing what happened (آخر إجراء).',
-    '- confidentialHint: true if the email says سري / confidential / restricted.',
+    '- confidentialHint: true ONLY when the subject or the main message marks THIS project or document as سري / سري للغاية / مقيد / confidential / restricted. Ignore standard email footers and disclaimers (e.g. "هذه الرسالة وأي مرفقات بها سرية", "This email and any attachments are confidential", legal notices under the signature); they appear on every email and are not a reason. false otherwise.',
     '- confidence: 0 to 1, your certainty about intent, matchRef and type together.',
     '- reason: one short Arabic sentence explaining your decision.',
     'Never invent dates, refs or entities. Use null when the email does not say.',

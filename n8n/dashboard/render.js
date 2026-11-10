@@ -87,6 +87,22 @@ const projectRows = projects.map((p) => {
 
 const EMAIL = { APPLIED: ['طُبّق', '#E6EFE9', '#3C7855'], PENDING_REVIEW: ['بانتظار المراجعة', '#FBF0DC', '#8A5A00'], IGNORED: ['غير متعلق', '#EEEEEE', '#555'], FAILED: ['تعذّرت القراءة', '#F8E3DC', '#B4441B'], DISMISSED: ['مستبعد', '#EEEEEE', '#555'] };
 const INTENT = { new_project: 'مشروع جديد', update_project: 'تحديث مشروع', not_relevant: 'غير متعلق' };
+// Emails waiting for review: what the model extracted, so an assistant can check it.
+const NATURE = { LEGISLATIVE: 'تشريعي', NON_LEGISLATIVE: 'غير تشريعي' };
+const review = D.review || [];
+const field = (label, v) => (v ? `<div><span class="small">${label}:</span> ${esc(v)}</div>` : '');
+const reviewCards = review.map((r) => {
+  const when = r.receivedAt ? new Date(r.receivedAt).toLocaleString('en-GB', { timeZone: 'Asia/Dubai', dateStyle: 'short', timeStyle: 'short' }) : '—';
+  const body = r.hidden
+    ? '<div class="small">قد تكون الرسالة سرية، لذلك لا تُعرض تفاصيلها هنا.</div>'
+    : field('النوع المقترح', INTENT[r.intent] + (r.matchRef ? ` (${r.matchRef})` : ''))
+      + field('الموضوع المستخرج', r.title) + field('نوع المشروع', [r.type, NATURE[r.nature]].filter(Boolean).join(' · '))
+      + field('الجهة', r.entity) + field('الإدارة المختصة', r.department) + field('الحالة', r.status)
+      + field('تاريخ الورود', r.receivedOn) + field('تاريخ الرد', r.repliedOn) + field('آخر إجراء', r.action) + field('تعليل النموذج', r.why);
+  return `<div class="rv"><div class="row"><b>${esc(r.subject)}</b><span class="small nowrap">${esc(when)}</span></div><div class="small">${esc(r.from)}${r.confidence != null ? ` · ثقة ${Math.round(r.confidence * 100)}%` : ''}</div>`
+    + `<div class="fields">${body}</div><div class="why">سبب الانتظار: ${esc(r.reason || '—')}</div></div>`;
+}).join('') || '<p class="empty">لا توجد رسائل بانتظار المراجعة</p>';
+
 const emailRows = emails.map((e) => {
   const [label, bg, fg] = EMAIL[e.status] || [e.status, '#eee', '#333'];
   const when = e.receivedAt ? new Date(e.receivedAt).toLocaleString('en-GB', { timeZone: 'Asia/Dubai', dateStyle: 'short', timeStyle: 'short' }) : '—';
@@ -119,7 +135,7 @@ table{width:100%;border-collapse:collapse;font-size:14px}th{background:#F1EEE6;c
 .warn{color:var(--warn)}.empty{text-align:center;color:var(--muted);padding:24px}.chip{display:inline-block;padding:1px 10px;border-radius:999px;font-size:12.5px;white-space:nowrap}
 .scroll{overflow-x:auto}.tools{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px}.tools input,.tools select{font:inherit;padding:6px 10px;border:1px solid var(--line);border-radius:8px;min-height:40px;background:#fff}
 .tools input{flex:1;min-width:200px}td details summary{cursor:pointer}.detail{margin-top:6px;font-size:13px;color:#424242}.detail ul{margin:4px 0;padding-inline-start:18px}
-.note{font-size:12.5px;color:var(--muted)}.top{display:flex;justify-content:space-between;align-items:center;gap:12px}.out{color:#fff;font-size:13.5px;border:1px solid #5C7A92;border-radius:8px;padding:6px 12px;text-decoration:none;white-space:nowrap}.out:hover{background:#0F3049}
+.note{font-size:12.5px;color:var(--muted)}.rvs{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(360px,100%),1fr));gap:12px}.rv{border:1px solid var(--line);border-inline-start:4px solid #C9A04A;border-radius:10px;padding:12px 14px}.rv .row{align-items:flex-start}.fields{margin-top:8px;font-size:14px;display:flex;flex-direction:column;gap:2px}.why{margin-top:8px;font-size:12.5px;color:#8A5A00;background:#FBF0DC;border-radius:6px;padding:4px 8px}.top{display:flex;justify-content:space-between;align-items:center;gap:12px}.out{color:#fff;font-size:13.5px;border:1px solid #5C7A92;border-radius:8px;padding:6px 12px;text-decoration:none;white-space:nowrap}.out:hover{background:#0F3049}
 @media (max-width:700px){table.cards thead{display:none}table.cards tr{display:block;border-top:1px solid var(--line);padding:10px 0}table.cards td{display:block;border:none;padding:2px 4px;text-align:start}table.cards td[data-l]::before{content:attr(data-l) ": ";color:var(--muted);font-size:12.5px}table.cards td.ref{font-size:15px}}
 </style></head><body>
 <header><div class="in"><div class="top"><h1>لوحة متابعة المشاريع التشريعية</h1><a class="out" href="?logout=1">تسجيل الخروج</a></div><div class="small">نسخة تجريبية للعرض فقط · بيانات ${esc(day(D.today))} · المشاريع السرية غير معروضة</div></div></header>
@@ -135,6 +151,7 @@ ${tile('الرد ضمن المؤشر', repliedWithTarget.length ? Math.round((wi
 <section class="card"><h2>المشاريع</h2><p class="sub">اضغط على عنوان المشروع لعرض الجولات وآخر إجراء.</p>
 <div class="tools"><input id="q" type="search" placeholder="بحث بالمرجع أو العنوان أو الجهة"><select id="h"><option value="">كل الحالات</option><option value="OPEN">المفتوحة</option>${[...HOLDERS, ['CLOSED', 'منجز']].map(([k, l]) => `<option value="${k}">${l}</option>`).join('')}</select></div>
 <div class="scroll"><table class="cards"><thead><tr><th>المرجع</th><th>الموضوع</th><th>النوع</th><th>الحالة</th><th>الجهة</th><th>الإدارة / القطاع</th><th class="num">العمر (يوم)</th><th>مدة الجولة الحالية</th></tr></thead><tbody>${projectRows}</tbody></table></div></section>
+<section class="card"><h2>بانتظار المراجعة</h2><p class="sub">ما استخرجه النموذج من كل رسالة لم تُطبّق تلقائياً. الاعتماد أو التعديل يكون من شاشة المراجعة في التطبيق لاحقاً.</p><div class="rvs">${reviewCards}</div></section>
 <section class="card"><h2>آخر الرسائل الواردة</h2><p class="sub">طُبّق ${ec.APPLIED || 0} · بانتظار المراجعة ${ec.PENDING_REVIEW || 0} · غير متعلق ${ec.IGNORED || 0} · تعذّرت القراءة ${ec.FAILED || 0}</p>
 <div class="scroll"><table class="cards"><thead><tr><th>الوقت</th><th>الموضوع</th><th>النتيجة</th><th>التصنيف</th><th>المشروع</th><th>السبب</th></tr></thead><tbody>${emailRows}</tbody></table></div></section>
 <p class="note">مدة الجولة بأيام العمل بعد تاريخ الورود حتى الرد أو اليوم، دون السبت والأحد والعطل الرسمية.</p>

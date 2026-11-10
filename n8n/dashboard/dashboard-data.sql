@@ -49,5 +49,30 @@ SELECT jsonb_build_object(
     FROM (SELECT * FROM "InboundEmail" ORDER BY id DESC LIMIT 40) e
     LEFT JOIN "Project" pp ON pp.id = e."projectId"
     WHERE pp.id IS NULL OR NOT pp.confidential), '[]'::jsonb),
+  -- Emails waiting for review, with what the model extracted. Possibly confidential ones show no details.
+  'review', COALESCE((
+    SELECT jsonb_agg(jsonb_build_object(
+      'receivedAt', e."receivedAt", 'from', e."fromAddress", 'reason', e.reason, 'confidence', e.confidence, 'intent', e.intent,
+      'hidden', hint,
+      'subject', CASE WHEN hint THEN 'رسالة قد تكون سرية' ELSE e.subject END,
+      'title', CASE WHEN hint THEN NULL ELSE e.extraction->'project'->>'title' END,
+      'type', CASE WHEN hint THEN NULL ELSE COALESCE(t."nameAr", e.extraction->'project'->>'typeCode') END,
+      'nature', CASE WHEN hint THEN NULL ELSE e.extraction->'project'->>'nature' END,
+      'entity', CASE WHEN hint THEN NULL ELSE e.extraction->'project'->>'entityName' END,
+      'department', CASE WHEN hint THEN NULL ELSE COALESCE(u."nameAr", e.extraction->'project'->>'departmentCode') END,
+      'status', CASE WHEN hint THEN NULL ELSE COALESCE(st."nameAr", e.extraction->'update'->>'statusCode') END,
+      'receivedOn', CASE WHEN hint THEN NULL ELSE e.extraction->'update'->>'receivedAt' END,
+      'repliedOn', CASE WHEN hint THEN NULL ELSE e.extraction->'update'->>'repliedAt' END,
+      'action', CASE WHEN hint THEN NULL ELSE e.extraction->'update'->>'action' END,
+      'matchRef', CASE WHEN hint THEN NULL ELSE e.extraction->>'matchRef' END,
+      'why', CASE WHEN hint THEN NULL ELSE e.extraction->>'reason' END
+    ) ORDER BY e."receivedAt" DESC)
+    FROM (SELECT x.*, COALESCE(x.extraction->'confidentialHint' = 'true'::jsonb, false) AS hint
+          FROM "InboundEmail" x WHERE x.status = 'PENDING_REVIEW' ORDER BY x.id DESC LIMIT 50) e
+    LEFT JOIN "Project" pp ON pp.id = e."projectId"
+    LEFT JOIN "ProjectType" t ON t.code = e.extraction->'project'->>'typeCode'
+    LEFT JOIN "OrgUnit" u ON u.code = e.extraction->'project'->>'departmentCode'
+    LEFT JOIN "Status" st ON st.code = e.extraction->'update'->>'statusCode'
+    WHERE pp.id IS NULL OR NOT pp.confidential), '[]'::jsonb),
   'emailCounts', COALESCE((SELECT jsonb_object_agg(status, n) FROM (SELECT status::text, count(*) n FROM "InboundEmail" GROUP BY status) c), '{}'::jsonb)
 ) AS data;
