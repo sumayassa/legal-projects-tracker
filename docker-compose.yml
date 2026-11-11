@@ -1,0 +1,29 @@
+# Local and single-server setup. For production, point DATABASE_URL at your existing PostgreSQL
+# (see db/init.sql) and remove the `db` service.
+services:
+  db:
+    image: postgres:16
+    environment:
+      POSTGRES_USER: legal_tracker
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-change-me}
+      POSTGRES_DB: legal_tracker
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U legal_tracker"]
+      interval: 5s
+      retries: 10
+
+  api:
+    build: ./backend
+    env_file: ./backend/.env
+    environment:
+      DATABASE_URL: postgresql://legal_tracker:${DB_PASSWORD:-change-me}@db:5432/legal_tracker
+    ports:
+      - "4000:4000"
+    depends_on:
+      db:
+        condition: service_healthy
+
+volumes:
+  pgdata:

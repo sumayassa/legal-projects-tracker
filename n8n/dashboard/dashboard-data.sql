@@ -1,0 +1,90 @@
+-- Read-only data for the quick n8n dashboard. Confidential projects, and emails about them, are left out:
+-- the page has no per-person sign-in, so it shows only what every viewer may see.
+WITH today AS (SELECT (now() AT TIME ZONE 'Asia/Dubai')::date AS d),
+proj AS (
+  SELECT p.id, p.ref, p.title, p.nature, p."firstReceivedAt", p."lastAction", p."updatedAt", p."typeId",
+         t."nameAr" AS type_name, t.code AS type_code, s."nameAr" AS status_name, s.holder::text AS holder,
+         en."nameAr" AS entity,
+         CASE WHEN u.level = 'DEPARTMENT' THEN u."nameAr" END AS office_dept,
+         CASE WHEN u.level = 'DEPARTMENT' THEN pu."nameAr" WHEN u.level = 'SECTOR' THEN u."nameAr" END AS office_sector,
+         CASE WHEN sc.level = 'DEPARTMENT' THEN sc."nameAr" END AS ext_dept,
+         CASE WHEN sc.level = 'DEPARTMENT' THEN sp."nameAr" ELSE sc."nameAr" END AS ext_sector
+  FROM "Project" p
+  JOIN "ProjectType" t ON t.id = p."typeId"
+  JOIN "Status" s ON s.id = p."statusId"
+  LEFT JOIN "Entity" en ON en.id = p."entityId"
+  LEFT JOIN "OrgUnit" u ON u.id = p."orgUnitId"
+  LEFT JOIN "OrgUnit" pu ON pu.id = u."parentId"
+  LEFT JOIN "Sector" sc ON sc.id = p."sectorId"
+  LEFT JOIN "Sector" sp ON sp.id = sc."parentId"
+  WHERE NOT p.confidential
+),
+rounds AS (
+  SELECT r."projectId", r.number, r."receivedAt", r."repliedAt",
+         COALESCE((SELECT "workingDays" FROM "SlaRule" x WHERE x."typeId" = pr."typeId" AND x.nature = pr.nature),
+                  (SELECT "workingDays" FROM "SlaRule" x WHERE x."typeId" = pr."typeId" AND x.nature IS NULL)) AS target,
+         (SELECT count(*) FROM generate_series(r."receivedAt" + 1, COALESCE(r."repliedAt", (SELECT d FROM today)), interval '1 day') g
+           WHERE extract(isodow FROM g) NOT IN (6, 7) AND g::date NOT IN (SELECT date FROM "Holiday"))::int AS working_days
+  FROM "Round" r JOIN proj pr ON pr.id = r."projectId"
+)
+SELECT jsonb_build_object(
+  'today', (SELECT d FROM today),
+  'generatedAt', now(),
+  'projects', COALESCE((
+    SELECT jsonb_agg(jsonb_build_object(
+      'ref', p.ref, 'title', p.title, 'type', p.type_name, 'typeCode', p.type_code, 'status', p.status_name, 'holder', p.holder,
+      'entity', p.entity, 'officeSector', p.office_sector, 'officeDept', p.office_dept, 'extSector', p.ext_sector, 'extDept', p.ext_dept,
+      'firstReceivedAt', p."firstReceivedAt", 'ageDays', (SELECT d FROM today) - p."firstReceivedAt",
+      'lastAction', p."lastAction", 'updatedAt', p."updatedAt",
+      'rounds', COALESCE((SELECT jsonb_agg(jsonb_build_object('n', r.number, 'received', r."receivedAt", 'replied', r."repliedAt",
+                                   'workingDays', r.working_days, 'target', r.target) ORDER BY r.number)
+                          FROM rounds r WHERE r."projectId" = p.id), '[]'::jsonb)
+    ) ORDER BY p."updatedAt" DESC) FROM proj p), '[]'::jsonb),
+  'emails', COALESCE((
+    SELECT jsonb_agg(jsonb_build_object(
+      'receivedAt', e."receivedAt", 'from', e."fromAddress",
+      'subject', CASE WHEN e.extraction->'confidentialHint' = 'true'::jsonb THEN 'رسالة قد تكون سرية' ELSE e.subject END,
+      'status', e.status::text, 'intent', e.intent, 'confidence', e.confidence, 'reason', e.reason, 'ref', pp.ref
+    ) ORDER BY e.id DESC)
+    FROM (SELECT * FROM "InboundEmail" ORDER BY id DESC LIMIT 40) e
+    LEFT JOIN "Project" pp ON pp.id = e."projectId"
+    WHERE pp.id IS NULL OR NOT pp.confidential), '[]'::jsonb),
+  -- Emails waiting for review, with what the model extracted. Possibly confidential ones show no details.
+  'review', COALESCE((
+    SELECT jsonb_agg(jsonb_build_object(
+      'id', e.id, 'receivedAt', e."receivedAt", 'from', e."fromAddress", 'reason', e.reason, 'confidence', e.confidence, 'intent', e.intent,
+      'typeCode', CASE WHEN hint THEN NULL ELSE e.extraction->'project'->>'typeCode' END,
+      'departmentCode', CASE WHEN hint THEN NULL ELSE e.extraction->'project'->>'departmentCode' END,
+      'statusCode', CASE WHEN hint THEN NULL ELSE e.extraction->'update'->>'statusCode' END,
+      'hidden', hint,
+      'subject', CASE WHEN hint THEN 'رسالة قد تكون سرية' ELSE e.subject END,
+      'title', CASE WHEN hint THEN NULL ELSE e.extraction->'project'->>'title' END,
+      'type', CASE WHEN hint THEN NULL ELSE COALESCE(t."nameAr", e.extraction->'project'->>'typeCode') END,
+      'nature', CASE WHEN hint THEN NULL ELSE e.extraction->'project'->>'nature' END,
+      'entity', CASE WHEN hint THEN NULL ELSE e.extraction->'project'->>'entityName' END,
+      'department', CASE WHEN hint THEN NULL ELSE COALESCE(u."nameAr", e.extraction->'project'->>'departmentCode') END,
+      'status', CASE WHEN hint THEN NULL ELSE COALESCE(st."nameAr", e.extraction->'update'->>'statusCode') END,
+      'receivedOn', CASE WHEN hint THEN NULL ELSE e.extraction->'update'->>'receivedAt' END,
+      'repliedOn', CASE WHEN hint THEN NULL ELSE e.extraction->'update'->>'repliedAt' END,
+      'action', CASE WHEN hint THEN NULL ELSE e.extraction->'update'->>'action' END,
+      'matchRef', CASE WHEN hint THEN NULL ELSE e.extraction->>'matchRef' END,
+      'why', CASE WHEN hint THEN NULL ELSE e.extraction->>'reason' END
+    ) ORDER BY e."receivedAt" DESC)
+    FROM (SELECT x.*, COALESCE(x.extraction->'confidentialHint' = 'true'::jsonb, false) AS hint
+          FROM "InboundEmail" x WHERE x.status = 'PENDING_REVIEW' ORDER BY x.id DESC LIMIT 50) e
+    LEFT JOIN "Project" pp ON pp.id = e."projectId"
+    LEFT JOIN "ProjectType" t ON t.code = e.extraction->'project'->>'typeCode'
+    LEFT JOIN "OrgUnit" u ON u.code = e.extraction->'project'->>'departmentCode'
+    LEFT JOIN "Status" st ON st.code = e.extraction->'update'->>'statusCode'
+    WHERE pp.id IS NULL OR NOT pp.confidential), '[]'::jsonb),
+  -- Choices for the review form.
+  'lists', jsonb_build_object(
+    'types', (SELECT jsonb_agg(jsonb_build_object('code', code, 'name', "nameAr", 'hasNature', "hasNature") ORDER BY "sortOrder") FROM "ProjectType"),
+    'statuses', (SELECT jsonb_agg(jsonb_build_object('code', code, 'name', "nameAr") ORDER BY "sortOrder") FROM "Status"),
+    'entities', (SELECT jsonb_agg("nameAr" ORDER BY "nameAr") FROM "Entity" WHERE active),
+    'departments', (SELECT jsonb_agg(jsonb_build_object('code', u.code, 'name', u."nameAr") ORDER BY u."sortOrder") FROM "OrgUnit" u WHERE u.active AND u.level <> 'GENERAL'),
+    'projects', COALESCE((SELECT jsonb_agg(jsonb_build_object('ref', p.ref, 'title', p.title) ORDER BY p."updatedAt" DESC)
+                          FROM "Project" p JOIN "Status" s ON s.id = p."statusId" WHERE NOT p.confidential AND s.holder <> 'CLOSED'), '[]'::jsonb)
+  ),
+  'emailCounts', COALESCE((SELECT jsonb_object_agg(status, n) FROM (SELECT status::text, count(*) n FROM "InboundEmail" GROUP BY status) c), '{}'::jsonb)
+) AS data;

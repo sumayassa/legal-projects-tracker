@@ -1,0 +1,63 @@
+{
+  "name": "Legal tracker · database upgrade 2026-11-09 (external sector departments, run once)",
+  "nodes": [
+    {
+      "parameters": {},
+      "id": "7d5469e7-adc7-5b8c-8213-ee1b7d42cfed",
+      "name": "Start",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "-- Upgrade for tracker databases created before the external-sector change (9 Nov 2026, second upgrade).\n-- Lets an external sector have departments under it, for the «مع القطاع» drill-down.\n-- Run ONCE, after 2026-11-09-departments.sql. New databases do not need this: db/tracker-test-setup.sql includes it.\n\nSET search_path = public;\n\n-- CreateEnum\nCREATE TYPE \"SectorLevel\" AS ENUM ('SECTOR', 'DEPARTMENT');\n\n-- AlterTable\nALTER TABLE \"Sector\" ADD COLUMN     \"level\" \"SectorLevel\" NOT NULL DEFAULT 'SECTOR',\nADD COLUMN     \"parentId\" INTEGER,\nADD COLUMN     \"sortOrder\" INTEGER NOT NULL DEFAULT 0;\n\n-- AddForeignKey\nALTER TABLE \"Sector\" ADD CONSTRAINT \"Sector_parentId_fkey\" FOREIGN KEY (\"parentId\") REFERENCES \"Sector\"(\"id\") ON DELETE SET NULL ON UPDATE CASCADE;\n\nINSERT INTO _prisma_migrations (id, checksum, finished_at, migration_name, logs, rolled_back_at, started_at, applied_steps_count)\nVALUES ('163d79be-d9e7-40e2-bb2d-acfdc2bdb00e', '3988e535b49fec62544fc4e265c9ca8a94061fbcd892f18f1b7971ea53161075', now(), '20261109100343_sector_tree', NULL, NULL, now(), 1);\n",
+        "options": {}
+      },
+      "id": "e74ded7e-8f4d-5e01-b4b1-8a344ff53211",
+      "name": "Add sector departments",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [
+        240,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "width": 460,
+        "height": 220,
+        "content": "## Run once\nFor a tracker database created before this change. Run the departments upgrade first, then this one. Pick the tracker's Postgres credential and click Execute workflow."
+      },
+      "id": "4ce23d8a-858f-5bb7-891a-d5fff2e23cf3",
+      "name": "Notes",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        0,
+        -280
+      ]
+    }
+  ],
+  "connections": {
+    "Start": {
+      "main": [
+        [
+          {
+            "node": "Add sector departments",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {}
+}

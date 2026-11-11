@@ -1,0 +1,30 @@
+import { Module } from '@nestjs/common';
+import { APP_GUARD } from '@nestjs/core';
+import { AdminController } from './admin/admin.controller';
+import { AgentController, ReviewController } from './agent/agent.controller';
+import { AgentService } from './agent/agent.service';
+import { AuditService } from './audit/audit.service';
+import { AuthGuard } from './auth/auth.guard';
+import { CalendarService } from './common/calendar.service';
+import { APP_CONFIG, loadConfig } from './config';
+import { DashboardController } from './dashboard/dashboard.controller';
+import { DashboardService } from './dashboard/dashboard.service';
+import { LookupsController } from './lookups/lookups.controller';
+import { PrismaService } from './prisma/prisma.service';
+import { ProjectsController } from './projects/projects.controller';
+import { ProjectsService } from './projects/projects.service';
+
+@Module({
+  controllers: [ProjectsController, DashboardController, LookupsController, AdminController, AgentController, ReviewController],
+  providers: [
+    { provide: APP_CONFIG, useFactory: () => loadConfig() },
+    PrismaService,
+    AuditService,
+    CalendarService,
+    ProjectsService,
+    DashboardService,
+    AgentService,
+    { provide: APP_GUARD, useClass: AuthGuard },
+  ],
+})
+export class AppModule {}

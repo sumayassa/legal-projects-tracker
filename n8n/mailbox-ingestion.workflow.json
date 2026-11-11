@@ -1,0 +1,654 @@
+{
+  "name": "Legal tracker · mailbox ingestion",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "minutes",
+              "minutesInterval": 10
+            }
+          ]
+        }
+      },
+      "id": "68599af0-d233-57e2-aded-88e51075cd5f",
+      "name": "Every 10 minutes",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "manual",
+        "assignments": {
+          "assignments": [
+            {
+              "id": "18fb420d-6f2e-58f4-9768-d0d562689ea3",
+              "name": "backendUrl",
+              "value": "https://legal-tracker.example.gov.ae",
+              "type": "string"
+            },
+            {
+              "id": "3aab4b15-4bae-586f-9c84-5660502b4bde",
+              "name": "agentSecret",
+              "value": "PASTE-AGENT_WEBHOOK_SECRET-HERE",
+              "type": "string"
+            },
+            {
+              "id": "f22fe7bd-a9f8-5882-aa19-d9a7c9d6e455",
+              "name": "graphUrl",
+              "value": "https://graph.microsoft.com/v1.0",
+              "type": "string"
+            },
+            {
+              "id": "2f577de5-a3a9-504f-aa90-02189564cc1f",
+              "name": "mailbox",
+              "value": "me",
+              "type": "string"
+            },
+            {
+              "id": "e0f11adb-b4c4-52f2-bde6-aec48c47e33e",
+              "name": "folder",
+              "value": "inbox",
+              "type": "string"
+            },
+            {
+              "id": "c5d43b57-0fa5-59b6-a5ff-e0f80f80759f",
+              "name": "batchSize",
+              "value": "10",
+              "type": "string"
+            },
+            {
+              "id": "81803d2b-e0f5-5281-b060-4f7e0c7d2b6d",
+              "name": "llmModel",
+              "value": "deepseek-ai/DeepSeek-V4.1-Flash",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "e5027936-4fb7-510e-8dcc-f7cdae6df703",
+      "name": "Config",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        220,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "return [{ json: { ts: String(Math.floor(Date.now() / 1000)) } }];"
+      },
+      "id": "862a7000-130c-5ad3-9187-04814906eda8",
+      "name": "Context timestamp",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        440,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "action": "hmac",
+        "type": "SHA256",
+        "value": "={{ $json.ts }}.",
+        "dataPropertyName": "signature",
+        "secret": "={{ $('Config').first().json.agentSecret }}",
+        "encoding": "hex"
+      },
+      "id": "725938f5-b34c-59ec-bbca-35f65e2fb04b",
+      "name": "Sign context request",
+      "type": "n8n-nodes-base.crypto",
+      "typeVersion": 1,
+      "position": [
+        660,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "={{ $('Config').first().json.backendUrl }}/api/agent/context",
+        "options": {
+          "timeout": 120000,
+          "batching": {
+            "batch": {
+              "batchSize": 1,
+              "batchInterval": 1000
+            }
+          }
+        },
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "x-agent-timestamp",
+              "value": "={{ $json.ts }}"
+            },
+            {
+              "name": "x-agent-signature",
+              "value": "={{ $json.signature }}"
+            }
+          ]
+        }
+      },
+      "id": "5aa561be-42cd-521b-8c31-5d4d28d366b7",
+      "name": "Get prompt and lists",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        880,
+        300
+      ],
+      "retryOnFail": true,
+      "maxTries": 4,
+      "waitBetweenTries": 5000
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "={{ $('Config').first().json.graphUrl }}/{{ $('Config').first().json.mailbox }}/mailFolders/{{ $('Config').first().json.folder }}/messages",
+        "options": {
+          "timeout": 120000,
+          "batching": {
+            "batch": {
+              "batchSize": 1,
+              "batchInterval": 1000
+            }
+          }
+        },
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "microsoftOutlookOAuth2Api",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "$filter",
+              "value": "isRead eq false"
+            },
+            {
+              "name": "$top",
+              "value": "={{ $('Config').first().json.batchSize }}"
+            },
+            {
+              "name": "$orderby",
+              "value": "receivedDateTime asc"
+            },
+            {
+              "name": "$select",
+              "value": "id,subject,from,toRecipients,ccRecipients,receivedDateTime,body,hasAttachments,webLink"
+            }
+          ]
+        },
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Prefer",
+              "value": "outlook.body-content-type=\"text\""
+            }
+          ]
+        }
+      },
+      "id": "58e01b0c-5b25-53df-b7cb-de9753bba0e3",
+      "name": "Read unread emails",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1100,
+        300
+      ],
+      "retryOnFail": true,
+      "maxTries": 4,
+      "waitBetweenTries": 5000
+    },
+    {
+      "parameters": {
+        "fieldToSplitOut": "value",
+        "options": {}
+      },
+      "id": "0f29782d-12fb-5a6c-952e-22f3444604e6",
+      "name": "One item per email",
+      "type": "n8n-nodes-base.splitOut",
+      "typeVersion": 1,
+      "position": [
+        1320,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "={{ $('Config').first().json.graphUrl }}/{{ $('Config').first().json.mailbox }}/messages/{{ $json.id }}/attachments",
+        "options": {
+          "timeout": 120000,
+          "batching": {
+            "batch": {
+              "batchSize": 1,
+              "batchInterval": 1000
+            }
+          }
+        },
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "microsoftOutlookOAuth2Api",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "$select",
+              "value": "id,name,contentType,size,isInline"
+            }
+          ]
+        }
+      },
+      "id": "3fc98405-cb4f-5725-b335-4845c3093cf8",
+      "name": "Read attachment list",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1430,
+        120
+      ],
+      "retryOnFail": true,
+      "maxTries": 4,
+      "waitBetweenTries": 5000
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "={{ $('Config').first().json.graphUrl }}/{{ $('Config').first().json.mailbox }}/messages/{{ $('One item per email').item.json.id }}/attachments",
+        "options": {
+          "timeout": 120000,
+          "batching": {
+            "batch": {
+              "batchSize": 1,
+              "batchInterval": 1000
+            }
+          }
+        },
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "microsoftOutlookOAuth2Api",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "$select",
+              "value": "id,name"
+            },
+            {
+              "name": "$expand",
+              "value": "microsoft.graph.itemattachment/item"
+            }
+          ]
+        },
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Prefer",
+              "value": "outlook.body-content-type=\"text\""
+            }
+          ]
+        }
+      },
+      "id": "11524b61-5069-5522-b2ed-b287597e0796",
+      "name": "Read attached emails",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1540,
+        120
+      ],
+      "retryOnFail": true,
+      "maxTries": 4,
+      "waitBetweenTries": 5000,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "// One request per email. The prompt and JSON schema come from the tracker (Get prompt and lists).\nconst ctx = $('Get prompt and lists').first().json;\nconst cfg = $('Config').first().json;\nconst m = $('One item per email').item.json;\nconst files = ($('Read attachment list').item.json.value ?? []).filter((a) => !a.isInline).map((a) => a.name);\n// Emails attached to this one (Outlook item attachments) are read as part of it.\nconst strip = (s) => String(s ?? '').replace(/<style[\\s\\S]*?<\\/style>/gi, '').replace(/<[^>]+>/g, ' ').replace(/&nbsp;/g, ' ')\n  .replace(/[ \\t]+/g, ' ').replace(/\\n\\s*\\n+/g, '\\n' + '\\n').trim();\nconst attached = ($json.value ?? []).map((a) => a.item)\n  .filter((it) => it && typeof it === 'object' && !/event|contact|task/i.test(String(it['@odata.type'] ?? '')))\n  .map((it, i) => [`--- Attached email ${i + 1} ---`, `From: ${it.from?.emailAddress?.name ?? ''} <${it.from?.emailAddress?.address ?? ''}>`,\n    `Date: ${it.sentDateTime ?? it.receivedDateTime ?? ''}`, `Subject: ${it.subject ?? ''}`, '', strip(it.body?.content).slice(0, 6000)].join('\\n'));\nconst attachedText = attached.join('\\n' + '\\n').slice(0, 9000);\nconst user = [\n  `From: ${m.from?.emailAddress?.name ?? ''} <${m.from?.emailAddress?.address ?? ''}>`,\n  `Date: ${m.receivedDateTime}`,\n  `Subject: ${m.subject ?? ''}`,\n  `Attachments: ${files.length ? files.join(', ') : 'none'}`,\n  '',\n  String(m.body?.content ?? '').slice(0, attachedText ? 9000 : 12000),\n  ...(attachedText ? ['', attachedText] : []),\n].join('\\n');\n// SGLang gets plain JSON mode from the OpenAI node, so the schema is spelled out in the prompt.\nconst schema = ctx.responseFormat?.json_schema?.schema;\nreturn { json: {\n  system: ctx.systemPrompt + (schema ? '\\n\\nAnswer with one JSON object only, matching this JSON schema:\\n' + JSON.stringify(schema) : ''),\n  user,\n  attachedText,\n} };"
+      },
+      "id": "903a7967-7314-546f-849c-ce778dbd6cc2",
+      "name": "Build model request",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1540,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "text",
+        "operation": "message",
+        "modelId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "={{ $('Config').first().json.llmModel }}"
+        },
+        "messages": {
+          "values": [
+            {
+              "role": "system",
+              "content": "={{ $json.system }}"
+            },
+            {
+              "content": "={{ $json.user }}"
+            }
+          ]
+        },
+        "simplify": false,
+        "jsonOutput": true,
+        "options": {
+          "temperature": 0,
+          "maxTokens": 16384
+        }
+      },
+      "id": "775374ba-835b-5d59-9e01-1e950f8ed6d9",
+      "name": "Ask DeepSeek",
+      "type": "@n8n/n8n-nodes-langchain.openAi",
+      "typeVersion": 1.8,
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
+      "position": [
+        1760,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "// Reads the model's JSON and builds the exact body that is signed and sent.\nconst m = $('One item per email').item.json;\nconst cfg = $('Config').first().json;\nlet extraction = null, error = null, diag = '';\ntry {\n  // Full model response (Simplify Output off), so the reasoning and token counts are visible when something goes wrong.\n  const msg = $json.message ?? $json.choices?.[0]?.message ?? {};\n  const content = msg.content ?? '';\n  const finish = $json.finish_reason ?? $json.choices?.[0]?.finish_reason ?? '';\n  const reasoning = String(msg.reasoning_content ?? msg.reasoning ?? '');\n  const usage = $json.usage ?? {};\n  diag = ` [finish: ${finish || '?'}, output tokens: ${usage.completion_tokens ?? '?'}, input tokens: ${usage.prompt_tokens ?? '?'}, reasoning: ${reasoning.length} characters]`;\n  // The last JSON object in the text that has an intent (the model may wrap it in text, fences or its reasoning).\n  const pick = (t) => {\n    t = String(t).replace(/<think>[\\s\\S]*?<\\/think>/g, '');\n    const end = t.lastIndexOf('}');\n    for (let s = t.lastIndexOf('{', end), n = 0; s >= 0 && n < 200; s = t.lastIndexOf('{', s - 1), n++) {\n      try { const o = JSON.parse(t.slice(s, end + 1)); if (o && typeof o === 'object' && o.intent) return o; } catch (e) { /* keep looking */ }\n    }\n    return null;\n  };\n  if (typeof content === 'object' && content !== null) extraction = content;\n  // An empty answer whose reasoning already ends with the JSON (the model ran out of room) is still used.\n  else extraction = pick(content) ?? (String(content).trim() ? null : pick(reasoning));\n  if (!extraction) throw new Error(String(content).trim() ? 'no JSON object in the answer' : 'empty answer');\n} catch (e) {\n  const finish = $json.finish_reason ?? $json.choices?.[0]?.finish_reason ?? '';\n  error = 'Model answer is not valid JSON: ' + String(e.message ?? e).slice(0, 300)\n    + (finish === 'length' ? ' (the model hit the maxTokens limit in «Ask DeepSeek»)' : '') + diag;\n}\n// Attachments stay in Outlook: keep the list (not inline signature images) and the link that opens the email.\nconst files = ($('Read attachment list').item.json.value ?? []).filter((a) => !a.isInline)\n  .map((a) => ({ name: String(a.name ?? ''), contentType: String(a.contentType ?? ''), size: Number(a.size) || 0 }));\nconst payload = {\n  email: {\n    messageId: m.id,\n    from: m.from?.emailAddress?.address ?? '',\n    subject: m.subject ?? '',\n    receivedAt: m.receivedDateTime,\n    bodyText: (String(m.body?.content ?? '') + ($('Build model request').item.json.attachedText ? '\\n\\n' + $('Build model request').item.json.attachedText : '')).slice(0, 20000),\n    webLink: m.webLink ?? null,\n    attachments: files,\n    // Who else is on the email: team members among them are put on the project.\n    recipients: [...(m.toRecipients ?? []).map((r) => ({ kind: 'to', r })), ...(m.ccRecipients ?? []).map((r) => ({ kind: 'cc', r }))]\n      .map(({ kind, r }) => ({ kind, address: String(r.emailAddress?.address ?? ''), name: String(r.emailAddress?.name ?? '') }))\n      .filter((r) => r.address.includes('@')),\n  },\n  model: cfg.llmModel,\n};\nif (extraction) payload.extraction = extraction; else payload.error = error;\nconst body = JSON.stringify(payload);\nconst ts = String(Math.floor(Date.now() / 1000));\nreturn { json: { messageId: m.id, ts, body, toSign: ts + '.' + body } };"
+      },
+      "id": "a86a8d03-76a0-55de-a79d-a94bb539784e",
+      "name": "Prepare tracker update",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1980,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "action": "hmac",
+        "type": "SHA256",
+        "value": "={{ $json.toSign }}",
+        "dataPropertyName": "signature",
+        "secret": "={{ $('Config').first().json.agentSecret }}",
+        "encoding": "hex"
+      },
+      "id": "b443cd59-f645-5457-95f7-472cac776e2e",
+      "name": "Sign update",
+      "type": "n8n-nodes-base.crypto",
+      "typeVersion": 1,
+      "position": [
+        2200,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $('Config').first().json.backendUrl }}/api/agent/email-updates",
+        "options": {
+          "timeout": 120000,
+          "batching": {
+            "batch": {
+              "batchSize": 1,
+              "batchInterval": 1000
+            }
+          }
+        },
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "x-agent-timestamp",
+              "value": "={{ $json.ts }}"
+            },
+            {
+              "name": "x-agent-signature",
+              "value": "={{ $json.signature }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "raw",
+        "rawContentType": "application/json",
+        "body": "={{ $json.body }}"
+      },
+      "id": "d83c08b3-39de-5752-8c33-4ad570c5da43",
+      "name": "Send to tracker",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2420,
+        300
+      ],
+      "retryOnFail": true,
+      "maxTries": 4,
+      "waitBetweenTries": 5000
+    },
+    {
+      "parameters": {
+        "method": "PATCH",
+        "url": "={{ $('Config').first().json.graphUrl }}/{{ $('Config').first().json.mailbox }}/messages/{{ $('Prepare tracker update').item.json.messageId }}",
+        "options": {
+          "timeout": 120000,
+          "batching": {
+            "batch": {
+              "batchSize": 1,
+              "batchInterval": 1000
+            }
+          }
+        },
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "microsoftOutlookOAuth2Api",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "{\"isRead\": true}"
+      },
+      "id": "bf769ee8-a54e-54e1-b123-a49a09ae5bbf",
+      "name": "Mark email as read",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2640,
+        300
+      ],
+      "retryOnFail": true,
+      "maxTries": 4,
+      "waitBetweenTries": 5000
+    },
+    {
+      "parameters": {
+        "width": 760,
+        "height": 560,
+        "content": "## متتبع المشاريع القانونية: قراءة البريد\n**Setup (once)**\n1. **Config** node: set `backendUrl`, `agentSecret` (same value as `AGENT_WEBHOOK_SECRET` in the tracker's .env) and `llmModel`. `mailbox` = `me` when the Outlook credential is signed in as the tracker mailbox, or `users/<address>` for a shared mailbox.\n2. **Read unread emails** and **Mark email as read**: pick your Microsoft Outlook OAuth2 credential (needs Mail.ReadWrite, plus Mail.ReadWrite.Shared for a shared mailbox).\n3. **Ask DeepSeek** (OpenAI node): pick an *OpenAI* credential whose **Base URL** is your SGLang address ending in `/v1` (e.g. `http://sglang.internal:30000/v1`) and whose API key is the SGLang key (any text if SGLang has none).\n4. Run once with **Execute workflow**, then activate.\n\n**What it does**: every 10 minutes it reads up to `batchSize` unread emails, asks DeepSeek to extract the update (prompt and lists come from the tracker), sends it signed to the tracker, then marks the email as read. The tracker applies confident updates and puts the rest in the review queue. If a step fails the email stays unread and is retried next run; the tracker ignores repeats."
+      },
+      "id": "97c18133-f8ad-52cb-a78e-9fd4d057cebb",
+      "name": "Notes",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        0,
+        -320
+      ]
+    }
+  ],
+  "connections": {
+    "Every 10 minutes": {
+      "main": [
+        [
+          {
+            "node": "Config",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Config": {
+      "main": [
+        [
+          {
+            "node": "Context timestamp",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Context timestamp": {
+      "main": [
+        [
+          {
+            "node": "Sign context request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Sign context request": {
+      "main": [
+        [
+          {
+            "node": "Get prompt and lists",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get prompt and lists": {
+      "main": [
+        [
+          {
+            "node": "Read unread emails",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read unread emails": {
+      "main": [
+        [
+          {
+            "node": "One item per email",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "One item per email": {
+      "main": [
+        [
+          {
+            "node": "Read attachment list",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read attachment list": {
+      "main": [
+        [
+          {
+            "node": "Read attached emails",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read attached emails": {
+      "main": [
+        [
+          {
+            "node": "Build model request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build model request": {
+      "main": [
+        [
+          {
+            "node": "Ask DeepSeek",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ask DeepSeek": {
+      "main": [
+        [
+          {
+            "node": "Prepare tracker update",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare tracker update": {
+      "main": [
+        [
+          {
+            "node": "Sign update",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Sign update": {
+      "main": [
+        [
+          {
+            "node": "Send to tracker",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send to tracker": {
+      "main": [
+        [
+          {
+            "node": "Mark email as read",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "saveManualExecutions": true
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": false
+  }
+}

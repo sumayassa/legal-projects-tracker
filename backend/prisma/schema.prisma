@@ -1,0 +1,335 @@
+// Legal projects tracker — database schema.
+// All user-facing names are Arabic (nameAr). Codes are stable English keys used by the code.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  EXECUTIVE // read only
+  ASSISTANT // read and edit
+  ADMIN // edit, manage lists, holidays and target rules
+}
+
+/// Where an open project is waiting; drives the "حالة الانتظار حسب الجهة" chart.
+enum Holder {
+  OFFICE
+  ENTITY
+  SECTOR
+  STOPPED
+  CLOSED
+}
+
+/// Only relevant for the decree and decision types that have a 5-working-day target when non-legislative.
+enum Nature {
+  LEGISLATIVE
+  NON_LEGISLATIVE
+}
+
+enum EventSource {
+  USER
+  AGENT
+  SYSTEM
+}
+
+enum EventKind {
+  CREATED
+  STATUS_CHANGED
+  ACTION
+  ROUND_OPENED
+  ROUND_REPLIED
+  FIELD_EDITED
+  ACCESS_CHANGED
+  TRANSFERRED // moved to another department inside the legal office
+  TEAM_CHANGED // project team members or lead changed
+}
+
+model User {
+  id          Int      @id @default(autoincrement())
+  entraOid    String?  @unique /// Microsoft Entra object id
+  email       String   @unique
+  displayName String
+  role        Role     @default(EXECUTIVE)
+  active      Boolean  @default(true)
+  createdAt   DateTime @default(now())
+
+  teamMember TeamMember?
+  access     ProjectAccess[] @relation("AccessUser")
+  grants     ProjectAccess[] @relation("AccessGrantedBy")
+  events     ProjectEvent[]
+  audit      AuditLog[]
+  reviewed   InboundEmail[]  @relation("EmailReviewer")
+}
+
+model ProjectType {
+  id        Int     @id @default(autoincrement())
+  code      String  @unique
+  nameAr    String  @unique
+  /// A = legislative layout (11 columns), B = meetings, C = studies / innovative solutions
+  layout    String
+  refPrefix String  @unique
+  sortOrder Int
+  /// true for Emiri decrees, Chairman decisions and Executive Council decisions (nature decides the target)
+  hasNature Boolean @default(false)
+
+  projects Project[]
+  slaRules SlaRule[]
+}
+
+model Status {
+  id        Int    @id @default(autoincrement())
+  code      String @unique
+  nameAr    String @unique
+  holder    Holder
+  sortOrder Int
+
+  projects Project[]
+}
+
+enum OrgLevel {
+  GENERAL // الشؤون القانونية والتشريعات
+  SECTOR // قطاع
+  DEPARTMENT // إدارة
+}
+
+/// The legal office's own structure: general department → sectors → departments.
+/// Not to be confused with Sector, which is the external government sector a project may be waiting with.
+model OrgUnit {
+  id           Int          @id @default(autoincrement())
+  code         String       @unique
+  nameAr       String       @unique
+  level        OrgLevel
+  parentId     Int?
+  parent       OrgUnit?     @relation("OrgTree", fields: [parentId], references: [id])
+  children     OrgUnit[]    @relation("OrgTree")
+  sortOrder    Int
+  active       Boolean      @default(true)
+  projects     Project[]
+  /// Head of the department: assigned to a project from an email when nobody on the email is a team member.
+  leadMemberId Int?
+  leadMember   TeamMember?  @relation("UnitLead", fields: [leadMemberId], references: [id], onDelete: SetNull)
+  members      TeamMember[] @relation("UnitMembers")
+}
+
+model Channel {
+  id       Int       @id @default(autoincrement())
+  nameAr   String    @unique
+  active   Boolean   @default(true)
+  projects Project[]
+}
+
+model Entity {
+  id       Int       @id @default(autoincrement())
+  nameAr   String    @unique
+  active   Boolean   @default(true)
+  projects Project[]
+}
+
+enum SectorLevel {
+  SECTOR
+  DEPARTMENT
+}
+
+/// External government sectors a project may be waiting with («مع القطاع»), and the departments
+/// under them. A project points at the most specific one known (a department, or the sector itself).
+model Sector {
+  id        Int         @id @default(autoincrement())
+  nameAr    String      @unique
+  level     SectorLevel @default(SECTOR)
+  parentId  Int?
+  parent    Sector?     @relation("SectorTree", fields: [parentId], references: [id])
+  children  Sector[]    @relation("SectorTree")
+  sortOrder Int         @default(0)
+  active    Boolean     @default(true)
+  projects  Project[]
+}
+
+model TeamMember {
+  id        Int             @id @default(autoincrement())
+  nameAr    String          @unique
+  email     String?         @unique
+  /// Other ways the name is written in emails (short form, English), used to find the member in the email text.
+  aliases   String[]        @default([])
+  userId    Int?            @unique
+  user      User?           @relation(fields: [userId], references: [id])
+  orgUnitId Int?
+  orgUnit   OrgUnit?        @relation("UnitMembers", fields: [orgUnitId], references: [id])
+  active    Boolean         @default(true)
+  members   ProjectMember[]
+  leads     OrgUnit[]       @relation("UnitLead")
+}
+
+model Project {
+  id              Int         @id @default(autoincrement())
+  ref             String      @unique /// e.g. ق-2026-0012
+  title           String
+  typeId          Int
+  type            ProjectType @relation(fields: [typeId], references: [id])
+  statusId        Int
+  status          Status      @relation(fields: [statusId], references: [id])
+  entityId        Int?
+  entity          Entity?     @relation(fields: [entityId], references: [id])
+  sectorId        Int?
+  sector          Sector?     @relation(fields: [sectorId], references: [id])
+  channelId       Int?
+  channel         Channel?    @relation(fields: [channelId], references: [id])
+  /// The department (or sector) inside the legal office that handles the project.
+  orgUnitId       Int?
+  orgUnit         OrgUnit?    @relation(fields: [orgUnitId], references: [id])
+  nature          Nature?
+  firstReceivedAt DateTime?   @db.Date
+  targetDate      DateTime?   @db.Date
+  lastAction      String?
+  confidential    Boolean     @default(false)
+  /// Fields specific to layouts B and C (meeting outputs, the innovative solution, DG approval...)
+  extra           Json?
+  createdAt       DateTime    @default(now())
+  updatedAt       DateTime    @updatedAt
+
+  members ProjectMember[]
+  access  ProjectAccess[]
+  rounds  Round[]
+  events  ProjectEvent[]
+  emails  InboundEmail[]
+
+  @@index([statusId])
+  @@index([typeId])
+  @@index([entityId])
+  @@index([orgUnitId])
+}
+
+model ProjectMember {
+  projectId    Int
+  project      Project    @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  teamMemberId Int
+  teamMember   TeamMember @relation(fields: [teamMemberId], references: [id])
+  isLead       Boolean    @default(false)
+
+  @@id([projectId, teamMemberId])
+}
+
+/// Access list for confidential projects. Ignored while the project is not confidential.
+model ProjectAccess {
+  projectId   Int
+  project     Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  userId      Int
+  user        User     @relation("AccessUser", fields: [userId], references: [id])
+  grantedById Int?
+  grantedBy   User?    @relation("AccessGrantedBy", fields: [grantedById], references: [id])
+  grantedAt   DateTime @default(now())
+
+  @@id([projectId, userId])
+}
+
+/// One round = the office receives the draft (receivedAt) and replies (repliedAt).
+/// Replaces the packed "جميع/ تاريخ الورود" and "جميع/ تاريخ الرد" cells.
+model Round {
+  id         Int       @id @default(autoincrement())
+  projectId  Int
+  project    Project   @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  number     Int
+  receivedAt DateTime  @db.Date
+  repliedAt  DateTime? @db.Date
+  note       String?
+
+  @@unique([projectId, number])
+}
+
+model ProjectEvent {
+  id          Int         @id @default(autoincrement())
+  projectId   Int
+  project     Project     @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  kind        EventKind
+  text        String
+  data        Json?
+  source      EventSource @default(USER)
+  actorUserId Int?
+  actor       User?       @relation(fields: [actorUserId], references: [id])
+  emailId     Int?
+  createdAt   DateTime    @default(now())
+
+  @@index([projectId, createdAt])
+}
+
+/// Official holidays, excluded from working-day counts (weekends are excluded by WEEKEND_DAYS).
+model Holiday {
+  date   DateTime @id @db.Date
+  nameAr String
+}
+
+/// Response-time target (مؤشر مدة الرد) in working days per round.
+/// The most specific matching rule wins: type + nature, then type alone.
+model SlaRule {
+  id          Int         @id @default(autoincrement())
+  typeId      Int
+  type        ProjectType @relation(fields: [typeId], references: [id])
+  nature      Nature?
+  workingDays Int
+
+  @@unique([typeId, nature])
+}
+
+enum EmailStatus {
+  APPLIED // applied automatically or after review
+  PENDING_REVIEW // waiting for an assistant in the review queue
+  IGNORED // not about a project
+  FAILED // could not be read or applied; shown in the review queue
+  DISMISSED // an assistant decided not to apply it
+}
+
+/// Every email the n8n workflow reads, with the model's extraction and what happened to it.
+/// Feeds the review queue and the agent quality tracker.
+model InboundEmail {
+  id              Int         @id @default(autoincrement())
+  messageId       String      @unique /// Microsoft Graph message id; makes ingestion idempotent
+  fromAddress     String
+  subject         String
+  receivedAt      DateTime
+  bodyText        String?
+  webLink         String? /// opens the email in Outlook on the web; attachments are opened there
+  attachments     Json? /// [{ name, contentType, size }] of the email's files (not inline images)
+  recipients      Json? /// [{ address, name, kind: to | cc }]; with fromAddress, used to put team members on the project
+  model           String?
+  extraction      Json? /// what the model proposed
+  finalExtraction Json? /// what was applied (differs when an assistant edited it)
+  edited          Boolean     @default(false)
+  confidence      Float?
+  intent          String?
+  status          EmailStatus
+  reason          String?
+  projectId       Int?
+  project         Project?    @relation(fields: [projectId], references: [id], onDelete: SetNull)
+  reviewedById    Int?
+  reviewedBy      User?       @relation("EmailReviewer", fields: [reviewedById], references: [id])
+  reviewedAt      DateTime?
+  createdAt       DateTime    @default(now())
+
+  @@index([status, createdAt])
+}
+
+model RefCounter {
+  prefix String
+  year   Int
+  last   Int
+
+  @@id([prefix, year])
+}
+
+model AuditLog {
+  id       Int      @id @default(autoincrement())
+  userId   Int?
+  user     User?    @relation(fields: [userId], references: [id])
+  action   String
+  entity   String
+  entityId String
+  before   Json?
+  after    Json?
+  at       DateTime @default(now())
+
+  @@index([entity, entityId])
+}

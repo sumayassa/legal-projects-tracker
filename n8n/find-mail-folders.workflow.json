@@ -1,0 +1,148 @@
+{
+  "name": "Legal tracker: find mail folder ids",
+  "nodes": [
+    {
+      "parameters": {},
+      "id": "434de2db-6346-55ff-b2dd-2f77d58f7d11",
+      "name": "Run",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "https://graph.microsoft.com/v1.0/me/mailFolders",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "microsoftOutlookOAuth2Api",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "$top",
+              "value": "100"
+            },
+            {
+              "name": "$select",
+              "value": "id,displayName,unreadItemCount,totalItemCount"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "1bff9ad4-481c-56ca-946a-a3b818c49ba1",
+      "name": "Top-level folders",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        240,
+        200
+      ]
+    },
+    {
+      "parameters": {
+        "fieldToSplitOut": "value",
+        "options": {}
+      },
+      "id": "24b37a4b-a2ca-54c3-b655-00e3d68a0919",
+      "name": "List top-level",
+      "type": "n8n-nodes-base.splitOut",
+      "typeVersion": 1,
+      "position": [
+        480,
+        200
+      ]
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "https://graph.microsoft.com/v1.0/me/mailFolders/inbox/childFolders",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "microsoftOutlookOAuth2Api",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "$top",
+              "value": "100"
+            },
+            {
+              "name": "$select",
+              "value": "id,displayName,unreadItemCount,totalItemCount"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "1272c8a9-5167-51a5-9f49-1e88d44dc0fa",
+      "name": "Folders under Inbox",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        240,
+        420
+      ]
+    },
+    {
+      "parameters": {
+        "fieldToSplitOut": "value",
+        "options": {}
+      },
+      "id": "075bbab4-8782-522f-9faa-e05f1b35fe51",
+      "name": "List under Inbox",
+      "type": "n8n-nodes-base.splitOut",
+      "typeVersion": 1,
+      "position": [
+        480,
+        420
+      ]
+    }
+  ],
+  "connections": {
+    "Run": {
+      "main": [
+        [
+          {
+            "node": "Top-level folders",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Folders under Inbox",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Top-level folders": {
+      "main": [
+        [
+          {
+            "node": "List top-level",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Folders under Inbox": {
+      "main": [
+        [
+          {
+            "node": "List under Inbox",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {}
+}
