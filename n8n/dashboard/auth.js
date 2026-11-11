@@ -81,6 +81,6 @@ if (exp && sig && Number(exp) > Date.now() / 1000 && same(sig, hmacHex(cfg.sessi
   const csrfOk = same(String(body.csrf || ''), csrf);
   // A chat question is read-only but calls the model, so it also needs the page's csrf value.
   const question = typeof body.ask === 'string' && csrfOk ? body.ask.trim().slice(0, 500) : '';
-  return [{ json: { ok: true, setCookie: issue(), csrf, reviewAllowed: body.review !== undefined && csrfOk, question } }];
+  return [{ json: { ok: true, setCookie: issue(), csrf, reviewAllowed: (body.review !== undefined || body.team_action !== undefined) && csrfOk, question } }];
 }
 return [{ json: { ok: false, setCookie: clear, message: tok ? 'انتهت الجلسة، يرجى تسجيل الدخول مجدداً.' : '' } }];

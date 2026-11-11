@@ -20,7 +20,15 @@ const AR_MONTHS = ['يناير', 'فبراير', 'مارس', 'أبريل', 'ما
 const when = (v) => { if (!v) return '—'; const d = new Date(new Date(v).getTime() + 4 * 3600e3); const hh = String(d.getUTCHours()).padStart(2, '0'), mm = String(d.getUTCMinutes()).padStart(2, '0'); return `${d.getUTCDate()} ${AR_MONTHS[d.getUTCMonth()]} ${d.getUTCFullYear()}، ${hh}:${mm}`; };
 const href = (params) => '?' + Object.entries(params).filter(([, v]) => v !== undefined && v !== null && v !== '').map(([k, v]) => `${k}=${encodeURIComponent(v)}`).join('&');
 
-const VIEW = ['projects', 'review', 'project'].includes(Q.view) ? Q.view : 'main';
+const VIEW = ['projects', 'review', 'project', 'team'].includes(Q.view) ? Q.view : 'main';
+// Result of a team change posted from this page (team page or project page), shown as a message.
+const teamFlash = () => {
+  let r = null;
+  try { r = $('Save review').first().json.result; } catch (e) { return ''; }
+  if (!r || r.ok === undefined) return '';
+  if (!r.ok) return `<div class="flash err">لم يُحفظ: ${esc(r.error || 'خطأ غير معروف')}</div>`;
+  return `<div class="flash ok">${r.changed === false ? 'لم يتغير شيء' : 'تم الحفظ'}</div>`;
+};
 const NAV_ON = VIEW === 'project' ? 'projects' : VIEW;
 const TODAY = String(D.today || new Date().toISOString().slice(0, 10)).slice(0, 10);
 const YEAR = TODAY.slice(0, 4);
@@ -100,12 +108,13 @@ const ICON = {
   main: '<rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/>',
   projects: '<path d="M4 6h16M4 12h16M4 18h10"/>',
   review: '<path d="M4 6l8 6 8-6"/><rect x="3" y="5" width="18" height="14" rx="2"/>',
+  team: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0M16 4.5a3.5 3.5 0 0 1 0 7M18 14a6.5 6.5 0 0 1 3.5 6"/>',
 };
 const navLink = (id, label, badge) => `<a class="${NAV_ON === id ? 'on' : ''}" href="${href({ view: id === 'main' ? '' : id })}"${VIEW === id ? ' aria-current="page"' : ''}><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">${ICON[id]}</svg><span>${label}</span>${badge ? `<span class="badge">${badge}</span>` : ''}</a>`;
 const nav = `<nav class="nav" aria-label="القائمة الرئيسية"><div class="stick">
   <div class="brand"><div class="bt">متتبع المشاريع القانونية</div><div class="bs">الشؤون القانونية والتشريعات</div></div>
   <input type="checkbox" id="menu" class="menu-t"><label for="menu" class="menu-b"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>القائمة${review.length ? `<span class="badge">${review.length}</span>` : ''}</label>
-  <div class="links">${navLink('main', 'لوحة المتابعة')}${navLink('projects', 'المشاريع')}${navLink('review', 'قائمة المراجعة', review.length || '')}</div>
+  <div class="links">${navLink('main', 'لوحة المتابعة')}${navLink('projects', 'المشاريع')}${navLink('review', 'قائمة المراجعة', review.length || '')}${navLink('team', 'فريق العمل')}</div>
   <div class="who"><div class="wn">${esc(USER)}</div><a href="?logout=1">تسجيل الخروج</a></div>
 </div></nav>`;
 
@@ -235,6 +244,9 @@ details.chat[open] .cx{display:flex;width:40px;height:40px;align-items:center;ju
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
 main{padding-bottom:96px!important}
 @media (max-width:860px){details.chat{left:16px;bottom:16px}}
+/* Team */
+table.tedit{margin-top:8px}table.tedit td{vertical-align:middle;padding:6px 10px}table.tedit input[type=checkbox],table.tedit input[type=radio]{width:20px;height:20px}
+tr.off td{color:var(--muted)}
 /* Review queue */
 .rvwrap{display:flex;flex-wrap:wrap;gap:16px;align-items:flex-start}
 .rvlist{flex:1 1 300px;max-width:100%;display:flex;flex-direction:column;gap:10px}
@@ -636,10 +648,22 @@ function projectView() {
     ${row('طريق الورود', esc(p.channel || '—'))}
     ${row('تاريخ الورود لأول مرة', esc(dAr(p.firstReceivedAt)), p.ageDays != null ? `عمر المشروع ${dayWord(p.ageDays)}` : '')}
   </div></section>`;
-  const team = `<section class="card"><h2 class="h2">الفريق والسرية</h2><div class="grp">
+  // Team: shown, and changed with plain form controls (tick members, pick the lead). Saved with tracker_set_project_team.
+  const members = (LISTS.team || []).filter((m) => m.active || (p.team || []).some((t) => t.id === m.id));
+  const inTeam = new Set((p.team || []).map((t) => t.id));
+  const leadId = ((p.team || []).find((t) => t.lead) || {}).id;
+  const editor = members.length ? `<details class="more" style="margin-top:8px"${teamFlash() ? ' open' : ''}><summary>تعديل الفريق</summary>
+      <form method="post" action="${href({ view: 'project', ref: p.ref, back: Q.back })}"><input type="hidden" name="team_action" value="team"><input type="hidden" name="project_id" value="${p.id}"><input type="hidden" name="csrf" value="${esc(CSRF)}">
+      <table class="tedit"><thead><tr><th>العضو</th><th class="num">في الفريق</th><th class="num">رئيس الفريق</th></tr></thead><tbody>
+      ${members.map((m) => `<tr><td>${esc(m.name)}<div class="small">${esc(m.unitName || 'بلا إدارة')}${m.deptLead ? ' · رئيس الإدارة' : ''}${m.active ? '' : ' · غير نشط'}</div></td><td class="num"><input type="checkbox" name="members" value="${m.id}" aria-label="${esc(m.name)} في الفريق"${inTeam.has(m.id) ? ' checked' : ''}></td><td class="num"><input type="radio" name="lead" value="${m.id}" aria-label="${esc(m.name)} رئيس الفريق"${m.id === leadId ? ' checked' : ''}></td></tr>`).join('')}
+      <tr><td>بلا رئيس</td><td></td><td class="num"><input type="radio" name="lead" value="" aria-label="بلا رئيس"${leadId ? '' : ' checked'}></td></tr></tbody></table>
+      <div class="actions" style="margin-top:10px"><button class="btn primary">حفظ الفريق</button><span class="small">إلغاء التحديد يزيل العضو من الفريق. رئيس الفريق يُضاف تلقائياً.</span></div></form></details>`
+    : `<p class="small" style="margin:8px 0 0">لا يوجد أعضاء بعد. أضفهم من صفحة <a href="${href({ view: 'team' })}">فريق العمل</a>.</p>`;
+  const team = `<section class="card"><h2 class="h2">الفريق والسرية</h2>${teamFlash()}<div class="grp">
     ${row('فريق العمل', (p.team || []).length ? esc(p.team.map((m) => m.name + (m.lead ? ' (رئيس)' : '')).join('، ')) : 'لم يُسند بعد')}</div>
+    ${editor}
     <div class="box"><span style="font-size:14px"><b>غير سري</b> · يظهر لكل من يدخل هذه اللوحة</span></div>
-    <p class="small" style="margin:8px 0 0">المشاريع السرية لا تظهر في هذه اللوحة. تُدار الصلاحيات وتعديل البيانات من التطبيق.</p></section>`;
+    <p class="small" style="margin:8px 0 0">المشاريع السرية لا تظهر في هذه اللوحة. يُضاف الأعضاء تلقائياً من البريد: من أرسل الرسالة أو استلمها أو ذُكر اسمه فيها، وإلا فرئيس الإدارة المختصة.</p></section>`;
 
   const roundRows = (p.rounds || []).map((x) => {
     const o = x.target != null ? x.workingDays - x.target : null;
@@ -667,5 +691,33 @@ function projectView() {
     <p class="note">مدة الجولة بأيام العمل بعد تاريخ الورود حتى الرد أو اليوم، دون السبت والأحد والعطل الرسمية. أيام الانتظار أيام تقويمية.</p>`);
 }
 
-const html = VIEW === 'projects' ? projectsView() : VIEW === 'project' ? projectView() : VIEW === 'review' ? reviewView() : mainView();
+// ---------- Team (فريق العمل) ----------
+// Members with their email (used to add them to projects automatically), department and whether they head it.
+function teamView() {
+  const list = LISTS.team || [];
+  const units = (LISTS.departments || []).map((d) => [d.code, d.name]);
+  const unitSel = (cur) => `<select name="unit"><option value="">بلا إدارة</option>${units.map(([c, n]) => `<option value="${esc(c)}"${c === cur ? ' selected' : ''}>${esc(n)}</option>`).join('')}</select>`;
+  const hidden = `<input type="hidden" name="team_action" value="member"><input type="hidden" name="csrf" value="${esc(CSRF)}">`;
+  const fields = (m) => `<div class="frow">
+      <label class="field" style="flex:1 1 200px">الاسم<input name="name" required value="${esc(m.name || '')}"></label>
+      <label class="field" style="flex:1 1 220px">البريد الإلكتروني<input name="email" type="email" dir="ltr" value="${esc(m.email || '')}"></label>
+      <label class="field">الإدارة${unitSel(m.unitCode || '')}</label></div>
+    <div class="frow" style="margin-top:10px"><label class="field" style="flex:1 1 300px">أسماء أخرى يُذكر بها في الرسائل (مفصولة بفاصلة)<input name="aliases" value="${esc((m.aliases || []).join('، '))}" placeholder="مثال: المستشار أحمد، أحمد سالم"></label>
+      <label class="check" style="margin:0;align-self:center"><input type="checkbox" name="dept_lead" value="1"${m.deptLead ? ' checked' : ''}> رئيس الإدارة</label>
+      ${m.id ? `<label class="check" style="margin:0;align-self:center"><input type="hidden" name="active" value="0"><input type="checkbox" name="active" value="1"${m.active ? ' checked' : ''}> نشط</label>` : ''}</div>`;
+  const add = `<section class="card"><details class="more"${list.length ? '' : ' open'}><summary>+ إضافة عضو</summary>
+    <form method="post" action="${href({ view: 'team' })}">${hidden}${fields({ active: true })}<div class="actions"><button class="btn primary">إضافة</button></div></form></details></section>`;
+  const rows = list.map((m) => `<tr${m.active ? '' : ' class="off"'}><td><b>${esc(m.name)}</b>${m.deptLead ? ' <span class="chip" style="background:#EFEBE1;color:#5C5236">رئيس الإدارة</span>' : ''}${m.active ? '' : ' <span class="chip" style="background:#EEE;color:#555">غير نشط</span>'}${(m.aliases || []).length ? `<div class="small">يُذكر أيضاً: ${esc(m.aliases.join('، '))}</div>` : ''}</td>
+      <td data-l="البريد" dir="ltr" style="text-align:right">${esc(m.email || '—')}</td><td data-l="الإدارة">${esc(m.unitName || '—')}</td><td data-l="مشاريع مفتوحة" class="num">${m.open ?? 0}</td>
+      <td><details class="more"><summary>تعديل</summary><form method="post" action="${href({ view: 'team' })}">${hidden}<input type="hidden" name="member_id" value="${m.id}">${fields(m)}<div class="actions"><button class="btn primary">حفظ</button></div></form></details></td></tr>`).join('')
+    || '<tr><td colspan="5" class="empty">لا يوجد أعضاء بعد. أضف أول عضو من الأعلى.</td></tr>';
+  const leads = (LISTS.unitLeads || []).map((u) => `<div class="pkv"><span>${esc(u.name)}</span><b>${esc(u.lead || 'لم يُحدَّد')}</b></div>`).join('');
+  return page('فريق العمل', `<div><h1>فريق العمل</h1><p class="sub">أعضاء الشؤون القانونية والتشريعات · ${list.filter((m) => m.active).length} عضواً نشطاً</p></div>
+    ${teamFlash()}${add}
+    <section class="card"><h2 class="h2">رؤساء الإدارات</h2><p class="sub">يُسند إليهم المشروع الجديد من البريد عندما لا يكون أي عضو في الرسالة.</p><div class="grp">${leads || '<p class="empty">لا توجد إدارات</p>'}</div></section>
+    <section class="card" style="padding:0"><div class="scroll"><table class="cards"><thead><tr><th>العضو</th><th>البريد</th><th>الإدارة</th><th class="num">مشاريع مفتوحة</th><th></th></tr></thead><tbody>${rows}</tbody></table></div></section>
+    <p class="note">يُضاف العضو إلى المشروع تلقائياً من البريد إذا كان مرسل الرسالة أو مستلمها أو في نسخة منها (حسب بريده)، أو ذُكر اسمه أو أحد أسمائه الأخرى في الموضوع أو النص. إن لم يكن أي عضو في الرسالة يُسند المشروع إلى رئيس الإدارة المختصة. لا يُزال أحد تلقائياً.</p>`);
+}
+
+const html = VIEW === 'projects' ? projectsView() : VIEW === 'project' ? projectView() : VIEW === 'review' ? reviewView() : VIEW === 'team' ? teamView() : mainView();
 return [{ json: { html } }];

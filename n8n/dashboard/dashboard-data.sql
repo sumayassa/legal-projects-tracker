@@ -33,7 +33,7 @@ SELECT jsonb_build_object(
   'generatedAt', now(),
   'projects', COALESCE((
     SELECT jsonb_agg(jsonb_build_object(
-      'ref', p.ref, 'title', p.title, 'type', p.type_name, 'typeCode', p.type_code, 'status', p.status_name, 'holder', p.holder,
+      'id', p.id, 'ref', p.ref, 'title', p.title, 'type', p.type_name, 'typeCode', p.type_code, 'status', p.status_name, 'holder', p.holder,
       'entity', p.entity, 'officeSector', p.office_sector, 'officeDept', p.office_dept, 'extSector', p.ext_sector, 'extDept', p.ext_dept,
       'firstReceivedAt', p."firstReceivedAt", 'ageDays', (SELECT d FROM today) - p."firstReceivedAt",
       'lastAction', p."lastAction", 'updatedAt', p."updatedAt", 'targetDate', p."targetDate", 'nature', p.nature, 'channel', p.channel,
@@ -42,7 +42,7 @@ SELECT jsonb_build_object(
       'members', COALESCE((SELECT jsonb_agg(tm."nameAr" ORDER BY pm."isLead" DESC, tm."nameAr")
                            FROM "ProjectMember" pm JOIN "TeamMember" tm ON tm.id = pm."teamMemberId"
                            WHERE pm."projectId" = p.id), '[]'::jsonb),
-      'team', COALESCE((SELECT jsonb_agg(jsonb_build_object('name', tm."nameAr", 'lead', pm."isLead") ORDER BY pm."isLead" DESC, tm."nameAr")
+      'team', COALESCE((SELECT jsonb_agg(jsonb_build_object('id', tm.id, 'name', tm."nameAr", 'lead', pm."isLead") ORDER BY pm."isLead" DESC, tm."nameAr")
                         FROM "ProjectMember" pm JOIN "TeamMember" tm ON tm.id = pm."teamMemberId"
                         WHERE pm."projectId" = p.id), '[]'::jsonb),
       -- The project's history for its own page: newest first, at most 40 entries.
@@ -108,6 +108,15 @@ SELECT jsonb_build_object(
     'types', (SELECT jsonb_agg(jsonb_build_object('code', code, 'name', "nameAr", 'hasNature', "hasNature") ORDER BY "sortOrder") FROM "ProjectType"),
     'statuses', (SELECT jsonb_agg(jsonb_build_object('code', code, 'name', "nameAr") ORDER BY "sortOrder") FROM "Status"),
     'entities', (SELECT jsonb_agg("nameAr" ORDER BY "nameAr") FROM "Entity" WHERE active),
+    -- Team members with their department, whether they head it, and their open (non-confidential) projects.
+    'team', COALESCE((SELECT jsonb_agg(jsonb_build_object('id', tm.id, 'name', tm."nameAr", 'email', tm.email, 'aliases', to_jsonb(COALESCE(tm.aliases, '{}')),
+                        'active', tm.active, 'unitCode', u.code, 'unitName', u."nameAr", 'deptLead', u."leadMemberId" = tm.id,
+                        'open', (SELECT count(*) FROM "ProjectMember" pm JOIN "Project" pr ON pr.id = pm."projectId" JOIN "Status" st ON st.id = pr."statusId"
+                                 WHERE pm."teamMemberId" = tm.id AND NOT pr.confidential AND st.holder <> 'CLOSED'))
+                        ORDER BY tm.active DESC, tm."nameAr")
+                      FROM "TeamMember" tm LEFT JOIN "OrgUnit" u ON u.id = tm."orgUnitId"), '[]'::jsonb),
+    'unitLeads', COALESCE((SELECT jsonb_agg(jsonb_build_object('code', u.code, 'name', u."nameAr", 'lead', l."nameAr") ORDER BY u."sortOrder")
+                           FROM "OrgUnit" u LEFT JOIN "TeamMember" l ON l.id = u."leadMemberId" WHERE u.active AND u.level <> 'GENERAL'), '[]'::jsonb),
     'departments', (SELECT jsonb_agg(jsonb_build_object('code', u.code, 'name', u."nameAr") ORDER BY u."sortOrder") FROM "OrgUnit" u WHERE u.active AND u.level <> 'GENERAL'),
     'projects', COALESCE((SELECT jsonb_agg(jsonb_build_object('ref', p.ref, 'title', p.title) ORDER BY p."updatedAt" DESC)
                           FROM "Project" p JOIN "Status" s ON s.id = p."statusId" WHERE NOT p.confidential AND s.holder <> 'CLOSED'), '[]'::jsonb)

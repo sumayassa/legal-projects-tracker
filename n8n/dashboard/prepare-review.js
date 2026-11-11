@@ -10,6 +10,15 @@ const extraction = {
   // Kept with the dismissed email (finalExtraction) for the agent quality report.
   rejectReason: b.decision === 'dismiss' ? v('rejectReason') : null,
 };
+// Team changes from the «فريق العمل» page and the project page's team editor use the same path.
+if (b.team_action === 'member' || b.team_action === 'team') {
+  const list = (k) => [].concat(b[k] ?? []).map((x) => String(x).trim()).filter(Boolean);
+  const data = b.team_action === 'member'
+    ? { id: v('member_id'), name: v('name'), email: v('email'), unit: v('unit'), lead: b.dept_lead === '1', active: b.active !== '0',
+        aliases: String(b.aliases ?? '').split(/[،,\n]/).map((x) => x.trim()).filter(Boolean).slice(0, 10) }
+    : { members: list('members').filter((x) => /^\d+$/.test(x)).map(Number), lead: /^\d+$/.test(String(b.lead ?? '')) ? Number(b.lead) : null };
+  return [{ json: { id: Number(b.project_id) || 0, decision: b.team_action, error: '', extraction: JSON.stringify(data), confidential: false, reviewer: String(req.username || '') } }];
+}
 // A dismissal needs a reason; 'restore' undoes a dismissal made in the last 15 minutes.
 let decision = ['apply', 'dismiss', 'unhide', 'restore'].includes(b.decision) ? b.decision : 'none';
 let error = decision === 'none' ? 'لم يُحدَّد الإجراء' : '';
