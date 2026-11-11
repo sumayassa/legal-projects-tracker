@@ -1,0 +1,212 @@
+{
+  "name": "Legal tracker: Microsoft 365 directory check",
+  "nodes": [
+    {
+      "parameters": {},
+      "id": "07a32513-f408-5ae7-95de-af8887008304",
+      "name": "Run",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "https://graph.microsoft.com/v1.0/me?$select=displayName,mail,department,jobTitle,officeLocation",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "microsoftOutlookOAuth2Api",
+        "options": {}
+      },
+      "id": "e6028311-6cd3-5b95-8ed7-59c45ff67428",
+      "name": "Me",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        240,
+        300
+      ],
+      "onError": "continueRegularOutput",
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "https://graph.microsoft.com/v1.0/me/manager?$select=displayName,mail,department,jobTitle",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "microsoftOutlookOAuth2Api",
+        "options": {}
+      },
+      "id": "77b54def-3e8a-507a-9db7-d0c7e8267797",
+      "name": "My manager",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        460,
+        300
+      ],
+      "onError": "continueRegularOutput",
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "https://graph.microsoft.com/v1.0/me/directReports?$select=displayName,mail,department,jobTitle",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "microsoftOutlookOAuth2Api",
+        "options": {}
+      },
+      "id": "6676def5-095c-5cf2-9d4f-396c3694ed5e",
+      "name": "My direct reports",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        680,
+        300
+      ],
+      "onError": "continueRegularOutput",
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "https://graph.microsoft.com/v1.0/users?$top=10&$select=displayName,mail,department,jobTitle",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "microsoftOutlookOAuth2Api",
+        "options": {}
+      },
+      "id": "3c86bc31-e9a1-5d80-99c3-d1fea9c68816",
+      "name": "Users with department",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        900,
+        300
+      ],
+      "onError": "continueRegularOutput",
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "https://graph.microsoft.com/v1.0/me/people?$top=10&$select=displayName,scoredEmailAddresses,department,jobTitle",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "microsoftOutlookOAuth2Api",
+        "options": {}
+      },
+      "id": "5d09be4e-a873-58a1-9d4c-850ff9ae6c0d",
+      "name": "People I work with",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1120,
+        300
+      ],
+      "onError": "continueRegularOutput",
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// One row per check: did it work, and what came back.\nconst checks = [[\"Me\", \"Your own profile\"], [\"My manager\", \"Your manager (needs User.Read.All or similar)\"], [\"My direct reports\", \"People reporting to you\"], [\"Users with department\", \"Other users and their department (needs User.Read.All)\"], [\"People I work with\", \"Relevant people (needs People.Read)\"]];\nreturn checks.map(([node, what]) => {\n  let j = {};\n  try { j = $(node).first().json ?? {}; } catch (e) { j = { error: { message: 'not run' } }; }\n  const err = j.error ? (j.error.message || j.error.description || JSON.stringify(j.error)).slice(0, 200) : null;\n  const rows = Array.isArray(j.value) ? j.value : (j.displayName ? [j] : []);\n  return { json: {\n    check: what,\n    works: !err,\n    error: err,\n    found: rows.length,\n    sample: rows.slice(0, 5).map((u) => [u.displayName, u.department, u.jobTitle].filter(Boolean).join(' · ')).join(' | '),\n  } };\n});"
+      },
+      "id": "7efab2a9-700b-5375-ae08-c4c545d27f0f",
+      "name": "Summary",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1340,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "width": 560,
+        "height": 220,
+        "content": "## Microsoft 365 directory check\n1. On each of the 5 HTTP nodes pick your Outlook credential.\n2. Click **Execute workflow**, then open **Summary** (Table view).\n3. Send a screenshot: `works` = true means the tracker could read that from Microsoft 365.\nNothing is changed in Microsoft 365."
+      },
+      "id": "9bda8268-7295-5113-ad76-9b71ca28a396",
+      "name": "Notes",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ]
+    }
+  ],
+  "connections": {
+    "Run": {
+      "main": [
+        [
+          {
+            "node": "Me",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Me": {
+      "main": [
+        [
+          {
+            "node": "My manager",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "My manager": {
+      "main": [
+        [
+          {
+            "node": "My direct reports",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "My direct reports": {
+      "main": [
+        [
+          {
+            "node": "Users with department",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Users with department": {
+      "main": [
+        [
+          {
+            "node": "People I work with",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "People I work with": {
+      "main": [
+        [
+          {
+            "node": "Summary",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {}
+}

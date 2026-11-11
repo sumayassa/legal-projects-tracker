@@ -82,6 +82,9 @@ export class AgentService {
           bodyText: dto.email.bodyText?.slice(0, 20000),
           webLink: dto.email.webLink ?? null,
           attachments: dto.email.attachments?.map((a) => ({ name: a.name, contentType: a.contentType ?? '', size: a.size ?? 0 })),
+          recipients: dto.email.recipients
+            ?.filter((r) => r.address.includes('@'))
+            .map((r) => ({ address: r.address.toLowerCase(), name: r.name ?? '', kind: r.kind === 'cc' ? 'cc' : 'to' })),
           model: dto.model,
           // Stored as the model sent it, except per-field scores keep only valid numbers (empty fields have no key).
           extraction: (dto.extraction && typeof dto.extraction === 'object'
@@ -126,6 +129,7 @@ export class AgentService {
         try {
           const actor = { user: await this.agentUser(), source: 'AGENT' as const, emailId: row.id };
           const project = await this.apply(actor, x, resolved, dto.email.receivedAt);
+          await this.autoAssign(project.id, row.id, actor);
           result = await finish(EmailStatus.APPLIED, x.reason ?? null, project.id, x);
         } catch (e) {
           result = await finish(EmailStatus.FAILED, errorText(e), resolved.project?.id);
@@ -164,6 +168,7 @@ export class AgentService {
     if (resolved.issues.length) throw new BadRequestException(resolved.issues.join(' · '));
     const actor: ActorContext = { user, source: 'AGENT', emailId: row.id };
     const project = await this.apply(actor, x, resolved, row.receivedAt.toISOString());
+    await this.autoAssign(project.id, row.id, actor);
     const original = normalize(row.extraction).value;
     const changed = original ? JSON.stringify(original) !== JSON.stringify(x) : true;
     await this.prisma.inboundEmail.update({
@@ -262,6 +267,41 @@ export class AgentService {
   }
 
   /** Exact name first, then a single entity whose name contains (or is contained in) the given one. */
+  /**
+   * Puts team members on a project from an email: anyone on it (from, to, cc) and anyone named in its subject or
+   * text (name or alias). When none is a team member and the project has no team yet, the head of the project's
+   * department becomes its lead. Never removes anyone. Same rules as tracker_auto_assign in test mode.
+   */
+  private async autoAssign(projectId: number, emailId: number, actor: ActorContext) {
+    const email = await this.prisma.inboundEmail.findUnique({ where: { id: emailId } });
+    if (!email) return;
+    const recipients = Array.isArray(email.recipients) ? (email.recipients as { address?: string }[]) : [];
+    const addresses = new Set([email.fromAddress, ...recipients.map((r) => r.address ?? '')].map((a) => a.trim().toLowerCase()).filter(Boolean));
+    const text = ` ${normArabic(`${email.subject} ${email.bodyText ?? ''}`)} `;
+    const members = await this.prisma.teamMember.findMany({ where: { active: true } });
+    const found = members.filter((m) =>
+      (m.email && addresses.has(m.email.toLowerCase())) ||
+      [m.nameAr, ...m.aliases].some((n) => { const k = normArabic(n); return k.length >= 5 && text.includes(` ${k} `); }));
+    const current = await this.prisma.projectMember.findMany({ where: { projectId } });
+    let added = found.map((m) => m.id).filter((id) => !current.some((c) => c.teamMemberId === id));
+    let deptLead: number | null = null;
+    if (!found.length && !current.length) {
+      const project = await this.prisma.project.findUnique({ where: { id: projectId }, include: { orgUnit: { include: { leadMember: true } } } });
+      const lead = project?.orgUnit?.leadMember;
+      if (lead?.active) { deptLead = lead.id; added = [lead.id]; }
+    }
+    if (!added.length) return;
+    await this.prisma.projectMember.createMany({ data: added.map((teamMemberId) => ({ projectId, teamMemberId, isLead: teamMemberId === deptLead })), skipDuplicates: true });
+    const names = members.filter((m) => added.includes(m.id)).map((m) => m.nameAr).sort().join('، ');
+    await this.prisma.projectEvent.create({
+      data: {
+        projectId, kind: 'TEAM_CHANGED', source: actor.source ?? 'AGENT', actorUserId: actor.user.id, emailId,
+        text: `فريق العمل: أُضيف ${names} (${deptLead ? 'رئيس الإدارة المختصة' : 'من الرسالة'})`,
+        data: { added, reason: deptLead ? 'department_lead' : 'email' },
+      },
+    });
+  }
+
   private async matchEntity(name: string): Promise<number | undefined> {
     const exact = await this.prisma.entity.findUnique({ where: { nameAr: name } });
     if (exact) return exact.id;
@@ -348,4 +388,12 @@ function errorText(e: unknown): string {
     if (resp && typeof resp === 'object' && 'message' in resp) return String((resp as { message: unknown }).message);
   }
   return e instanceof Error ? e.message : String(e);
+}
+
+/** Arabic text in a comparable form: no diacritics or tatweel, one alef, ة→ه, ى→ي, only letters and digits. */
+export function normArabic(t: string): string {
+  return t.toLowerCase()
+    .replace(/[\u064B-\u0652\u0670\u0640]/g, '')
+    .replace(/[أإآٱ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي')
+    .replace(/[^\u0621-\u064A0-9a-z]+/g, ' ').trim();
 }

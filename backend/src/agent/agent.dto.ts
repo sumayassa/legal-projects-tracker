@@ -1,5 +1,12 @@
 import { Type } from 'class-transformer';
-import { ArrayMaxSize, IsArray, IsInt, IsISO8601, IsNotEmpty, IsObject, IsOptional, IsString, IsUrl, MaxLength, Min, ValidateNested } from 'class-validator';
+import { ArrayMaxSize, IsArray, IsIn, IsInt, IsISO8601, IsNotEmpty, IsObject, IsOptional, IsString, IsUrl, MaxLength, Min, ValidateNested } from 'class-validator';
+
+/** Someone the email was sent to. */
+export class RecipientDto {
+  @IsString() @MaxLength(320) address: string;
+  @IsOptional() @IsString() @MaxLength(200) name?: string;
+  @IsOptional() @IsIn(['to', 'cc']) kind?: 'to' | 'cc';
+}
 
 /** An attachment's name and size; the file itself stays in Outlook. */
 export class AttachmentMetaDto {
@@ -17,6 +24,7 @@ export class EmailMetaDto {
   /** Outlook on the web link that opens the email (and its attachments) for people with access to the mailbox. */
   @IsOptional() @IsUrl({ protocols: ['https'], require_protocol: true }) @MaxLength(2000) webLink?: string | null;
   @IsOptional() @IsArray() @ArrayMaxSize(100) @ValidateNested({ each: true }) @Type(() => AttachmentMetaDto) attachments?: AttachmentMetaDto[];
+  @IsOptional() @IsArray() @ArrayMaxSize(500) @ValidateNested({ each: true }) @Type(() => RecipientDto) recipients?: RecipientDto[];
 }
 
 /** What n8n sends for each email it read. `extraction` is the model's JSON, checked by the service. */

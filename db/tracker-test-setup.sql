@@ -49,7 +49,8 @@ CREATE TYPE public."EventKind" AS ENUM (
     'ROUND_REPLIED',
     'FIELD_EDITED',
     'ACCESS_CHANGED',
-    'TRANSFERRED'
+    'TRANSFERRED',
+    'TEAM_CHANGED'
 );
 
 
@@ -255,7 +256,8 @@ CREATE TABLE public."InboundEmail" (
     "reviewedAt" timestamp(3) without time zone,
     "createdAt" timestamp(3) without time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
     "webLink" text,
-    attachments jsonb
+    attachments jsonb,
+    recipients jsonb
 );
 
 
@@ -290,7 +292,8 @@ CREATE TABLE public."OrgUnit" (
     level public."OrgLevel" NOT NULL,
     "parentId" integer,
     "sortOrder" integer NOT NULL,
-    active boolean DEFAULT true NOT NULL
+    active boolean DEFAULT true NOT NULL,
+    "leadMemberId" integer
 );
 
 
@@ -607,7 +610,9 @@ CREATE TABLE public."TeamMember" (
     "nameAr" text NOT NULL,
     email text,
     "userId" integer,
-    active boolean DEFAULT true NOT NULL
+    active boolean DEFAULT true NOT NULL,
+    aliases text[] DEFAULT ARRAY[]::text[],
+    "orgUnitId" integer
 );
 
 
@@ -895,13 +900,13 @@ INSERT INTO public."Entity" VALUES (75, 'هيئة حديقة العلوم - أب
 -- Data for Name: OrgUnit; Type: TABLE DATA; Schema: public; Owner: -
 --
 
-INSERT INTO public."OrgUnit" VALUES (1, 'LEGAL_AFFAIRS', 'الشؤون القانونية والتشريعات', 'GENERAL', NULL, 1, true);
-INSERT INTO public."OrgUnit" VALUES (2, 'SECTOR_ADVISORY', 'قطاع الاستشارات القانونية', 'SECTOR', 1, 2, true);
-INSERT INTO public."OrgUnit" VALUES (3, 'DEPT_ADVISORY', 'إدارة الاستشارات القانونية', 'DEPARTMENT', 2, 3, true);
-INSERT INTO public."OrgUnit" VALUES (4, 'DEPT_DECISIONS', 'إدارة القرارات', 'DEPARTMENT', 2, 4, true);
-INSERT INTO public."OrgUnit" VALUES (5, 'SECTOR_LEGISLATION', 'قطاع التشريعات', 'SECTOR', 1, 5, true);
-INSERT INTO public."OrgUnit" VALUES (6, 'DEPT_LOCAL_LEGISLATION', 'إدارة التشريعات المحلية', 'DEPARTMENT', 5, 6, true);
-INSERT INTO public."OrgUnit" VALUES (7, 'DEPT_FEDERAL_LEGISLATION', 'إدارة التشريعات الاتحادية', 'DEPARTMENT', 5, 7, true);
+INSERT INTO public."OrgUnit" VALUES (1, 'LEGAL_AFFAIRS', 'الشؤون القانونية والتشريعات', 'GENERAL', NULL, 1, true, NULL);
+INSERT INTO public."OrgUnit" VALUES (2, 'SECTOR_ADVISORY', 'قطاع الاستشارات القانونية', 'SECTOR', 1, 2, true, NULL);
+INSERT INTO public."OrgUnit" VALUES (3, 'DEPT_ADVISORY', 'إدارة الاستشارات القانونية', 'DEPARTMENT', 2, 3, true, NULL);
+INSERT INTO public."OrgUnit" VALUES (4, 'DEPT_DECISIONS', 'إدارة القرارات', 'DEPARTMENT', 2, 4, true, NULL);
+INSERT INTO public."OrgUnit" VALUES (5, 'SECTOR_LEGISLATION', 'قطاع التشريعات', 'SECTOR', 1, 5, true, NULL);
+INSERT INTO public."OrgUnit" VALUES (6, 'DEPT_LOCAL_LEGISLATION', 'إدارة التشريعات المحلية', 'DEPARTMENT', 5, 6, true, NULL);
+INSERT INTO public."OrgUnit" VALUES (7, 'DEPT_FEDERAL_LEGISLATION', 'إدارة التشريعات الاتحادية', 'DEPARTMENT', 5, 7, true, NULL);
 
 
 --
@@ -1009,18 +1014,19 @@ INSERT INTO public."Status" VALUES (8, 'FINISHED', 'انتهى', 'CLOSED', 8);
 -- Data for Name: User; Type: TABLE DATA; Schema: public; Owner: -
 --
 
-INSERT INTO public."User" VALUES (1, NULL, 'agent@system.local', 'المساعد الذكي', 'ASSISTANT', true, '2026-11-10 07:13:42.207');
+INSERT INTO public."User" VALUES (1, NULL, 'agent@system.local', 'المساعد الذكي', 'ASSISTANT', true, '2026-11-11 05:57:23.267');
 
 
 --
 -- Data for Name: _prisma_migrations; Type: TABLE DATA; Schema: public; Owner: -
 --
 
-INSERT INTO public._prisma_migrations VALUES ('ea89e9de-8cdd-4fb0-9f93-b0cff826b56b', 'efe475cfd673b24c69c372f6ccaea4ff334cbee95d11583eef807117b56381cc', '2026-11-10 07:13:41.369525+00', '20261105095210_init', NULL, NULL, '2026-11-10 07:13:41.312031+00', 1);
-INSERT INTO public._prisma_migrations VALUES ('86009c9e-c0d6-4fe2-8827-441e88e240b4', 'e4406aa0fa3f7b5003327dfd00dd3cccb91a0e55844532d102220f235ae0a427', '2026-11-10 07:13:41.37752+00', '20261106053011_inbound_email', NULL, NULL, '2026-11-10 07:13:41.370172+00', 1);
-INSERT INTO public._prisma_migrations VALUES ('76c6c672-af6f-4cdd-9434-da8180cf9143', 'fa8744cee8124c093c830d879de39870931f2e5fca34b263ba5a00e52796ee5b', '2026-11-10 07:13:41.384495+00', '20261109094455_org_units', NULL, NULL, '2026-11-10 07:13:41.377944+00', 1);
-INSERT INTO public._prisma_migrations VALUES ('fc210fef-39ba-4c61-92dd-379354f19cf0', '3988e535b49fec62544fc4e265c9ca8a94061fbcd892f18f1b7971ea53161075', '2026-11-10 07:13:41.387668+00', '20261109100343_sector_tree', NULL, NULL, '2026-11-10 07:13:41.384934+00', 1);
-INSERT INTO public._prisma_migrations VALUES ('0643476f-91cc-45af-bd33-3aceb6ea37a9', 'ff9ba4a610709ceb62608db675e5dc545cc7e0bff30fa099aff0141be48c1260', '2026-11-10 07:13:41.390389+00', '20261110080000_email_outlook_link', NULL, NULL, '2026-11-10 07:13:41.388331+00', 1);
+INSERT INTO public._prisma_migrations VALUES ('617b7e94-9560-4ca3-abbf-c906ad7f0a37', 'efe475cfd673b24c69c372f6ccaea4ff334cbee95d11583eef807117b56381cc', '2026-11-11 05:57:22.34773+00', '20261105095210_init', NULL, NULL, '2026-11-11 05:57:22.299501+00', 1);
+INSERT INTO public._prisma_migrations VALUES ('f5f737d6-5fbe-4efc-8379-e5a0c07368a5', 'e4406aa0fa3f7b5003327dfd00dd3cccb91a0e55844532d102220f235ae0a427', '2026-11-11 05:57:22.355026+00', '20261106053011_inbound_email', NULL, NULL, '2026-11-11 05:57:22.348559+00', 1);
+INSERT INTO public._prisma_migrations VALUES ('90b729f3-9bac-4ecc-93f3-5bb6891dab04', 'fa8744cee8124c093c830d879de39870931f2e5fca34b263ba5a00e52796ee5b', '2026-11-11 05:57:22.361596+00', '20261109094455_org_units', NULL, NULL, '2026-11-11 05:57:22.355472+00', 1);
+INSERT INTO public._prisma_migrations VALUES ('c9c6c233-e964-4174-930e-fa5dd670860e', '3988e535b49fec62544fc4e265c9ca8a94061fbcd892f18f1b7971ea53161075', '2026-11-11 05:57:22.365216+00', '20261109100343_sector_tree', NULL, NULL, '2026-11-11 05:57:22.361941+00', 1);
+INSERT INTO public._prisma_migrations VALUES ('d8220512-35fa-4a21-9919-85fd967a7ff2', 'ff9ba4a610709ceb62608db675e5dc545cc7e0bff30fa099aff0141be48c1260', '2026-11-11 05:57:22.367969+00', '20261110080000_email_outlook_link', NULL, NULL, '2026-11-11 05:57:22.365687+00', 1);
+INSERT INTO public._prisma_migrations VALUES ('000bbdcb-a5ce-4c4d-8596-a71003497209', '02132717dd480fe48c5400f6c9ed972d4d1dd8ad576bd3b67b723793193d102b', '2026-11-11 05:57:22.372265+00', '20261111060000_team_assignment', NULL, NULL, '2026-11-11 05:57:22.368712+00', 1);
 
 
 --
@@ -1480,6 +1486,14 @@ ALTER TABLE ONLY public."InboundEmail"
 
 
 --
+-- Name: OrgUnit OrgUnit_leadMemberId_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public."OrgUnit"
+    ADD CONSTRAINT "OrgUnit_leadMemberId_fkey" FOREIGN KEY ("leadMemberId") REFERENCES public."TeamMember"(id) ON UPDATE CASCADE ON DELETE SET NULL;
+
+
+--
 -- Name: OrgUnit OrgUnit_parentId_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -1613,6 +1627,14 @@ ALTER TABLE ONLY public."Sector"
 
 ALTER TABLE ONLY public."SlaRule"
     ADD CONSTRAINT "SlaRule_typeId_fkey" FOREIGN KEY ("typeId") REFERENCES public."ProjectType"(id) ON UPDATE CASCADE ON DELETE RESTRICT;
+
+
+--
+-- Name: TeamMember TeamMember_orgUnitId_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public."TeamMember"
+    ADD CONSTRAINT "TeamMember_orgUnitId_fkey" FOREIGN KEY ("orgUnitId") REFERENCES public."OrgUnit"(id) ON UPDATE CASCADE ON DELETE SET NULL;
 
 
 --
@@ -1782,6 +1804,8 @@ BEGIN
     INSERT INTO "ProjectEvent" ("projectId", kind, text, source, "actorUserId", "emailId")
     VALUES (v_project.id, 'ACTION', up->>'action', v_source, v_actor, v_email_id);
   END IF;
+  -- Team members on the email, or named in it; otherwise the department head (new projects only).
+  PERFORM tracker_auto_assign(v_project.id, v_email_id, v_source, v_actor);
   UPDATE "InboundEmail" SET status = 'APPLIED', "projectId" = v_project.id, "finalExtraction" = x,
     reason = CASE WHEN p_review THEN COALESCE('اعتمدها ' || NULLIF(p_reviewer, ''), 'اعتُمدت من المراجعة') ELSE x->>'reason' END,
     edited = p_review AND x IS DISTINCT FROM extraction, "reviewedAt" = CASE WHEN p_review THEN now() END
@@ -1811,7 +1835,7 @@ BEGIN
     END IF;
   END IF;
 
-  INSERT INTO "InboundEmail" ("messageId", "fromAddress", subject, "receivedAt", "bodyText", "webLink", attachments, model, extraction, confidence, intent, status, reason)
+  INSERT INTO "InboundEmail" ("messageId", "fromAddress", subject, "receivedAt", "bodyText", "webLink", attachments, recipients, model, extraction, confidence, intent, status, reason)
   VALUES (em->>'messageId', COALESCE(em->>'from', ''), COALESCE(em->>'subject', ''), (em->>'receivedAt')::timestamptz,
           left(em->>'bodyText', 20000),
           -- Attachments stay in Outlook: the link opens the email there, and only names and sizes are kept.
@@ -1820,6 +1844,10 @@ BEGIN
                                                'size', CASE WHEN jsonb_typeof(a->'size') = 'number' THEN (a->>'size')::bigint ELSE 0 END))
              FROM jsonb_array_elements(CASE WHEN jsonb_typeof(em->'attachments') = 'array' THEN em->'attachments' ELSE '[]'::jsonb END) a
             WHERE jsonb_typeof(a) = 'object' AND COALESCE(a->>'name', '') <> ''),
+          (SELECT jsonb_agg(jsonb_build_object('address', lower(left(r->>'address', 320)), 'name', left(COALESCE(r->>'name', ''), 200),
+                                               'kind', CASE WHEN r->>'kind' = 'cc' THEN 'cc' ELSE 'to' END))
+             FROM jsonb_array_elements(CASE WHEN jsonb_typeof(em->'recipients') = 'array' THEN em->'recipients' ELSE '[]'::jsonb END) r
+            WHERE jsonb_typeof(r) = 'object' AND COALESCE(r->>'address', '') LIKE '%@%'),
           payload->>'model', x, CASE WHEN x IS NULL THEN NULL ELSE conf END, intent,
           'FAILED', COALESCE(payload->>'error', 'لا توجد مخرجات من النموذج'))
   RETURNING id INTO v_email_id;
@@ -1863,5 +1891,128 @@ BEGIN
     RETURN jsonb_build_object('id', p_email_id, 'status', 'DISMISSED');
   END IF;
   RETURN tracker_apply_extraction(p_email_id, x, 1, true, p_confidential, p_reviewer);
+END;
+$$;
+
+-- ── Project team ─────────────────────────────────────────────────────────────────────────────────
+-- Arabic text in a comparable form: no diacritics or tatweel, one alef, ة→ه, ى→ي, only letters and digits.
+CREATE OR REPLACE FUNCTION tracker_norm_ar(t text) RETURNS text LANGUAGE sql IMMUTABLE AS $$
+  SELECT btrim(regexp_replace(
+    translate(regexp_replace(lower(COALESCE(t, '')), '[ً-ْٰـ]', '', 'g'), 'أإآٱةى', 'ااااهي'),
+    '[^ء-ي0-9a-z]+', ' ', 'g'))
+$$;
+
+-- Adds or edits a team member (p_id NULL = new). p_unit_code = their department (OrgUnit code) or NULL.
+-- p_is_dept_lead makes them the head of that department (replacing the previous one); false removes it.
+CREATE OR REPLACE FUNCTION tracker_save_team_member(p_id int, p_name text, p_email text, p_unit_code text,
+                                                    p_is_dept_lead boolean DEFAULT false, p_active boolean DEFAULT true,
+                                                    p_aliases text[] DEFAULT '{}') RETURNS jsonb
+LANGUAGE plpgsql AS $$
+DECLARE
+  v_name text := NULLIF(btrim(regexp_replace(COALESCE(p_name, ''), '\s+', ' ', 'g')), '');
+  v_email text := NULLIF(lower(btrim(COALESCE(p_email, ''))), '');
+  v_aliases text[] := ARRAY(SELECT DISTINCT btrim(a) FROM unnest(COALESCE(p_aliases, '{}')) a WHERE btrim(a) <> '');
+  v_unit int; v_id int;
+BEGIN
+  IF v_name IS NULL THEN RETURN jsonb_build_object('ok', false, 'error', 'الاسم مطلوب'); END IF;
+  IF v_email IS NOT NULL AND v_email !~ '^[^@\s]+@[^@\s]+\.[^@\s]+$' THEN RETURN jsonb_build_object('ok', false, 'error', 'البريد الإلكتروني غير صالح'); END IF;
+  IF NULLIF(p_unit_code, '') IS NOT NULL THEN
+    SELECT id INTO v_unit FROM "OrgUnit" WHERE code = p_unit_code AND active;
+    IF NOT FOUND THEN RETURN jsonb_build_object('ok', false, 'error', 'الإدارة غير معروفة: ' || p_unit_code); END IF;
+  END IF;
+  IF p_is_dept_lead AND v_unit IS NULL THEN RETURN jsonb_build_object('ok', false, 'error', 'اختر الإدارة لتعيين رئيسها'); END IF;
+  BEGIN
+    IF p_id IS NULL THEN
+      INSERT INTO "TeamMember" ("nameAr", email, aliases, "orgUnitId", active) VALUES (v_name, v_email, v_aliases, v_unit, COALESCE(p_active, true))
+      RETURNING id INTO v_id;
+    ELSE
+      UPDATE "TeamMember" SET "nameAr" = v_name, email = v_email, aliases = v_aliases, "orgUnitId" = v_unit, active = COALESCE(p_active, true)
+      WHERE id = p_id RETURNING id INTO v_id;
+      IF v_id IS NULL THEN RETURN jsonb_build_object('ok', false, 'error', 'العضو غير موجود'); END IF;
+    END IF;
+  EXCEPTION WHEN unique_violation THEN
+    RETURN jsonb_build_object('ok', false, 'error', 'الاسم أو البريد مستخدم لعضو آخر');
+  END;
+  -- A member heads at most their own department, and only while active.
+  UPDATE "OrgUnit" SET "leadMemberId" = NULL WHERE "leadMemberId" = v_id AND (id IS DISTINCT FROM v_unit OR NOT p_is_dept_lead OR NOT COALESCE(p_active, true));
+  IF p_is_dept_lead AND COALESCE(p_active, true) THEN UPDATE "OrgUnit" SET "leadMemberId" = v_id WHERE id = v_unit; END IF;
+  RETURN jsonb_build_object('ok', true, 'id', v_id);
+END;
+$$;
+
+-- Sets a project's team as chosen by a person: exactly these members, p_lead_id as lead (added if missing).
+CREATE OR REPLACE FUNCTION tracker_set_project_team(p_project_id int, p_member_ids int[], p_lead_id int DEFAULT NULL, p_actor text DEFAULT NULL) RETURNS jsonb
+LANGUAGE plpgsql AS $$
+DECLARE
+  v_ids int[] := ARRAY(SELECT DISTINCT unnest(COALESCE(p_member_ids, '{}') || CASE WHEN p_lead_id IS NULL THEN '{}'::int[] ELSE ARRAY[p_lead_id] END));
+  v_old int[]; v_old_lead int; v_added int[]; v_removed int[]; v_parts text[] := '{}';
+BEGIN
+  PERFORM 1 FROM "Project" WHERE id = p_project_id;
+  IF NOT FOUND THEN RETURN jsonb_build_object('ok', false, 'error', 'المشروع غير موجود'); END IF;
+  IF EXISTS (SELECT 1 FROM unnest(v_ids) i WHERE NOT EXISTS (SELECT 1 FROM "TeamMember" t WHERE t.id = i AND t.active)) THEN
+    RETURN jsonb_build_object('ok', false, 'error', 'عضو غير موجود أو غير نشط');
+  END IF;
+  SELECT COALESCE(array_agg("teamMemberId"), '{}'), max("teamMemberId") FILTER (WHERE "isLead") INTO v_old, v_old_lead
+    FROM "ProjectMember" WHERE "projectId" = p_project_id;
+  v_added := ARRAY(SELECT unnest(v_ids) EXCEPT SELECT unnest(v_old));
+  v_removed := ARRAY(SELECT unnest(v_old) EXCEPT SELECT unnest(v_ids));
+  IF cardinality(v_added) = 0 AND cardinality(v_removed) = 0 AND v_old_lead IS NOT DISTINCT FROM p_lead_id THEN
+    RETURN jsonb_build_object('ok', true, 'changed', false);
+  END IF;
+  DELETE FROM "ProjectMember" WHERE "projectId" = p_project_id AND "teamMemberId" <> ALL (v_ids);
+  INSERT INTO "ProjectMember" ("projectId", "teamMemberId", "isLead")
+  SELECT p_project_id, i, i = p_lead_id FROM unnest(v_ids) i
+  ON CONFLICT ("projectId", "teamMemberId") DO UPDATE SET "isLead" = EXCLUDED."isLead";
+  IF cardinality(v_added) > 0 THEN
+    v_parts := v_parts || ('أُضيف: ' || (SELECT string_agg("nameAr", '، ' ORDER BY "nameAr") FROM "TeamMember" WHERE id = ANY (v_added)));
+  END IF;
+  IF cardinality(v_removed) > 0 THEN
+    v_parts := v_parts || ('أُزيل: ' || (SELECT string_agg("nameAr", '، ' ORDER BY "nameAr") FROM "TeamMember" WHERE id = ANY (v_removed)));
+  END IF;
+  IF v_old_lead IS DISTINCT FROM p_lead_id THEN
+    v_parts := v_parts || COALESCE('القائد: ' || (SELECT "nameAr" FROM "TeamMember" WHERE id = p_lead_id), 'بلا قائد');
+  END IF;
+  INSERT INTO "ProjectEvent" ("projectId", kind, text, data, source)
+  VALUES (p_project_id, 'TEAM_CHANGED', 'فريق العمل: ' || array_to_string(v_parts, ' · ') || COALESCE(' (' || NULLIF(p_actor, '') || ')', ''),
+          jsonb_build_object('added', to_jsonb(v_added), 'removed', to_jsonb(v_removed), 'lead', p_lead_id, 'by', NULLIF(p_actor, '')), 'USER');
+  UPDATE "Project" SET "updatedAt" = now() WHERE id = p_project_id;
+  RETURN jsonb_build_object('ok', true, 'changed', true, 'added', to_jsonb(v_added), 'removed', to_jsonb(v_removed));
+END;
+$$;
+
+-- Puts team members on a project from an email: anyone on it (from, to, cc) and anyone named in its
+-- subject or text. When none of them is a team member and the project has no team yet, the head of the
+-- project's department is assigned as lead. Never removes anyone.
+CREATE OR REPLACE FUNCTION tracker_auto_assign(p_project_id int, p_email_id int, p_source "EventSource" DEFAULT 'AGENT', p_actor int DEFAULT NULL) RETURNS void
+LANGUAGE plpgsql AS $$
+DECLARE
+  v_email "InboundEmail"%ROWTYPE; v_addresses text[]; v_text text; v_found int[]; v_added int[]; v_dept_lead int; v_why text;
+BEGIN
+  SELECT * INTO v_email FROM "InboundEmail" WHERE id = p_email_id;
+  IF NOT FOUND THEN RETURN; END IF;
+  v_addresses := ARRAY(SELECT lower(btrim(v_email."fromAddress"))
+                       UNION SELECT lower(btrim(r->>'address')) FROM jsonb_array_elements(CASE WHEN jsonb_typeof(v_email.recipients) = 'array' THEN v_email.recipients ELSE '[]' END) r);
+  v_text := ' ' || tracker_norm_ar(v_email.subject || ' ' || COALESCE(v_email."bodyText", '')) || ' ';
+  v_found := ARRAY(
+    SELECT t.id FROM "TeamMember" t WHERE t.active AND (
+      lower(t.email) = ANY (v_addresses)
+      OR EXISTS (SELECT 1 FROM unnest(t.aliases || t."nameAr") n
+                 WHERE length(tracker_norm_ar(n)) >= 5 AND position(' ' || tracker_norm_ar(n) || ' ' IN v_text) > 0)));
+  v_added := ARRAY(SELECT unnest(v_found) EXCEPT SELECT "teamMemberId" FROM "ProjectMember" WHERE "projectId" = p_project_id);
+  v_why := 'من الرسالة';
+  IF cardinality(v_found) = 0 AND NOT EXISTS (SELECT 1 FROM "ProjectMember" WHERE "projectId" = p_project_id) THEN
+    SELECT u."leadMemberId" INTO v_dept_lead FROM "Project" p JOIN "OrgUnit" u ON u.id = p."orgUnitId"
+      JOIN "TeamMember" t ON t.id = u."leadMemberId" AND t.active WHERE p.id = p_project_id;
+    IF v_dept_lead IS NOT NULL THEN v_added := ARRAY[v_dept_lead]; v_why := 'رئيس الإدارة المختصة'; END IF;
+  END IF;
+  IF cardinality(v_added) = 0 THEN RETURN; END IF;
+  INSERT INTO "ProjectMember" ("projectId", "teamMemberId", "isLead")
+  SELECT p_project_id, i, COALESCE(i = v_dept_lead, false) AND NOT EXISTS (SELECT 1 FROM "ProjectMember" WHERE "projectId" = p_project_id AND "isLead") FROM unnest(v_added) i
+  ON CONFLICT DO NOTHING;
+  INSERT INTO "ProjectEvent" ("projectId", kind, text, data, source, "actorUserId", "emailId")
+  VALUES (p_project_id, 'TEAM_CHANGED',
+          format('فريق العمل: أُضيف %s (%s)', (SELECT string_agg("nameAr", '، ' ORDER BY "nameAr") FROM "TeamMember" WHERE id = ANY (v_added)), v_why),
+          jsonb_build_object('added', to_jsonb(v_added), 'reason', CASE WHEN v_dept_lead IS NOT NULL THEN 'department_lead' ELSE 'email' END),
+          p_source, p_actor, p_email_id);
 END;
 $$;
