@@ -73,6 +73,20 @@ The file names are also given to the model, since they often name the draft. Ema
 attachments) are read with «Read attached emails» and their text is added to the model input and to the stored body;
 if Graph refuses that call, the email is still processed without them.
 
+## Project teams
+
+Each team member (`TeamMember`) can have a department (`orgUnitId`), name variants (`aliases`) and be the head of
+that department (`OrgUnit.leadMemberId`). When an email creates or updates a project, `tracker_auto_assign` adds the
+team members who are on the email (from, to, cc; matched by email address) or named in its subject or text (name or
+alias, Arabic spelling variants ignored). If none is found and the project has no team yet, the department head
+becomes its lead. It never removes anyone. People edit teams with:
+
+- `tracker_save_team_member(p_id int, p_name text, p_email text, p_unit_code text, p_is_dept_lead boolean DEFAULT false, p_active boolean DEFAULT true, p_aliases text[] DEFAULT '{}') → {ok, id | error}`
+- `tracker_set_project_team(p_project_id int, p_member_ids int[], p_lead_id int DEFAULT NULL, p_actor text DEFAULT NULL) → {ok, changed, added, removed | error}`
+
+Both log a `TEAM_CHANGED` project event. The backend follows the same rules. `directory-check.workflow.json` shows what
+your Outlook credential may read from the Microsoft 365 directory (department, job title, manager).
+
 ## Upgrading a test database
 
 If you ran an earlier `db/tracker-test-setup.sql`, run the matching upgrade once, in date order: paste the ready-made n8n workflow (for example `upgrade-2026-11-09-departments.workflow.json`) and execute it with the tracker's Postgres credential, or run the SQL file from [`db/upgrades/`](../db/upgrades/) yourself:
@@ -81,6 +95,7 @@ If you ran an earlier `db/tracker-test-setup.sql`, run the matching upgrade once
 - `2026-11-09-sector-tree.sql` (`upgrade-2026-11-09-sector-tree.workflow.json`): lets an external sector have departments under it, for the «مع القطاع» drill-down. Run it after the departments upgrade.
 - `2026-11-09-retry-unreadable.sql` (`upgrade-2026-11-09-retry-unreadable.workflow.json`): emails whose model answer could not be read are tried again on the next run. Safe to run more than once.
 - `2026-11-10-review-from-dashboard.sql` (`upgrade-2026-11-10-review-from-dashboard.workflow.json`): the dashboard can approve, correct and dismiss held emails. Includes the retry change above. Safe to run more than once.
+- `2026-11-11-project-teams.sql` (`upgrade-2026-11-11-project-teams.workflow.json`): project teams (see above). Includes the functions above.
 - `2026-11-10-outlook-attachments.sql` (`upgrade-2026-11-10-outlook-attachments.workflow.json`): each email keeps its Outlook link and attachment list (columns `webLink`, `attachments`). Includes the functions above. Safe to run more than once.
 
 Then re-import `mailbox-test-postgres.workflow.json`, since its prompt now lists the departments.

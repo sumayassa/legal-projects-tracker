@@ -46,6 +46,7 @@ enum EventKind {
   FIELD_EDITED
   ACCESS_CHANGED
   TRANSFERRED // moved to another department inside the legal office
+  TEAM_CHANGED // project team members or lead changed
 }
 
 model User {
@@ -81,9 +82,9 @@ model ProjectType {
 }
 
 model Status {
-  id        Int     @id @default(autoincrement())
-  code      String  @unique
-  nameAr    String  @unique
+  id        Int    @id @default(autoincrement())
+  code      String @unique
+  nameAr    String @unique
   holder    Holder
   sortOrder Int
 
@@ -99,16 +100,20 @@ enum OrgLevel {
 /// The legal office's own structure: general department → sectors → departments.
 /// Not to be confused with Sector, which is the external government sector a project may be waiting with.
 model OrgUnit {
-  id        Int        @id @default(autoincrement())
-  code      String     @unique
-  nameAr    String     @unique
-  level     OrgLevel
-  parentId  Int?
-  parent    OrgUnit?   @relation("OrgTree", fields: [parentId], references: [id])
-  children  OrgUnit[]  @relation("OrgTree")
-  sortOrder Int
-  active    Boolean    @default(true)
-  projects  Project[]
+  id           Int          @id @default(autoincrement())
+  code         String       @unique
+  nameAr       String       @unique
+  level        OrgLevel
+  parentId     Int?
+  parent       OrgUnit?     @relation("OrgTree", fields: [parentId], references: [id])
+  children     OrgUnit[]    @relation("OrgTree")
+  sortOrder    Int
+  active       Boolean      @default(true)
+  projects     Project[]
+  /// Head of the department: assigned to a project from an email when nobody on the email is a team member.
+  leadMemberId Int?
+  leadMember   TeamMember?  @relation("UnitLead", fields: [leadMemberId], references: [id], onDelete: SetNull)
+  members      TeamMember[] @relation("UnitMembers")
 }
 
 model Channel {
@@ -145,41 +150,46 @@ model Sector {
 }
 
 model TeamMember {
-  id      Int             @id @default(autoincrement())
-  nameAr  String          @unique
-  email   String?         @unique
-  userId  Int?            @unique
-  user    User?           @relation(fields: [userId], references: [id])
-  active  Boolean         @default(true)
-  members ProjectMember[]
+  id        Int             @id @default(autoincrement())
+  nameAr    String          @unique
+  email     String?         @unique
+  /// Other ways the name is written in emails (short form, English), used to find the member in the email text.
+  aliases   String[]        @default([])
+  userId    Int?            @unique
+  user      User?           @relation(fields: [userId], references: [id])
+  orgUnitId Int?
+  orgUnit   OrgUnit?        @relation("UnitMembers", fields: [orgUnitId], references: [id])
+  active    Boolean         @default(true)
+  members   ProjectMember[]
+  leads     OrgUnit[]       @relation("UnitLead")
 }
 
 model Project {
-  id              Int       @id @default(autoincrement())
-  ref             String    @unique /// e.g. ق-2026-0012
+  id              Int         @id @default(autoincrement())
+  ref             String      @unique /// e.g. ق-2026-0012
   title           String
   typeId          Int
   type            ProjectType @relation(fields: [typeId], references: [id])
   statusId        Int
-  status          Status    @relation(fields: [statusId], references: [id])
+  status          Status      @relation(fields: [statusId], references: [id])
   entityId        Int?
-  entity          Entity?   @relation(fields: [entityId], references: [id])
+  entity          Entity?     @relation(fields: [entityId], references: [id])
   sectorId        Int?
-  sector          Sector?   @relation(fields: [sectorId], references: [id])
+  sector          Sector?     @relation(fields: [sectorId], references: [id])
   channelId       Int?
-  channel         Channel?  @relation(fields: [channelId], references: [id])
+  channel         Channel?    @relation(fields: [channelId], references: [id])
   /// The department (or sector) inside the legal office that handles the project.
   orgUnitId       Int?
-  orgUnit         OrgUnit?  @relation(fields: [orgUnitId], references: [id])
+  orgUnit         OrgUnit?    @relation(fields: [orgUnitId], references: [id])
   nature          Nature?
-  firstReceivedAt DateTime? @db.Date
-  targetDate      DateTime? @db.Date
+  firstReceivedAt DateTime?   @db.Date
+  targetDate      DateTime?   @db.Date
   lastAction      String?
-  confidential    Boolean   @default(false)
+  confidential    Boolean     @default(false)
   /// Fields specific to layouts B and C (meeting outputs, the innovative solution, DG approval...)
   extra           Json?
-  createdAt       DateTime  @default(now())
-  updatedAt       DateTime  @updatedAt
+  createdAt       DateTime    @default(now())
+  updatedAt       DateTime    @updatedAt
 
   members ProjectMember[]
   access  ProjectAccess[]
@@ -255,9 +265,9 @@ model Holiday {
 /// Response-time target (مؤشر مدة الرد) in working days per round.
 /// The most specific matching rule wins: type + nature, then type alone.
 model SlaRule {
-  id          Int          @id @default(autoincrement())
+  id          Int         @id @default(autoincrement())
   typeId      Int
-  type        ProjectType  @relation(fields: [typeId], references: [id])
+  type        ProjectType @relation(fields: [typeId], references: [id])
   nature      Nature?
   workingDays Int
 
@@ -283,6 +293,7 @@ model InboundEmail {
   bodyText        String?
   webLink         String? /// opens the email in Outlook on the web; attachments are opened there
   attachments     Json? /// [{ name, contentType, size }] of the email's files (not inline images)
+  recipients      Json? /// [{ address, name, kind: to | cc }]; with fromAddress, used to put team members on the project
   model           String?
   extraction      Json? /// what the model proposed
   finalExtraction Json? /// what was applied (differs when an assistant edited it)

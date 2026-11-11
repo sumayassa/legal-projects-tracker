@@ -128,6 +128,10 @@ const payload = {
     bodyText: (String(m.body?.content ?? '') + ($('Build model request').item.json.attachedText ? '\n\n' + $('Build model request').item.json.attachedText : '')).slice(0, 20000),
     webLink: m.webLink ?? null,
     attachments: files,
+    // Who else is on the email: team members among them are put on the project.
+    recipients: [...(m.toRecipients ?? []).map((r) => ({ kind: 'to', r })), ...(m.ccRecipients ?? []).map((r) => ({ kind: 'cc', r }))]
+      .map(({ kind, r }) => ({ kind, address: String(r.emailAddress?.address ?? ''), name: String(r.emailAddress?.name ?? '') }))
+      .filter((r) => r.address.includes('@')),
   },
   model: cfg.llmModel,
 };
@@ -147,7 +151,7 @@ nodes = [
              {"name": "$filter", "value": "isRead eq false"},
              {"name": "$top", "value": "={{ " + CFG + ".batchSize }}"},
              {"name": "$orderby", "value": "receivedDateTime asc"},
-             {"name": "$select", "value": "id,subject,from,receivedDateTime,body,hasAttachments,webLink"}]},
+             {"name": "$select", "value": "id,subject,from,toRecipients,ccRecipients,receivedDateTime,body,hasAttachments,webLink"}]},
           "sendHeaders": True, "headerParameters": {"parameters": [{"name": "Prefer", "value": 'outlook.body-content-type="text"'}]}}),
     {"parameters": {"fieldToSplitOut": "value", "options": {}},
      "id": nid("One item per email"), "name": "One item per email", "type": "n8n-nodes-base.splitOut", "typeVersion": 1, "position": [880, 300]},

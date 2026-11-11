@@ -376,5 +376,23 @@ describe.skipIf(!DB)('API', () => {
       expect(row.attachments).toEqual(files);
       await signed('post', '/api/agent/email-updates', { email: { ...email('m8bad'), webLink: 'javascript:alert(1)' }, extraction: extraction({ intent: 'not_relevant' }) }).expect(400);
     });
+
+    it('puts team members from the email on the project, or else the department head', async () => {
+      const unit = await prisma.orgUnit.findUniqueOrThrow({ where: { code: 'DEPT_LOCAL_LEGISLATION' } });
+      const head = await prisma.teamMember.create({ data: { nameAr: 'رئيسة الإدارة التجريبية', orgUnitId: unit.id } });
+      await prisma.orgUnit.update({ where: { id: unit.id }, data: { leadMemberId: head.id } });
+      const cc = await prisma.teamMember.create({ data: { nameAr: 'عضو نسخة', email: 'cc.member@legal.test' } });
+      const named = await prisma.teamMember.create({ data: { nameAr: 'فاطمة سعيد التجريبية' } });
+      const newProject = (id: string, extra: Record<string, unknown>) => signed('post', '/api/agent/email-updates', {
+        email: { ...email(id), ...extra },
+        extraction: extraction({ project: { title: 'مشروع فريق ' + id, typeCode: 'LAWS', entityName: null, channelName: null, nature: null, departmentCode: 'DEPT_LOCAL_LEGISLATION' } }),
+      }).expect(200);
+      const a = await newProject('m9team', { recipients: [{ address: 'CC.Member@legal.test', kind: 'cc' }], bodyText: 'يرجى التنسيق مع فاطمه سعيد التجريبيّة.' });
+      const b = await newProject('m9head', { bodyText: 'لا أحد' });
+      const team = async (ref: string) => (await prisma.projectMember.findMany({ where: { project: { ref } } })).map((m) => [m.teamMemberId, m.isLead]).sort();
+      expect(a.body.status).toBe('APPLIED');
+      expect(await team(a.body.projectRef)).toEqual([[cc.id, false], [named.id, false]].sort());
+      expect(await team(b.body.projectRef)).toEqual([[head.id, true]]);
+    });
   });
 });
