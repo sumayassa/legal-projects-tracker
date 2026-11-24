@@ -55,3 +55,13 @@ export const ORG_UNITS: { code: string; nameAr: string; level: 'GENERAL' | 'SECT
   { code: 'DEPT_LOCAL_LEGISLATION', nameAr: 'إدارة التشريعات المحلية', level: 'DEPARTMENT', parent: 'SECTOR_LEGISLATION' },
   { code: 'DEPT_FEDERAL_LEGISLATION', nameAr: 'إدارة التشريعات الاتحادية', level: 'DEPARTMENT', parent: 'SECTOR_LEGISLATION' },
 ];
+
+/**
+ * Known mailboxes (agreed 24 Nov 2026): «منجز» comes from the email only when a department team mailbox
+ * writes to Legal Operations or the DG office that the task is completed. Add the DG office and the other
+ * department team mailboxes here (or in the MailboxRole table).
+ */
+export const MAILBOX_ROLES: { address: string; names: string[]; role: string; orgUnitCode?: string; note?: string }[] = [
+  { address: 'legaloperations@ecouncil.ae', names: ['Legal Operations', 'العمليات القانونية'], role: 'OPERATIONS' },
+  { address: 'legislationsteam2@ecouncil.ae', names: ['Legislations Team 2', 'LegislationsTeam2'], role: 'DEPARTMENT_TEAM' },
+];

@@ -1,8 +1,9 @@
 // Loads reference data. Safe to run repeatedly.
 import { PrismaClient } from '@prisma/client';
 import lists from './data/workbook-lists.json';
+import classificationRules from './data/classification-rules.json';
 import {
-  LEGISLATION_TARGET_DAYS, LEGISLATION_TYPES, NON_LEGISLATIVE_TARGET_DAYS, ORG_UNITS, PROJECT_TYPES, STATUS_HOLDERS,
+  LEGISLATION_TARGET_DAYS, LEGISLATION_TYPES, MAILBOX_ROLES, NON_LEGISLATIVE_TARGET_DAYS, ORG_UNITS, PROJECT_TYPES, STATUS_HOLDERS,
 } from './reference-data';
 import { AGENT_EMAIL } from '../src/common/constants';
 
@@ -29,6 +30,15 @@ export async function seedReference(prisma: PrismaClient) {
     if (!LEGISLATION_TYPES.includes(t.code)) continue;
     await upsertRule(prisma, t.id, null, LEGISLATION_TARGET_DAYS);
     if (t.hasNature) await upsertRule(prisma, t.id, 'NON_LEGISLATIVE', NON_LEGISLATIVE_TARGET_DAYS);
+  }
+
+  // Mailboxes with a part in the workflow, and the wording rules for classification (kept if already there).
+  for (const m of MAILBOX_ROLES) await prisma.mailboxRole.upsert({ where: { address: m.address }, update: {}, create: m });
+  for (const r of classificationRules) {
+    await prisma.classificationRule.upsert({
+      where: { phrase_target_value_scope: { phrase: r.phrase, target: r.target, value: r.value, scope: r.scope } },
+      update: {}, create: { ...r, note: r.note || null },
+    });
   }
 
   // The mailbox agent acts through this account (events show it as «المساعد الذكي»).

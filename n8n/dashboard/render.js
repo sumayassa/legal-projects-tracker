@@ -56,7 +56,66 @@ const kb = (n) => (n == null ? '' : n >= 1048576 ? (n / 1048576).toFixed(1) + ' 
 const CLIP = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M21 12.5l-8.5 8.5a5 5 0 01-7-7L14 5.5a3.5 3.5 0 015 5L10.5 19a2 2 0 01-3-3L15 8.5"/></svg>';
 const outlookBtn = (u) => (safeLink(u) ? `<a class="btn" href="${esc(safeLink(u))}" target="_blank" rel="noopener">فتح في Outlook ↗</a>` : '');
 const OUTLOOK_HINT = '<p class="small" style="margin:6px 0 0">الملفات محفوظة في Outlook فقط، ويفتح الرابط لمن لديه صلاحية على صندوق البريد.</p>';
-const fileList = (atts) => (Array.isArray(atts) && atts.length ? `<ul class="files">${atts.map((a) => `<li>${CLIP}<span>${esc(a.name || 'ملف')}</span><span class="small">${esc(kb(a.size))}</span></li>`).join('')}</ul>` : '');
+const fileList = (atts) => (Array.isArray(atts) && atts.length ? `<ul class="files">${atts.map((a) => `<li>${CLIP}<span>${esc(a.name || 'ملف')}</span><span class="small">${esc(kb(a.size))}</span>${readChip(a)}</li>`).join('')}</ul>` : '');
+
+// ---------- Reading emails fully (24 Nov 2026) ----------
+// Two separate signals: an email (body and chain) not read to its end is an ERROR (red, the email is held);
+// a long PDF read only in part is a NOTICE about the attachment (amber), with the user's choice to read it in full.
+const READ = {
+  FULL: ['قُرئ كاملاً', '#E6EFE9', '#3C7855'], PARTIAL: ['الصفحات الأولى فقط', '#FFF4DB', '#6B4E00'], TRIMMED: ['قُرئ جزء منه', '#FFF4DB', '#6B4E00'],
+  SCANNED: ['ممسوح ضوئياً، لم يُقرأ', '#F1EFEA', '#5A5A5A'], IMAGE: ['صورة، لم تُقرأ', '#F1EFEA', '#5A5A5A'], UNSUPPORTED: ['نوع غير مدعوم', '#F1EFEA', '#5A5A5A'],
+  TOO_LARGE: ['أكبر من الحد', '#F1EFEA', '#5A5A5A'], FAILED: ['تعذّرت قراءته', '#F8E3DC', '#B4441B'], EMPTY: ['فارغ', '#F1EFEA', '#5A5A5A'],
+};
+function readChip(a) {
+  const r = a && READ[a.read];
+  if (!r) return '';
+  return `<span class="chip" style="background:${r[1]};color:${r[2]}" title="${esc(a.note || '')}">${r[0]}${a.pages ? ` · ${a.pagesRead ?? '?'} من ${a.pages} ${a.pages > 10 ? 'صفحة' : 'صفحات'}` : ''}</span>`;
+}
+const pagesWord = (n) => (n === 1 ? 'صفحة واحدة' : n === 2 ? 'صفحتان' : n >= 3 && n <= 10 ? `${n} صفحات` : `${n} صفحة`);
+const ICON_ERR = '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v6M12 16.5v.5"/></svg>';
+const ICON_DOC = '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h4"/></svg>';
+/** Red: the email itself was not read to its end, so it was not applied automatically. */
+function readError(issues, subject) {
+  const list = (Array.isArray(issues) ? issues : []).filter(Boolean);
+  return `<div class="banner err" role="alert">${ICON_ERR}<div><b>لم تُقرأ الرسالة كاملة${subject ? `: ${esc(subject)}` : ''}</b>
+    <p>لذلك لم تُطبَّق تلقائياً. تحقّق من الحقول مقابل الرسالة في Outlook قبل القبول.</p>${list.length ? `<ul>${list.map((i) => `<li>${esc(i)}</li>`).join('')}</ul>` : ''}</div></div>`;
+}
+/** Amber: a long PDF read in part. Non-blocking; explains why and offers the two choices. */
+function pdfNotice(n, action) {
+  const files = (n.files || []).filter(Boolean);
+  const names = files.map((f) => `«${esc(f.name)}»${f.pages ? ` (${pagesWord(f.pages)})` : ''}`).join('، ') || 'ملف PDF';
+  const form = (inner) => `<form method="post" action="${esc(action)}" class="bact"><input type="hidden" name="email_id" value="${n.emailId}"><input type="hidden" name="csrf" value="${esc(CSRF)}">${inner}</form>`;
+  const meta = [n.by, n.at ? when(n.at) : ''].filter(Boolean).join('، ');
+  if (n.state === 'PENDING') {
+    const first = files[0] || {};
+    return `<div class="banner pdf" role="status">${ICON_DOC}<div><b>مرفق طويل: قُرئت ${first.pagesRead === 1 ? 'الصفحة الأولى' : (first.pagesRead || 2) === 2 ? 'أول صفحتين' : `أول ${pagesWord(first.pagesRead)}`} فقط من ${names}</b>
+      <p>لا تُقرأ ملفات PDF الأطول من صفحتين تلقائياً حتى تبقى المعالجة سريعة. الرسالة نفسها قُرئت كاملة. اقرأ الملف كاملاً إن كانت بقيته قد تغيّر بيانات المشروع (النوع، الجهة، التواريخ).</p>
+      ${form('<button class="btn primary" name="pdf_action" value="read">اقرأ الملف كاملاً</button><button class="btn" name="pdf_action" value="dismiss">الاكتفاء بالصفحات الأولى</button>')}
+      <p class="small">تُقرأ بقية الملف في التشغيل التالي لقراءة البريد (كل 10 دقائق تقريباً)، وتتحدث البيانات هنا تلقائياً.</p></div></div>`;
+  }
+  if (n.state === 'REQUESTED') {
+    return `<div class="banner pdf" role="status" aria-live="polite">${ICON_DOC}<div><b>جارٍ قراءة ${names} كاملاً…</b>
+      <div class="prog" aria-hidden="true"><i></i></div>
+      <p class="small">طُلبت${meta ? ` (${esc(meta)})` : ''}. تظهر النتيجة خلال دقائق، بعد التشغيل التالي لقراءة البريد. <a href="${esc(action)}">حدّث الصفحة</a></p></div></div>`;
+  }
+  if (n.state === 'DONE') {
+    return `<div class="banner ok" role="status">${ICON_DOC}<div><b>قُرئ ${names} كاملاً وحُدّثت البيانات</b>${meta ? `<p class="small">${esc(meta)} · التغييرات في سجل الإجراءات</p>` : ''}</div></div>`;
+  }
+  if (n.state === 'DISMISSED') {
+    return `<div class="banner muted">${ICON_DOC}<div><b>اكتُفي بالصفحات الأولى من ${names}</b>${meta ? `<span class="small"> · ${esc(meta)}</span>` : ''}
+      ${form('<button class="btn" name="pdf_action" value="read">اقرأ الملف كاملاً</button><button class="btn link" name="pdf_action" value="reopen">تراجع</button>')}</div></div>`;
+  }
+  return '';
+}
+// Result of a status change or a PDF choice posted from this page.
+const actionFlash = () => {
+  let r = null;
+  try { r = $('Save review').first().json.result; } catch (e) { return ''; }
+  if (!r || r.ok === undefined || (r.pdfAction === undefined && r.status === undefined && r.changed === undefined)) return '';
+  if (!r.ok) return `<div class="flash err">لم يُحفظ: ${esc(r.error || 'خطأ غير معروف')}</div>`;
+  if (r.pdfAction) return `<div class="flash ok">${r.pdfReview === 'REQUESTED' ? 'سيُقرأ الملف كاملاً في التشغيل التالي لقراءة البريد' : r.pdfReview === 'DISMISSED' ? 'تم الاكتفاء بالصفحات الأولى' : 'أُعيد الملف إلى انتظار قرارك'}</div>`;
+  return '';
+};
 
 // ---------- Chat assistant (المساعد الذكي), on every page ----------
 // A floating button that opens the panel (a <details>, so it works without scripts). Each question is a
@@ -256,7 +315,7 @@ tr.off td{color:var(--muted)}
 .item.on{border-color:var(--navy);box-shadow:0 0 0 1px var(--navy);background:#EEF2F5}
 .item .meta{display:flex;justify-content:space-between;gap:8px;font-size:12.5px;color:var(--muted)}
 .item .subj{font-size:14.5px;font-weight:500;margin:4px 0 6px}
-.mail{background:#F7F5F1;border:1px solid var(--line2);border-radius:8px;padding:14px 16px;font-size:14.5px;line-height:1.8;white-space:pre-line;max-height:360px;overflow:auto}
+.mail{unicode-bidi:plaintext;background:#F7F5F1;border:1px solid var(--line2);border-radius:8px;padding:14px 16px;font-size:14.5px;line-height:1.8;white-space:pre-line;max-height:360px;overflow:auto}
 .fields td{vertical-align:middle;padding:8px 10px}
 .fields td:first-child{width:170px;color:#424242}
 .fields input,.fields select{font:inherit;font-size:14px;border:1px solid #CFC9BA;border-radius:8px;padding:6px 10px;min-height:40px;width:100%;background:#fff;color:var(--ink)}
@@ -265,6 +324,19 @@ tr.off td{color:var(--muted)}
 .actions label{display:flex;gap:8px;align-items:center;font-size:13px;color:var(--muted)}
 .actions select{font:inherit;font-size:14px;border:1px solid #CFC9BA;border-radius:8px;padding:8px 10px;min-height:44px;background:#fff;color:var(--ink)}
 .check{display:flex;gap:8px;align-items:center;font-size:13.5px;color:#424242;margin-top:12px}
+.banner{display:flex;gap:12px;align-items:flex-start;padding:14px 16px;border-radius:12px;border:1px solid;border-inline-start-width:5px;font-size:14.5px;line-height:1.7}
+.banner>svg{flex:0 0 auto;margin-top:2px}.banner>div{flex:1;min-width:0}.banner b{display:block;font-weight:600}.banner p{margin:4px 0 0}.banner ul{margin:6px 0 0;padding-inline-start:20px}
+.banner.err{background:#FDECEC;border-color:#E7B4AF;border-inline-start-color:#A3261F;color:#7A1C16}
+.banner.pdf{background:#FFF8E6;border-color:#EBD9A6;border-inline-start-color:#86784E;color:#4D3B00}
+.banner.ok{background:#E6EFE9;border-color:#BFD8C6;border-inline-start-color:#3C7855;color:#2B5A3C}
+.banner.muted{background:#F4F2EE;border-color:var(--line);border-inline-start-color:#A9A294;color:var(--muted)}
+.banner .small{color:inherit;opacity:.85}.banner a{color:inherit;font-weight:600}
+.bact{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0 2px}.btn.link{border-color:transparent;background:none;text-decoration:underline;padding-inline:8px}
+.prog{height:6px;border-radius:4px;background:#F1E4BF;overflow:hidden;margin:8px 0 4px;max-width:360px}.prog i{display:block;width:35%;height:100%;border-radius:4px;background:#86784E;animation:prog 1.6s ease-in-out infinite}
+@keyframes prog{from{margin-inline-start:-35%}to{margin-inline-start:100%}}@media (prefers-reduced-motion:reduce){.prog i{animation:none;width:100%;opacity:.5}}
+@media (max-width:560px){.bact .btn{flex:1 1 100%;justify-content:center}.banner{padding:12px}}
+.why{margin:10px 0 0;padding:10px 12px;border-radius:8px;background:#F7F5F1;font-size:13.5px;line-height:1.8}.why b{font-weight:600}
+.flag{display:inline-flex;align-items:center;gap:4px;margin-top:4px;margin-inline-end:6px;border-radius:999px;padding:2px 9px;font-size:12px;font-weight:500}
 .flash{padding:10px 16px;border-radius:10px;font-size:14px}.flash.undo{display:flex;flex-wrap:wrap;gap:12px;align-items:center;margin:0}.flash.undo .btn{min-height:36px;padding:4px 14px}.flash.ok{background:#E6EFE9;color:#3C7855}.flash.err{background:#F8E3DC;color:var(--warn)}
 .why{background:#EFEBE1;border:1px solid #D9D2BF;color:#4E4530;border-radius:10px;padding:10px 16px;font-size:14px}
 @media (max-width:860px){
@@ -481,7 +553,7 @@ function projectsView() {
     const hist = (p.rounds || []).map((x) => `<li>الجولة ${x.n}: ورد ${day(x.received)}${x.replied ? `، رُدّ ${day(x.replied)}` : '، بانتظار الرد'} · ${x.workingDays} يوم عمل${x.target != null ? ` (المؤشر ${x.target})` : ''}</li>`).join('');
     const w = waiting(p);
     return `<tr class="r"><td class="ref"><a class="stretch" href="${href({ view: 'project', ref: p.ref, back: backQs })}">${esc(p.ref)}</a></td>`
-      + `<td style="min-width:200px">${esc(p.title)}<div class="small">${esc(p.lastAction || '')}</div></td>`
+      + `<td style="min-width:200px">${esc(p.title)}<div class="small">${esc(p.lastAction || '')}</div>${(p.readIssues || []).length ? '<span class="flag" style="background:#FDECEC;color:#A3261F">لم تُقرأ رسالة كاملة</span>' : ''}${(p.pdf || []).some((x) => x.state === 'PENDING') ? '<span class="flag" style="background:#FFF4DB;color:#6B4E00">مرفق PDF بانتظار قرارك</span>' : (p.pdf || []).some((x) => x.state === 'REQUESTED') ? '<span class="flag" style="background:#FFF4DB;color:#6B4E00">جارٍ قراءة المرفق</span>' : ''}</td>`
       + `<td data-l="النوع" class="nowrap">${esc(p.type)}</td><td data-l="الإدارة المختصة">${esc(p.officeDept || p.officeSector || '—')}</td><td data-l="الجهة">${esc(p.entity || '—')}</td>`
       + `<td data-l="لدى"><span class="chip" style="background:${bg};color:${fg}"><span class="sw" style="background:${color}"></span>${esc(HOLDER_SHORT[p.holder] || p.holder)}</span>${p.holder === 'SECTOR' && (p.extSector || p.extDept) ? `<div class="small">${esc([p.extSector, p.extDept].filter(Boolean).join(' ← '))}</div>` : ''}</td>`
       + `<td data-l="الجولة الحالية"><span class="chip wrap" style="background:${over ? '#FDECEC' : '#F1EFEA'};color:${over ? '#A3261F' : '#424242'}">${esc(roundTxt)}</span></td>`
@@ -495,6 +567,24 @@ function projectsView() {
 }
 
 // ---------- Review queue (قائمة المراجعة) ----------
+// Why the agent chose the type and nature, the wording signals it was given, and the rounds it found in the chain.
+function whyBox(r) {
+  const NAT = { LEGISLATIVE: 'تشريعي', NON_LEGISLATIVE: 'غير تشريعي' };
+  const typeName = (c) => ((LISTS.types || []).find((t) => t.code === c) || {}).name || NAT[c] || c;
+  const sig = r.signals || {};
+  const sigTxt = [...(sig.type || []).slice(0, 2), ...(sig.nature || []).slice(0, 1)].map((x) => `${typeName(x.value)}: ${(x.evidence || []).join('، ')}`).join(' · ');
+  const dAr = (v) => { const t = String(v || '').slice(0, 10).split('-').map(Number); return t.length === 3 && t[0] ? `${t[2]} ${AR_MONTHS[t[1] - 1]}` : '—'; };
+  const rounds = (r.rounds || []).map((x, i) => `الجولة ${i + 1}: ورد ${dAr(x.receivedAt)}${x.repliedAt ? `، رُدّ ${dAr(x.repliedAt)}` : '، بانتظار الرد'}`).join(' · ');
+  const comp = r.completion && r.completion.found ? (r.completion.verified ? `بلاغ إنجاز من ${r.completion.from} إلى ${r.completion.to}` : `رسالة تذكر الإنجاز من ${r.completion.from || '—'}، لكنها ليست من فريق إدارة إلى العمليات القانونية أو مكتب المدير العام`) : '';
+  const lines = [
+    r.typeReason ? ['سبب النوع', r.typeReason] : null, r.natureReason ? ['سبب الطابع', r.natureReason] : null,
+    sigTxt ? ['مؤشرات النص', sigTxt] : null,
+    rounds ? ['الجولات من سلسلة الرسائل', rounds] : r.datesFrom === 'model' ? ['التواريخ', 'من نص الرسالة (لم تُقرأ من ترويسات السلسلة)'] : null,
+    comp ? ['الإنجاز', comp] : null,
+  ].filter(Boolean);
+  return lines.length ? `<div class="why">${lines.map(([k, v]) => `<div><b>${k}:</b> ${esc(v)}</div>`).join('')}</div>` : '';
+}
+
 function reviewView() {
   const INTENT = { new_project: 'مشروع جديد', update_project: 'تحديث مشروع قائم', not_relevant: 'غير متعلق' };
   const REASON = { conf: ['مشروع سري محتمل', '#EEEAF4', '#5B4B78'], match: ['تطابق غير مؤكد', '#EFEBE1', '#5C5236'], new: ['مشروع جديد محتمل', '#E2E8EE', '#163F5F'], low: ['ثقة منخفضة', '#EFEBE1', '#5C5236'] };
@@ -519,6 +609,7 @@ function reviewView() {
       : r.status ? `<div class="flash err">لم يُطبّق: ${esc(r.reason || r.status)}</div>` : '';
   } catch (e) { /* no review action in this request */ }
 
+  const formActionOf = (r) => href({ view: 'review', r: rf, id: r.id });
   const selId = Number(Q.id);
   const cur = shown.find((r) => r.id === selId) || shown[0];
   const items = shown.map((r) => {
@@ -534,10 +625,14 @@ function reviewView() {
     detail = `<section class="card"><p class="empty">${review.length ? 'لا توجد رسائل لهذا السبب' : 'لا توجد رسائل بانتظار المراجعة'}</p></section>`;
   } else {
     const hiddenInputs = `<input type="hidden" name="review" value="${cur.id}"><input type="hidden" name="csrf" value="${esc(CSRF)}">`;
-    const formAction = href({ view: 'review', r: rf, id: cur.id });
-    const mailCard = `<section class="card"><div class="row" style="font-size:13px;color:var(--muted)"><span>من: ${esc(cur.from)}</span><span>${esc(when(cur.receivedAt))}</span></div>
+    const formAction = formActionOf(cur);
+    const rc = cur.readCheck || {};
+    const banners = [rc.emailComplete === false ? readError(rc.issues) : '', !cur.hidden && cur.pdfState ? pdfNotice({ emailId: cur.id, state: cur.pdfState, at: cur.pdfAt, by: cur.pdfBy,
+      files: (cur.attachments || []).filter((a) => a.read === 'PARTIAL' || (cur.pdfState === 'DONE' && a.read === 'FULL' && a.pages > 2)) }, formActionOf(cur)) : ''].filter(Boolean).join('');
+    const mailCard = `${banners}<section class="card"><div class="row" style="font-size:13px;color:var(--muted)"><span>من: ${esc(cur.from)}</span><span>${esc(when(cur.receivedAt))}</span></div>
       <h2 style="margin:6px 0 12px;font-size:18px;font-weight:600">${esc(cur.subject)}</h2>
-      ${cur.hidden ? '' : `<div class="mail">${esc(cur.body || 'لا يتوفر نص الرسالة.')}</div>
+      ${cur.hidden ? '' : `${cur.chainCount > 1 ? `<p class="small" style="margin:0 0 8px">سلسلة من ${cur.chainCount} رسائل، الأقدم أولاً${rc.emailComplete === false ? '' : '، وقُرئت كلها'}.</p>` : ''}<div class="mail">${esc(cur.body || 'لا يتوفر نص الرسالة.')}</div>
+      ${cur.bodyChars > 12000 ? `<p class="small" style="margin:6px 0 0">يُعرض هنا أول 12,000 حرف من ${Number(cur.bodyChars).toLocaleString('en')}؛ افتح الرسالة في Outlook لقراءة الباقي.</p>` : ''}
       ${(cur.attachments || []).length || safeLink(cur.webLink) ? `<div class="attach"><b style="font-size:14px">${(cur.attachments || []).length ? `المرفقات (${cur.attachments.length})` : 'لا توجد مرفقات'}</b>${outlookBtn(cur.webLink)}</div>${fileList(cur.attachments)}${OUTLOOK_HINT}` : ''}`}
       ${cur.reason ? `<p class="small" style="margin:10px 0 0">سبب الانتظار: ${esc(cur.reason)}</p>` : ''}</section>`;
     if (cur.hidden) {
@@ -575,6 +670,7 @@ function reviewView() {
         ${cur.why ? `<p class="small" style="margin:0 0 10px">تعليل النموذج: ${esc(cur.why)}</p>` : ''}
         <div class="scroll"><table class="fields"><thead><tr><th>الحقل</th><th>القيمة المقترحة (قابلة للتعديل)</th><th style="width:90px">الثقة</th></tr></thead><tbody>${f}</tbody></table></div>
         ${hasFc ? '' : '<p class="small" style="margin:6px 0 0">لم يُرسل النموذج ثقة لكل حقل في هذه الرسالة، فتظهر الثقة الإجمالية فقط.</p>'}
+        ${whyBox(cur)}
         <div class="match"><div style="flex:1 1 260px"><div class="small">المشروع المقترح (${method})</div><div style="font-size:15px;font-weight:600;margin-top:2px">${matchTxt}</div>${fc.matchRef != null && cur.intent === 'update_project' ? (() => { const [c, bg, fg] = confChip(fc.matchRef); return `<span class="chip" style="background:${bg};color:${fg};margin-top:6px">درجة التطابق ${c}</span>`; })() : ''}</div>
           <label style="flex:1 1 260px;min-width:0;display:flex;flex-direction:column;gap:4px;font-size:13px;color:var(--muted)">تغيير المشروع (عند التحديث)${projectSelect.replace('<select', '<select style="font:inherit;font-size:14px;border:1px solid #CFC9BA;border-radius:8px;padding:6px 10px;min-height:44px;background:#fff;color:#171717;width:100%;max-width:100%"')}</label></div>
         <label class="check"><input type="checkbox" name="confidential" value="1"> مشروع سري (يُخفى من هذه اللوحة)</label>
@@ -597,7 +693,7 @@ function reviewView() {
 
   const entityList = `<datalist id="entities">${(LISTS.entities || []).map((e) => `<option value="${esc(e)}">`).join('')}</datalist>`;
   return page('قائمة المراجعة', `<div><h1>قائمة المراجعة</h1><p class="sub">رسائل لم يتأكد منها الوكيل بما يكفي، أو قد تخص مشاريع سرية · ${review.length} بانتظار المراجعة</p></div>
-    ${flash}${entityList}
+    ${flash}${actionFlash()}${entityList}
     ${review.length ? `<div class="pills" role="group" aria-label="تصفية حسب السبب">${[['', 'الكل'], ...Object.entries(REASON).map(([k, [l]]) => [k, l])].map(([k, l]) => `<a class="pill${rf === k ? ' on' : ''}" href="${href({ view: 'review', r: k })}"${rf === k ? ' aria-current="true"' : ''}>${l} <span style="opacity:.75;margin-inline-start:6px">${review.filter((x) => !k || reasonOf(x) === k).length}</span></a>`).join('')}</div>` : ''}
     <div class="rvwrap">${shown.length ? `<div class="rvlist">${items}</div>` : ''}<div class="rvmain">${detail}</div></div>${log}`);
 }
@@ -636,7 +732,18 @@ function projectView() {
     ${kv('التاريخ المستهدف', esc(dAr(p.targetDate)), late > 0 ? `متأخر ${dayWord(late)}` : p.targetDate && !closed ? `بعد ${dayWord(-late)}` : (p.targetDate ? '' : 'لم يُحدَّد'), late > 0 ? '#B4441B' : '')}
   </div></section>`;
 
+  const selfHref = href({ view: 'project', ref: p.ref, back: Q.back });
+  const alerts = [...(p.readIssues || []).map((x) => readError(x.issues, x.subject)), ...(p.pdf || []).map((x) => pdfNotice(x, selfHref))].join('');
+  // Status by hand: every change is logged with who made it and why.
+  const statusForm = `<details class="more"${(() => { try { const r = $('Save review').first().json.result; return r && r.status !== undefined && r.changed !== undefined ? ' open' : ''; } catch (e) { return ''; } })()}><summary>تغيير الحالة</summary>
+    <form method="post" action="${esc(selfHref)}" class="frow" style="margin-top:8px"><input type="hidden" name="status_action" value="status"><input type="hidden" name="project_id" value="${p.id}"><input type="hidden" name="csrf" value="${esc(CSRF)}">
+    <label>الحالة<select name="status">${(LISTS.statuses || []).map((s) => `<option value="${esc(s.code)}"${s.name === p.status ? ' selected' : ''}>${esc(s.name)}</option>`).join('')}</select></label>
+    <label style="flex:2 1 220px">السبب (اختياري)<input name="note" maxlength="300" placeholder="مثال: أكدت الإدارة الإنجاز هاتفياً"></label>
+    <div class="actions"><button class="btn primary">حفظ الحالة</button></div></form>
+    <p class="small" style="margin:6px 0 0">يُسجَّل كل تغيير في سجل الإجراءات باسمك. الوكيل لا يضع «منجز» إلا عند بلاغ إنجاز من فريق الإدارة إلى العمليات القانونية أو مكتب المدير العام.</p></details>`;
+  const statusFlash = (() => { try { const r = $('Save review').first().json.result; if (!r || r.changed === undefined && !(r.ok === false && !r.pdfAction)) return ''; return r.ok ? `<div class="flash ok">${r.changed ? `تم تغيير الحالة إلى «${esc(r.status)}»` : 'لم تتغير الحالة'}</div>` : ''; } catch (e) { return ''; } })();
   const NATURE = { LEGISLATIVE: 'تشريعي', NON_LEGISLATIVE: 'غير تشريعي' };
+  const cls = p.classification || {};
   const target = r && r.target != null ? ` · مؤشر ${r.target} يوم عمل` : '';
   const row = (k, v, sub) => `<div class="pkv"><span>${k}</span><b>${v}</b>${sub ? `<span>${sub}</span>` : ''}</div>`;
   const info = `<section class="card"><h2 class="h2">بيانات المشروع</h2><div class="grp">
@@ -647,7 +754,8 @@ function projectView() {
     ${row('طابع المشروع', esc((NATURE[p.nature] || 'غير محدد') + target))}
     ${row('طريق الورود', esc(p.channel || '—'))}
     ${row('تاريخ الورود لأول مرة', esc(dAr(p.firstReceivedAt)), p.ageDays != null ? `عمر المشروع ${dayWord(p.ageDays)}` : '')}
-  </div></section>`;
+  </div>${cls.typeReason || cls.natureReason ? `<div class="why">${cls.typeReason ? `<div><b>سبب النوع:</b> ${esc(cls.typeReason)}</div>` : ''}${cls.natureReason ? `<div><b>سبب الطابع:</b> ${esc(cls.natureReason)}</div>` : ''}</div>` : ''}
+  ${statusFlash}${statusForm}</section>`;
   // Team: shown, and changed with plain form controls (tick members, pick the lead). Saved with tracker_set_project_team.
   const members = (LISTS.team || []).filter((m) => m.active || (p.team || []).some((t) => t.id === m.id));
   const inTeam = new Set((p.team || []).map((t) => t.id));
@@ -682,12 +790,12 @@ function projectView() {
 
   const atts = p.attachments || [];
   const files = `<section class="card"><div class="row" style="align-items:baseline"><h2 class="h2">المرفقات</h2><span class="small">من رسائل المشروع · ${atts.length} ${atts.length === 1 ? 'ملف' : atts.length === 2 ? 'ملفان' : 'ملفات'}</span></div>
-    ${atts.length ? `<ul class="files grid">${atts.map((a) => `<li>${CLIP}<span>${esc(a.name || 'ملف')}</span><span class="small">${esc([kb(a.size), a.receivedAt ? dAr(a.receivedAt) : ''].filter(Boolean).join(' · '))}</span>${safeLink(a.webLink) ? `<a href="${esc(safeLink(a.webLink))}" target="_blank" rel="noopener">فتح في Outlook ↗</a>` : ''}</li>`).join('')}</ul>${OUTLOOK_HINT}` : '<p class="empty">لا توجد مرفقات في رسائل هذا المشروع</p>'}</section>`;
+    ${atts.length ? `<ul class="files grid">${atts.map((a) => `<li>${CLIP}<span>${esc(a.name || 'ملف')}</span><span class="small">${esc([kb(a.size), a.receivedAt ? dAr(a.receivedAt) : ''].filter(Boolean).join(' · '))}</span>${readChip(a)}${safeLink(a.webLink) ? `<a href="${esc(safeLink(a.webLink))}" target="_blank" rel="noopener">فتح في Outlook ↗</a>` : ''}</li>`).join('')}</ul>${OUTLOOK_HINT}` : '<p class="empty">لا توجد مرفقات في رسائل هذا المشروع</p>'}</section>`;
 
   return page(p.title, `${back}
     <div><div class="pmeta"><span style="font-weight:600;color:var(--ink)">${esc(p.ref)}</span>·<span>${esc(p.type)}</span><span class="chip" style="background:${hbg};color:${hfg}"><span class="sw" style="background:${hcolor}"></span>${esc(HOLDER_SHORT[p.holder] || p.holder)}</span></div>
       <h1 style="margin-top:8px">${esc(p.title)}</h1>${p.lastAction ? `<p class="sub">آخر إجراء: ${esc(p.lastAction)}</p>` : ''}</div>
-    ${now}<div class="grid2" style="align-items:start">${info}${team}</div><div class="grid2" style="align-items:start">${rounds}${log}</div>${files}
+    ${actionFlash()}${alerts}${now}<div class="grid2" style="align-items:start">${info}${team}</div><div class="grid2" style="align-items:start">${rounds}${log}</div>${files}
     <p class="note">مدة الجولة بأيام العمل بعد تاريخ الورود حتى الرد أو اليوم، دون السبت والأحد والعطل الرسمية. أيام الانتظار أيام تقويمية.</p>`);
 }
 

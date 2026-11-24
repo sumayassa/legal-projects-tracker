@@ -1,0 +1,211 @@
+// End-to-end regression cases from the 24 Nov 2026 demo, without Outlook or DeepSeek: runs the workflow's real
+// Code nodes (from n8n/mailbox-test-postgres.workflow.json) with recorded Graph answers and the model answer we
+// expect, reads PDFs with the same pdf.js call as n8n's «Extract from File», and applies the result with the real
+// database functions in a scratch PostgreSQL database.
+// Usage: PGURL=postgresql://postgres@localhost:5433 PDFJS=/path/to/node_modules/pdfjs-dist node n8n/mailbox/test/e2e.js
+const fs = require('fs'), path = require('path'), assert = require('assert'), { execFileSync } = require('child_process');
+const ROOT = path.resolve(__dirname, '..', '..', '..');
+const FIX = (f) => path.join(__dirname, 'fixtures', f);
+const PGURL = process.env.PGURL || 'postgresql://postgres@localhost:5433';
+const DB = 'tracker_e2e';
+const wf = JSON.parse(fs.readFileSync(path.join(ROOT, 'n8n', 'mailbox-test-postgres.workflow.json'), 'utf8'));
+const codeOf = (name) => wf.nodes.find((n) => n.name === name).parameters.jsCode;
+const cfg = Object.fromEntries(wf.nodes.find((n) => n.name === 'Config').parameters.assignments.assignments.map((a) => [a.name, a.value]));
+const AsyncFunction = Object.getPrototypeOf(async function () {}).constructor;
+
+const psql = (sql, db = DB) => execFileSync('psql', [`${PGURL}/${db}`, '-qAt', '-v', 'ON_ERROR_STOP=1', '-c', sql], { encoding: 'utf8' }).trim();
+const psqlFile = (file, db = DB) => execFileSync('psql', [`${PGURL}/${db}`, '-q', '-v', 'ON_ERROR_STOP=1', '-f', file], { encoding: 'utf8', stdio: ['pipe', 'pipe', 'pipe'] });
+const q = (s) => "'" + String(s).replace(/'/g, "''") + "'";
+const one = (sql) => JSON.parse(psql(sql) || 'null');
+
+async function runCode(name, nodes, input, json) {
+  const $ = (n) => { const items = nodes[n]; if (!items) throw new Error(`Referenced node is unexecuted: ${n}`); return { first: () => items[0], all: () => items, item: items[0] }; };
+  const out = await new AsyncFunction('$', '$input', '$json', codeOf(name))($, { all: () => input, first: () => input[0] }, json);
+  return Array.isArray(out) ? out : [out];
+}
+let pdfjs;
+async function readPdf(items) { // what «Read PDF text» (Extract from File, pdf, joinPages off, keepSource json) returns
+  pdfjs = pdfjs || await import(path.join(process.env.PDFJS || '/var/tmp/n8n/node_modules/pdfjs-dist', 'legacy/build/pdf.mjs'));
+  const out = [];
+  for (const it of items) {
+    if (!it.binary || !it.binary.data) { out.push({ json: { error: "This operation expects the node's input data to contain a binary file 'data', but none was found [item 0]" } }); continue; }
+    const doc = await pdfjs.getDocument({ data: new Uint8Array(Buffer.from(it.binary.data.data, 'base64')), isEvalSupported: false }).promise;
+    const pages = [];
+    for (let i = 1; i <= Math.min(doc.numPages, it.json.pageLimit || 1); i++) {
+      const c = await (await doc.getPage(i)).getTextContent();
+      pages.push(c.items.map((x) => x.str + (x.hasEOL ? '\n' : '')).join(''));
+    }
+    out.push({ json: { ...it.json, numpages: doc.numPages, text: pages } });
+  }
+  return out;
+}
+
+const person = (name, address) => ({ emailAddress: { name, address } });
+const file = (name, contentType, f) => { const b = fs.readFileSync(FIX(f)); return { '@odata.type': '#microsoft.graph.fileAttachment', name, contentType, size: b.length, isInline: false, contentBytes: b.toString('base64') }; };
+let seq = 0;
+function email({ subject, body, from = person('Legal Operations', 'LegalOperations@ECOUNCIL.AE'), sent = '2026-10-30T06:00:00Z', files = [] }) {
+  seq++;
+  return { id: `AAMk-e2e-${seq}`, subject, body: { contentType: 'text', content: body }, from, toRecipients: [person('Tracker', 'tracker@ecouncil.ae')], ccRecipients: [],
+    sentDateTime: sent, receivedDateTime: sent, webLink: `https://outlook.office.com/owa/?ItemID=e2e${seq}`, _files: files };
+}
+
+/** Runs one email through the workflow. `answer(user, req)` plays the model and returns its JSON. */
+async function ingest(msg, answer, { fullRead = false, usage } = {}) {
+  const ctx = one('SELECT tracker_agent_context()');
+  const loop = { ...msg, _fullRead: fullRead };
+  const nodes = { Config: [{ json: cfg }], 'Load lists': [{ json: { ctx } }], 'Loop over emails': [{ json: loop }],
+    'Read attachment files': [{ json: { value: msg._files } }], 'Read attached emails': [{ json: { value: [] } }] };
+  nodes['Read attachments'] = await runCode('Read attachments', nodes, [], null);
+  const pdf = await readPdf(nodes['Read attachments']);
+  nodes['Build model request'] = (await runCode('Build model request', nodes, pdf, null)).map((x) => ({ json: x.json }));
+  const req = nodes['Build model request'][0].json;
+  const ans = answer(req.user, req);
+  const llm = { message: { content: JSON.stringify(ans) }, finish_reason: 'stop', usage: usage || { prompt_tokens: Math.round(req.sentChars / 3), completion_tokens: 900 } };
+  const rec = (await runCode('Prepare record', nodes, [{ json: llm }], llm))[0].json;
+  const tmp = path.join(require('os').tmpdir(), `e2e-${seq}.json`);
+  fs.writeFileSync(tmp, rec.payload);
+  const result = JSON.parse(execFileSync('psql', [`${PGURL}/${DB}`, '-qAt', '-v', 'ON_ERROR_STOP=1', '-f', '-'], { encoding: 'utf8', input: `\\set p \`cat ${tmp}\`\nSELECT tracker_ingest_email(:'p'::jsonb, ${rec.threshold});\n` }).trim());
+  return { result, req, payload: JSON.parse(rec.payload) };
+}
+/** A model answer: what DeepSeek should say for these emails, with the end code echoed. */
+const model = (o) => (user, req) => ({
+  intent: 'new_project', confidence: 0.95, matchRef: null, confidentialHint: false, reason: 'طلب جديد',
+  ...o, endCode: o.endCode === undefined ? req.endCode : o.endCode,
+  project: { title: null, typeCode: null, typeReason: null, entityName: null, channelName: 'البريد الإلكتروني', nature: null, natureReason: null, departmentCode: null, ...(o.project || {}) },
+  update: { statusCode: null, receivedAt: null, repliedAt: null, action: null, ...(o.update || {}) },
+  messages: o.messages || req.chain.map((c) => ({ n: c.n, role: 'OTHER', date: null })),
+});
+const roles = (...r) => r.map((role, i) => ({ n: i + 1, role, date: null }));
+const project = (ref) => one(`SELECT jsonb_build_object('ref', p.ref, 'title', p.title, 'type', t.code, 'nature', p.nature, 'status', s.code, 'first', p."firstReceivedAt",
+  'rounds', (SELECT jsonb_agg(jsonb_build_array(number, "receivedAt", "repliedAt") ORDER BY number) FROM "Round" WHERE "projectId" = p.id),
+  'events', (SELECT jsonb_agg(kind || ': ' || text ORDER BY id) FROM "ProjectEvent" WHERE "projectId" = p.id))
+  FROM "Project" p JOIN "ProjectType" t ON t.id = p."typeId" JOIN "Status" s ON s.id = p."statusId" WHERE p.ref = ${q(ref)}`);
+const emailRow = (id) => one(`SELECT to_jsonb(e) - 'bodyText' - 'attachmentText' FROM "InboundEmail" e WHERE id = ${id}`);
+
+const cases = [];
+const test = (name, fn) => cases.push([name, fn]);
+
+test('Committee minutes 24-2026: received 7 Oct, reply 12 Oct, from the chain', async () => {
+  const { result, req } = await ingest(email({ subject: 'FW: محضر اجتماع لجنة الشؤون الاقتصادية الجلسة 24-2026', body: fs.readFileSync(FIX('committee-minutes-24-2026.txt'), 'utf8') }),
+    model({ messages: roles('REQUEST', 'INTERNAL', 'REPLY', 'INTERNAL'), project: { title: 'محضر اجتماع لجنة الشؤون الاقتصادية الجلسة 24-2026', typeCode: 'MEETINGS', typeReason: '«محضر اجتماع» في الموضوع' },
+      update: { receivedAt: '2026-10-30', action: 'أرسلت الشؤون القانونية ملاحظاتها على المحضر' } }));
+  assert.match(req.user, /=== Message 1 of 4 \(oldest\) ===\nFrom: Secretariat <secretariat@ecouncil.ae>/);
+  assert.strictEqual(result.status, 'APPLIED', JSON.stringify(result));
+  const p = project(result.projectRef);
+  assert.strictEqual(p.first, '2026-10-07');
+  assert.deepStrictEqual(p.rounds, [[1, '2026-10-07', '2026-10-12']]);
+});
+
+test('Executive Council administrative decision on the fees guide: the demo mistake (guide, non-legislative) is held', async () => {
+  const { result } = await ingest(email({ subject: 'قرار إداري بشأن اعتماد دليل تنظيم إجراءات تطبيق واحتساب وتحصيل الرسوم', body: fs.readFileSync(FIX('two-rounds-arabic.txt'), 'utf8') }),
+    model({ messages: roles('REQUEST', 'REPLY', 'REQUEST', 'REPLY', 'INTERNAL'), project: { title: 'قرار إداري بشأن اعتماد دليل تنظيم إجراءات تطبيق واحتساب وتحصيل الرسوم', typeCode: 'GUIDES', nature: null } }));
+  assert.strictEqual(result.status, 'PENDING_REVIEW');
+  assert.match(result.reason, /النوع المقترح يخالف مؤشرات النص \(قرارات المجلس التنفيذي\)/);
+});
+test('… and with the right answer it becomes an Executive Council decision, legislative, two rounds from 28 Jul', async () => {
+  const { result } = await ingest(email({ subject: 'قرار إداري بشأن اعتماد دليل تنظيم إجراءات تطبيق واحتساب وتحصيل الرسوم', body: fs.readFileSync(FIX('two-rounds-arabic.txt'), 'utf8') }),
+    model({ messages: roles('REQUEST', 'REPLY', 'REQUEST', 'REPLY', 'INTERNAL'),
+      project: { title: 'اعتماد دليل تنظيم إجراءات تطبيق واحتساب وتحصيل الرسوم', typeCode: 'COUNCIL_DECISIONS', typeReason: '«قرار إداري» و«للعرض على المجلس التنفيذي» في الرسالة', nature: 'LEGISLATIVE', natureReason: '«اعتماد دليل تنظيم إجراءات»' } }));
+  assert.strictEqual(result.status, 'APPLIED', JSON.stringify(result));
+  const p = project(result.projectRef);
+  assert.strictEqual(p.type, 'COUNCIL_DECISIONS'); assert.strictEqual(p.nature, 'LEGISLATIVE'); assert.strictEqual(p.first, '2026-07-28');
+  assert.deepStrictEqual(p.rounds, [[1, '2026-07-28', '2026-08-10'], [2, '2026-09-02', '2026-09-20']]);
+  // Board formation is non-legislative: a "legislative" answer is held.
+  const b = await ingest(email({ subject: 'مشروع قرار المجلس التنفيذي بشأن إعادة تشكيل مجلس أمناء الجامعة', body: 'نرفق مشروع القرار.\n\nFrom: Secretariat <Secretariat@ECOUNCIL.AE>\nSent: 3/11/2026 09:00\nTo: Legal Operations <LegalOperations@ECOUNCIL.AE>\nSubject: إعادة تشكيل مجلس أمناء الجامعة\n\nللمراجعة.' }),
+    model({ messages: roles('REQUEST', 'INTERNAL'), project: { title: 'إعادة تشكيل مجلس أمناء الجامعة', typeCode: 'COUNCIL_DECISIONS', nature: 'LEGISLATIVE' } }));
+  assert.match(b.result.reason, /الطابع المقترح يخالف مؤشرات النص \(غير تشريعي\)/);
+});
+
+test('منجز: an entity saying "done" is held; LegislationsTeam2 → LegalOperations completes the project', async () => {
+  const first = await ingest(email({ subject: 'إطار الحوكمة المؤسسية', body: 'يرجى الدراسة.\n\nFrom: Finance <legal@dof.gov.ae>\nSent: 20/10/2026 09:00\nTo: Legal Operations <LegalOperations@ECOUNCIL.AE>\nSubject: إطار الحوكمة المؤسسية\n\nنرفق إطار الحوكمة المؤسسية للمراجعة.' }),
+    model({ messages: roles('REQUEST', 'INTERNAL'), project: { title: 'إطار الحوكمة المؤسسية', typeCode: 'POLICIES' } }));
+  assert.strictEqual(first.result.status, 'APPLIED', JSON.stringify(first.result));
+  const ref = first.result.projectRef;
+  const notDone = await ingest(email({ subject: 'RE: إطار الحوكمة المؤسسية', from: person('Finance', 'legal@dof.gov.ae'), sent: '2026-11-01T06:00:00Z', body: 'تم الانتهاء من الموضوع من جهتنا.' }),
+    model({ intent: 'update_project', matchRef: ref, messages: roles('COMPLETION'), update: { statusCode: 'FINISHED' } }));
+  assert.strictEqual(notDone.result.status, 'PENDING_REVIEW');
+  assert.match(notDone.result.reason, /يحتاج تأكيداً/);
+  const done = await ingest(email({ subject: 'FW: إطار الحوكمة المؤسسية', sent: '2026-11-03T06:00:00Z', body: fs.readFileSync(FIX('completion-notice.txt'), 'utf8') }),
+    model({ intent: 'update_project', matchRef: ref, messages: roles('INTERNAL', 'COMPLETION', 'INTERNAL') }));
+  assert.strictEqual(done.result.status, 'APPLIED', JSON.stringify(done.result));
+  const p = project(ref);
+  assert.strictEqual(p.status, 'FINISHED');
+  assert.ok(p.events.some((e) => /أبلغ Legislations Team 2 <legislationsteam2@ecouncil.ae> بإنجاز المهمة/.test(e)), p.events.join('\n'));
+  // Manual change, logged with who and why.
+  const id = psql(`SELECT id FROM "Project" WHERE ref = ${q(ref)}`);
+  const r = one(`SELECT tracker_set_project_status(${id}, 'IN_PROGRESS', 'tracker', 'أُعيد فتحه لطلب الجهة')`);
+  assert.strictEqual(r.changed, true);
+  assert.match(project(ref).events.pop(), /تغيّرت الحالة يدوياً من «انتهى» إلى «قيد الإجراء» \(tracker\): أُعيد فتحه لطلب الجهة/);
+});
+
+test('Long email (governance framework, 60,000 characters) is sent whole; a missing end code holds it as not fully read', async () => {
+  const long = 'إطار الحوكمة المؤسسية وإطار حوكمة الوثائق\n' + Array.from({ length: 600 }, (_, i) => `البند ${i + 1}: تلتزم الجهات بتطبيق متطلبات الحوكمة المؤسسية وحوكمة الوثائق الواردة في هذا الإطار وتحديثها سنوياً.`).join('\n')
+    + '\n\nFrom: Finance <legal@dof.gov.ae>\nSent: 15/10/2026 09:00\nTo: Legal Operations <LegalOperations@ECOUNCIL.AE>\nSubject: إطار الحوكمة المؤسسية وإطار حوكمة الوثائق\n\nللمراجعة.';
+  assert.ok(long.length > 60000);
+  const { result, req, payload } = await ingest(email({ subject: 'إطار الحوكمة المؤسسية وإطار حوكمة الوثائق', body: long }),
+    model({ endCode: 'WRONG', messages: roles('REQUEST', 'INTERNAL'), project: { title: 'إطار الحوكمة المؤسسية وإطار حوكمة الوثائق', typeCode: 'POLICIES' } }));
+  assert.match(req.user, /البند 600:/, 'the last line of the body reaches the model');
+  assert.strictEqual(payload.email.readCheck.emailComplete, false);
+  assert.strictEqual(result.status, 'PENDING_REVIEW');
+  assert.match(result.reason, /لم تُقرأ الرسالة كاملة: لم يؤكد النموذج أنه قرأ الرسالة حتى نهايتها/);
+  // A proxy that cut the prompt is caught too.
+  const cut = await ingest(email({ subject: 'إطار الحوكمة المؤسسية وإطار حوكمة الوثائق', body: long }),
+    model({ messages: roles('REQUEST', 'INTERNAL'), project: { title: 'إطار', typeCode: 'POLICIES' } }), { usage: { prompt_tokens: 2000, completion_tokens: 500 } });
+  assert.match(cut.result.reason, /وصل إلى النموذج جزء من النص فقط/);
+});
+
+test('Attachments: Word letterhead read; a 5-page PDF reads 2 pages and waits for the user; a scanned PDF is flagged; full read on request', async () => {
+  const msg = email({ subject: 'مشروع قرار بشأن إطار حوكمة الوثائق', body: 'نرفق مشروع القرار والمرفقات.\n\nFrom: Finance <legal@dof.gov.ae>\nSent: 10/11/2026 09:00\nTo: Legal Operations <LegalOperations@ECOUNCIL.AE>\nSubject: مشروع قرار بشأن إطار حوكمة الوثائق\n\nللمراجعة.',
+    files: [file('draft.docx', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', 'sample.docx'), file('framework.pdf', 'application/pdf', 'governance-5-pages.pdf'),
+            file('scan.pdf', 'application/pdf', 'scanned-3-pages.pdf'), { '@odata.type': '#microsoft.graph.fileAttachment', name: 'logo.png', contentType: 'image/png', size: 300, isInline: true }] });
+  const answer = model({ messages: roles('REQUEST', 'INTERNAL'), project: { title: 'إطار حوكمة الوثائق', typeCode: 'COUNCIL_DECISIONS', typeReason: 'ترويسة الأمانة العامة للمجلس التنفيذي' } });
+  const { result, req, payload } = await ingest(msg, answer);
+  assert.match(req.user, /=== Attachment: draft.docx ===\nالأمانة العامة للمجلس التنفيذي/);
+  assert.match(req.user, /=== Attachment: framework.pdf \(pages read 2 of 5\) ===/);
+  assert.ok(!/Page 3 -/.test(req.user), 'page 3 not read yet');
+  assert.ok(req.signals.type.some((t) => t.value === 'COUNCIL_DECISIONS' && t.evidence.some((e) => /ترويسة/.test(e))), JSON.stringify(req.signals.type));
+  const reads = Object.fromEntries(payload.email.attachments.map((a) => [a.name, a.read]));
+  assert.deepStrictEqual(reads, { 'draft.docx': 'FULL', 'framework.pdf': 'PARTIAL', 'scan.pdf': 'SCANNED' });
+  assert.strictEqual(payload.email.readCheck.emailComplete, true, 'attachments do not make the email "not fully read"');
+  assert.strictEqual(result.status, 'APPLIED', JSON.stringify(result));
+  const row = emailRow(result.id);
+  assert.strictEqual(row.pdfReview, 'PENDING');
+  // The user asks for the full file on the dashboard; the next mailbox run reads it.
+  assert.strictEqual(one(`SELECT tracker_pdf_decision(${result.id}, 'read', 'tracker')`).pdfReview, 'REQUESTED');
+  assert.strictEqual(psql('SELECT "messageId" FROM tracker_full_read_requests()'), msg.id);
+  const again = await ingest(msg, model({ messages: roles('REQUEST', 'INTERNAL'), project: { title: 'إطار حوكمة الوثائق (الإطار الكامل)', typeCode: 'COUNCIL_DECISIONS' } }), { fullRead: true });
+  assert.match(again.req.user, /pages read 5 of 5/);
+  assert.match(again.req.user, /Page 5 - Corporate Governance/);
+  assert.strictEqual(again.result.status, 'APPLIED', JSON.stringify(again.result));
+  const after = emailRow(result.id);
+  assert.strictEqual(after.pdfReview, 'DONE');
+  assert.strictEqual(after.attachments.find((a) => a.name === 'framework.pdf').read, 'FULL');
+  const p = project(result.projectRef);
+  assert.strictEqual(p.title, 'إطار حوكمة الوثائق (الإطار الكامل)');
+  assert.ok(p.events.some((e) => /قُرئ المرفق كاملاً/.test(e)) && p.events.some((e) => /^FIELD_EDITED: بعد قراءة المرفق كاملاً: العنوان/.test(e)), p.events.join('\n'));
+  assert.strictEqual(p.rounds.length, 1, 'no duplicate round');
+  // Dismiss path: «الاكتفاء بالصفحات الأولى» and undo.
+  const m2 = email({ subject: 'مشروع قرار آخر', body: 'نرفق.\n\nFrom: Finance <legal@dof.gov.ae>\nSent: 11/11/2026 09:00\nTo: Legal Operations <LegalOperations@ECOUNCIL.AE>\nSubject: مشروع قرار آخر\n\nللمراجعة.', files: [file('framework.pdf', 'application/pdf', 'governance-5-pages.pdf')] });
+  const r2 = await ingest(m2, model({ messages: roles('REQUEST', 'INTERNAL'), project: { title: 'مشروع قرار آخر', typeCode: 'COUNCIL_DECISIONS' } }));
+  assert.strictEqual(one(`SELECT tracker_pdf_decision(${r2.result.id}, 'dismiss', 'tracker')`).pdfReview, 'DISMISSED');
+  assert.strictEqual(one(`SELECT tracker_pdf_decision(${r2.result.id}, 'reopen', 'tracker')`).pdfReview, 'PENDING');
+});
+
+test('No received date anywhere: a new project is held instead of using the email date', async () => {
+  const { result } = await ingest(email({ subject: 'استفسار', body: 'هل يمكن تزويدنا بالرأي القانوني؟' }),
+    model({ messages: roles('INTERNAL'), project: { title: 'استفسار', typeCode: 'OTHER' } }));
+  assert.strictEqual(result.status, 'PENDING_REVIEW');
+  assert.match(result.reason, /لم يُعثر على تاريخ الورود/);
+});
+
+(async () => {
+  execFileSync('psql', [`${PGURL}/postgres`, '-qc', `DROP DATABASE IF EXISTS ${DB}`, '-c', `CREATE DATABASE ${DB}`]);
+  // The test database as the user has it (setup + earlier upgrades), then this upgrade.
+  psqlFile(path.join(ROOT, 'db', 'tracker-test-setup.sql'));
+  psqlFile(path.join(ROOT, 'db', 'upgrades', '2026-11-24-email-reading.sql'));
+  let ok = 0;
+  for (const [name, fn] of cases) {
+    try { await fn(); ok++; console.log('ok  ', name); } catch (e) { console.log('FAIL', name, '\n    ', e.message.split('\n').slice(0, 12).join('\n     ')); process.exitCode = 1; }
+  }
+  console.log(`\n${ok} of ${cases.length} cases passed`);
+})();

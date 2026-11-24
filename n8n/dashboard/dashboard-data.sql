@@ -53,6 +53,19 @@ SELECT jsonb_build_object(
       'rounds', COALESCE((SELECT jsonb_agg(jsonb_build_object('n', r.number, 'received', r."receivedAt", 'replied', r."repliedAt",
                                    'workingDays', r.working_days, 'target', r.target) ORDER BY r.number)
                           FROM rounds r WHERE r."projectId" = p.id), '[]'::jsonb),
+      -- Why the type and nature were chosen (from the email that created the project, or a later full re-read).
+      'classification', (SELECT ev.data FROM "ProjectEvent" ev WHERE ev."projectId" = p.id AND ev.kind IN ('CREATED', 'FIELD_EDITED')
+                          AND jsonb_typeof(ev.data) = 'object' AND (ev.data->>'typeReason' IS NOT NULL OR ev.data->>'natureReason' IS NOT NULL) ORDER BY ev.id DESC LIMIT 1),
+      -- Emails of this project that were not read to their end (an error), and long PDFs read in part (a separate notice).
+      'readIssues', COALESCE((SELECT jsonb_agg(jsonb_build_object('emailId', e.id, 'subject', e.subject, 'receivedAt', e."receivedAt", 'status', e.status,
+                                   'issues', e."readCheck"->'issues') ORDER BY e."receivedAt" DESC)
+                              FROM "InboundEmail" e WHERE e."projectId" = p.id AND e."readCheck"->>'emailComplete' = 'false' AND e.status NOT IN ('DISMISSED', 'IGNORED')), '[]'::jsonb),
+      'pdf', COALESCE((SELECT jsonb_agg(jsonb_build_object('emailId', e.id, 'subject', e.subject, 'state', e."pdfReview", 'at', e."pdfReviewAt", 'by', e."pdfReviewBy",
+                            'files', (SELECT jsonb_agg(jsonb_build_object('name', a->>'name', 'pages', a->'pages', 'pagesRead', a->'pagesRead'))
+                                      FROM jsonb_array_elements(e.attachments) a
+                                      WHERE a->>'read' = 'PARTIAL' OR (e."pdfReview" = 'DONE' AND a->>'read' = 'FULL' AND COALESCE(NULLIF(a->>'pages', '')::int, 0) > 2))) ORDER BY e."receivedAt" DESC)
+                       FROM "InboundEmail" e WHERE e."projectId" = p.id AND e."pdfReview" IS NOT NULL AND jsonb_typeof(e.attachments) = 'array'
+                         AND COALESCE(e.extraction->'confidentialHint' <> 'true'::jsonb, true)), '[]'::jsonb),
       -- Attachments of the project's emails (the files stay in Outlook; the link opens the email there).
       'attachments', COALESCE((SELECT jsonb_agg(a.f || jsonb_build_object('webLink', e."webLink", 'receivedAt', e."receivedAt") ORDER BY e."receivedAt" DESC)
                                FROM "InboundEmail" e CROSS JOIN LATERAL jsonb_array_elements(e.attachments) a(f)
@@ -90,7 +103,17 @@ SELECT jsonb_build_object(
       'action', CASE WHEN hint THEN NULL ELSE e.extraction->'update'->>'action' END,
       'matchRef', CASE WHEN hint THEN NULL ELSE e.extraction->>'matchRef' END,
       'why', CASE WHEN hint THEN NULL ELSE e.extraction->>'reason' END,
-      'body', CASE WHEN hint THEN NULL ELSE left(e."bodyText", 4000) END,
+      'body', CASE WHEN hint THEN NULL ELSE left(e."bodyText", 12000) END,
+      'bodyChars', length(e."bodyText"),
+      'readCheck', e."readCheck",
+      'pdfState', CASE WHEN hint THEN NULL ELSE e."pdfReview" END, 'pdfAt', e."pdfReviewAt", 'pdfBy', e."pdfReviewBy",
+      'typeReason', CASE WHEN hint THEN NULL ELSE e.extraction->'project'->>'typeReason' END,
+      'natureReason', CASE WHEN hint THEN NULL ELSE e.extraction->'project'->>'natureReason' END,
+      'signals', CASE WHEN hint THEN NULL ELSE e.extraction->'signals' END,
+      'rounds', CASE WHEN hint THEN NULL ELSE e.extraction->'update'->'rounds' END,
+      'datesFrom', CASE WHEN hint THEN NULL ELSE e.extraction->'update'->>'datesFrom' END,
+      'completion', CASE WHEN hint THEN NULL ELSE e.extraction->'completion' END,
+      'chainCount', jsonb_array_length(CASE WHEN jsonb_typeof(e.chain) = 'array' THEN e.chain ELSE '[]'::jsonb END),
       'fieldConfidence', CASE WHEN hint THEN NULL ELSE e.extraction->'fieldConfidence' END,
       'webLink', CASE WHEN hint THEN NULL ELSE e."webLink" END,
       'attachments', CASE WHEN hint THEN NULL ELSE e.attachments END,

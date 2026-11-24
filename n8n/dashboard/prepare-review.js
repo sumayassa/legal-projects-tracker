@@ -19,6 +19,13 @@ if (b.team_action === 'member' || b.team_action === 'team') {
     : { members: list('members').filter((x) => /^\d+$/.test(x)).map(Number), lead: /^\d+$/.test(String(b.lead ?? '')) ? Number(b.lead) : null };
   return [{ json: { id: Number(b.project_id) || 0, decision: b.team_action, error: '', extraction: JSON.stringify(data), confidential: false, reviewer: String(req.username || '') } }];
 }
+// Project page: status changed by hand. Review and project pages: the choice on a long PDF read in part.
+if (b.status_action === 'status') {
+  return [{ json: { id: Number(b.project_id) || 0, decision: 'status', error: '', extraction: JSON.stringify({ status: v('status'), note: v('note') }), confidential: false, reviewer: String(req.username || '') } }];
+}
+if (['read', 'dismiss', 'reopen'].includes(b.pdf_action)) {
+  return [{ json: { id: Number(b.email_id) || 0, decision: 'pdf', error: '', extraction: JSON.stringify({ action: b.pdf_action }), confidential: false, reviewer: String(req.username || '') } }];
+}
 // A dismissal needs a reason; 'restore' undoes a dismissal made in the last 15 minutes.
 let decision = ['apply', 'dismiss', 'unhide', 'restore'].includes(b.decision) ? b.decision : 'none';
 let error = decision === 'none' ? 'لم يُحدَّد الإجراء' : '';

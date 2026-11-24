@@ -294,6 +294,16 @@ model InboundEmail {
   webLink         String? /// opens the email in Outlook on the web; attachments are opened there
   attachments     Json? /// [{ name, contentType, size }] of the email's files (not inline images)
   recipients      Json? /// [{ address, name, kind: to | cc }]; with fromAddress, used to put team members on the project
+  /// The messages of the email chain, oldest first: [{ n, from, to, cc, date, dateSource, subject, role, chars }]
+  chain           Json?
+  /// Whether the email (body and chain) was read in full: { emailComplete, issues[], messages, chainChars, budget }
+  readCheck       Json?
+  /// Text read from the attachments (Word, PDF, Excel...), as sent to the model
+  attachmentText  String?
+  /// A long PDF read only in part: PENDING (awaiting the user's choice), REQUESTED (full read asked), DONE, DISMISSED
+  pdfReview       String?
+  pdfReviewAt     DateTime?
+  pdfReviewBy     String?
   model           String?
   extraction      Json? /// what the model proposed
   finalExtraction Json? /// what was applied (differs when an assistant edited it)
@@ -332,4 +342,32 @@ model AuditLog {
   at       DateTime @default(now())
 
   @@index([entity, entityId])
+}
+
+/// Known mailboxes and their part in the workflow. «منجز» is set from the email only when a DEPARTMENT_TEAM
+/// mailbox writes to OPERATIONS or DG_OFFICE that the task is completed. typeCode: the project type this
+/// sender usually sends (a classification signal).
+model MailboxRole {
+  id          Int      @id @default(autoincrement())
+  address     String   @unique
+  names       String[] @default([])
+  role        String /// DEPARTMENT_TEAM | OPERATIONS | DG_OFFICE | SECRETARIAT | ENTITY
+  orgUnitCode String?
+  typeCode    String?
+  note        String?
+  active      Boolean  @default(true)
+}
+
+/// Wording that points to a project type or nature (classification signals given to the model and checked after it).
+model ClassificationRule {
+  id     Int     @id @default(autoincrement())
+  phrase String
+  target String /// TYPE | NATURE
+  value  String /// a ProjectType code, or LEGISLATIVE | NON_LEGISLATIVE
+  weight Int     @default(1)
+  scope  String  @default("ANY") /// ANY | SUBJECT | LETTERHEAD
+  note   String?
+  active Boolean @default(true)
+
+  @@unique([phrase, target, value, scope])
 }
