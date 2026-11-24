@@ -81,7 +81,7 @@ nodes = [
     {"parameters": {"mode": "manual", "assignments": {"assignments": [
         {"id": nid("cfg-" + k), "name": k, "value": v, "type": "string"} for k, v in config_values]}, "options": {}},
      "id": nid("Config"), "name": "Config", "type": "n8n-nodes-base.set", "typeVersion": 3.4, "position": [200, 300]},
-    pg("Load lists", [400, 300], "SELECT tracker_agent_context() AS ctx;"),
+    pg("Load lists", [400, 300], (ROOT / "db" / "schema-check.sql").read_text(encoding="utf-8") + "SELECT tracker_agent_context() AS ctx;"),
     # Emails whose long PDF someone asked to read in full from the dashboard («اقرأ الملف كاملاً»).
     {**pg("Full-read requests", [600, 300], 'SELECT * FROM tracker_full_read_requests(3);'), "alwaysOutputData": True},
     {"parameters": {"conditions": {"options": {"caseSensitive": True, "leftValue": "", "typeValidation": "loose", "version": 2},

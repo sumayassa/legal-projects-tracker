@@ -201,7 +201,7 @@ test('No received date anywhere: a new project is held instead of using the emai
 (async () => {
   execFileSync('psql', [`${PGURL}/postgres`, '-qc', `DROP DATABASE IF EXISTS ${DB}`, '-c', `CREATE DATABASE ${DB}`]);
   // The test database as the user has it (setup + earlier upgrades), then this upgrade.
-  psqlFile(path.join(ROOT, 'db', 'tracker-test-setup.sql'));
+  psqlFile(process.env.SETUP_SQL || path.join(ROOT, 'db', 'tracker-test-setup.sql'));
   psqlFile(path.join(ROOT, 'db', 'upgrades', '2026-11-24-email-reading.sql'));
   let ok = 0;
   for (const [name, fn] of cases) {

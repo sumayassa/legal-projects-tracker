@@ -3,7 +3,7 @@ Sources: the files in n8n/dashboard/ (dashboard-data.sql, save-review.sql, rende
 import json, uuid, pathlib
 root = pathlib.Path(__file__).resolve().parent.parent
 def nid(s): return str(uuid.uuid5(uuid.NAMESPACE_URL, 'tracker-dashboard/' + s))
-sql = (root / 'dashboard/dashboard-data.sql').read_text()
+sql = (root.parent / 'db/schema-check.sql').read_text() + (root / 'dashboard/dashboard-data.sql').read_text()
 js = (root / 'dashboard/render.js').read_text()
 import secrets
 auth_js = (root / 'dashboard/auth.js').read_text()

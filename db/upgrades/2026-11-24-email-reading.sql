@@ -5,6 +5,34 @@
 -- and nature come with their evidence. Safe to run more than once.
 
 SET search_path = public;
+DO $$ BEGIN
+  IF to_regclass('"OrgUnit"') IS NULL THEN
+    RAISE EXCEPTION 'This database is older than 9 Nov 2026: run upgrade-2026-11-09-departments and upgrade-2026-11-09-sector-tree first, then this upgrade.';
+  END IF;
+END $$;
+-- Earlier upgrades this one needs (10 Nov Outlook links, 11 Nov project teams), in case they were not run.
+ALTER TABLE "InboundEmail" ADD COLUMN IF NOT EXISTS "webLink" TEXT;
+ALTER TABLE "InboundEmail" ADD COLUMN IF NOT EXISTS "attachments" JSONB;
+ALTER TYPE "EventKind" ADD VALUE IF NOT EXISTS 'TEAM_CHANGED';
+ALTER TABLE "InboundEmail" ADD COLUMN IF NOT EXISTS "recipients" JSONB;
+ALTER TABLE "OrgUnit" ADD COLUMN IF NOT EXISTS "leadMemberId" INTEGER;
+ALTER TABLE "TeamMember" ADD COLUMN IF NOT EXISTS "aliases" TEXT[] DEFAULT ARRAY[]::TEXT[];
+ALTER TABLE "TeamMember" ADD COLUMN IF NOT EXISTS "orgUnitId" INTEGER;
+DO $$ BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'OrgUnit_leadMemberId_fkey') THEN
+    ALTER TABLE "OrgUnit" ADD CONSTRAINT "OrgUnit_leadMemberId_fkey" FOREIGN KEY ("leadMemberId") REFERENCES "TeamMember"("id") ON DELETE SET NULL ON UPDATE CASCADE;
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'TeamMember_orgUnitId_fkey') THEN
+    ALTER TABLE "TeamMember" ADD CONSTRAINT "TeamMember_orgUnitId_fkey" FOREIGN KEY ("orgUnitId") REFERENCES "OrgUnit"("id") ON DELETE SET NULL ON UPDATE CASCADE;
+  END IF;
+  IF to_regclass('"_prisma_migrations"') IS NOT NULL THEN
+    INSERT INTO "_prisma_migrations" (id, checksum, finished_at, migration_name, started_at, applied_steps_count)
+    SELECT gen_random_uuid()::text, 'n8n-upgrade-catch-up', now(), m, now(), 1
+    FROM unnest(ARRAY['20261110080000_email_outlook_link', '20261111060000_team_assignment']) m
+    WHERE NOT EXISTS (SELECT 1 FROM "_prisma_migrations" WHERE migration_name = m);
+  END IF;
+END $$;
+-- This upgrade.
 ALTER TABLE "InboundEmail" ADD COLUMN IF NOT EXISTS "attachmentText" TEXT;
 ALTER TABLE "InboundEmail" ADD COLUMN IF NOT EXISTS "chain" JSONB;
 ALTER TABLE "InboundEmail" ADD COLUMN IF NOT EXISTS "pdfReview" TEXT;
