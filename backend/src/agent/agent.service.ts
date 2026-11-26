@@ -9,7 +9,7 @@ import { ActorContext, ProjectsService } from '../projects/projects.service';
 import { visibleTo } from '../projects/visibility';
 import { EmailUpdateDto } from './agent.dto';
 import {
-  Extraction, EXTRACTION_SCHEMA, normalize, PROMPT_VERSION, QUALITY_FIELDS, systemPrompt,
+  Assignee, Extraction, EXTRACTION_SCHEMA, normalize, PROMPT_VERSION, QUALITY_FIELDS, systemPrompt,
 } from './extraction';
 
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
@@ -34,7 +34,7 @@ export class AgentService {
   /** Everything n8n needs to build the prompt for this run. */
   async context() {
     const [types, statuses, entities, channels, projects, units] = await Promise.all([
-      this.prisma.projectType.findMany({ orderBy: { sortOrder: 'asc' }, select: { code: true, nameAr: true, hasNature: true } }),
+      this.prisma.projectType.findMany({ orderBy: { sortOrder: 'asc' }, select: { code: true, nameAr: true } }),
       this.prisma.status.findMany({ orderBy: { sortOrder: 'asc' }, select: { code: true, nameAr: true } }),
       this.prisma.entity.findMany({ where: { active: true }, orderBy: { nameAr: 'asc' } }),
       this.prisma.channel.findMany({ where: { active: true } }),
@@ -129,7 +129,7 @@ export class AgentService {
         try {
           const actor = { user: await this.agentUser(), source: 'AGENT' as const, emailId: row.id };
           const project = await this.apply(actor, x, resolved, dto.email.receivedAt);
-          await this.autoAssign(project.id, row.id, actor);
+          await this.autoAssign(project.id, row.id, actor, x.assignees);
           result = await finish(EmailStatus.APPLIED, x.reason ?? null, project.id, x);
         } catch (e) {
           result = await finish(EmailStatus.FAILED, errorText(e), resolved.project?.id);
@@ -168,7 +168,7 @@ export class AgentService {
     if (resolved.issues.length) throw new BadRequestException(resolved.issues.join(' · '));
     const actor: ActorContext = { user, source: 'AGENT', emailId: row.id };
     const project = await this.apply(actor, x, resolved, row.receivedAt.toISOString());
-    await this.autoAssign(project.id, row.id, actor);
+    await this.autoAssign(project.id, row.id, actor, x.assignees);
     const original = normalize(row.extraction).value;
     const changed = original ? JSON.stringify(original) !== JSON.stringify(x) : true;
     await this.prisma.inboundEmail.update({
@@ -251,7 +251,6 @@ export class AgentService {
       if (!type) issues.push(`نوع المشروع غير معروف: ${p.typeCode ?? '—'}`);
       else {
         out.typeCode = type.code;
-        if (p.nature && !type.hasNature) p.nature = null;
         if (p.nature && p.nature !== 'LEGISLATIVE' && p.nature !== 'NON_LEGISLATIVE') issues.push(`طبيعة غير معروفة: ${p.nature}`);
       }
       if (p.entityName) {
@@ -272,33 +271,64 @@ export class AgentService {
    * text (name or alias). When none is a team member and the project has no team yet, the head of the project's
    * department becomes its lead. Never removes anyone. Same rules as tracker_auto_assign in test mode.
    */
-  private async autoAssign(projectId: number, emailId: number, actor: ActorContext) {
+  /**
+   * Puts team members on a project from an email: the people the model read as working on it (with their task),
+   * anyone on the email (from, to, cc) and anyone named in it. When nobody is found and the project has no team
+   * yet, the head of its department becomes lead. Never removes anyone. People the model named who are not in the
+   * team list are kept on Project.workers so the dashboard can show them.
+   */
+  private async autoAssign(projectId: number, emailId: number, actor: ActorContext, assignees: Assignee[] = []) {
     const email = await this.prisma.inboundEmail.findUnique({ where: { id: emailId } });
     if (!email) return;
     const recipients = Array.isArray(email.recipients) ? (email.recipients as { address?: string }[]) : [];
     const addresses = new Set([email.fromAddress, ...recipients.map((r) => r.address ?? '')].map((a) => a.trim().toLowerCase()).filter(Boolean));
     const text = ` ${normArabic(`${email.subject} ${email.bodyText ?? ''}`)} `;
     const members = await this.prisma.teamMember.findMany({ where: { active: true } });
-    const found = members.filter((m) =>
-      (m.email && addresses.has(m.email.toLowerCase())) ||
-      [m.nameAr, ...m.aliases].some((n) => { const k = normArabic(n); return k.length >= 5 && text.includes(` ${k} `); }));
+    const matched = assignees.map((a) => ({ a, m: matchMember(members, a) }));
+    const found = new Set<number>(matched.flatMap((x) => (x.m ? [x.m.id] : [])));
+    for (const m of members) {
+      if ((m.email && addresses.has(m.email.toLowerCase())) ||
+        [m.nameAr, ...m.aliases].some((n) => { const k = normArabic(n); return k.length >= 5 && text.includes(` ${k} `); })) found.add(m.id);
+    }
     const current = await this.prisma.projectMember.findMany({ where: { projectId } });
-    let added = found.map((m) => m.id).filter((id) => !current.some((c) => c.teamMemberId === id));
+    let added = [...found].filter((id) => !current.some((c) => c.teamMemberId === id));
     let deptLead: number | null = null;
-    if (!found.length && !current.length) {
+    if (!found.size && !current.length) {
       const project = await this.prisma.project.findUnique({ where: { id: projectId }, include: { orgUnit: { include: { leadMember: true } } } });
       const lead = project?.orgUnit?.leadMember;
       if (lead?.active) { deptLead = lead.id; added = [lead.id]; }
     }
-    if (!added.length) return;
-    await this.prisma.projectMember.createMany({ data: added.map((teamMemberId) => ({ projectId, teamMemberId, isLead: teamMemberId === deptLead })), skipDuplicates: true });
-    const names = members.filter((m) => added.includes(m.id)).map((m) => m.nameAr).sort().join('، ');
-    await this.prisma.projectEvent.create({
-      data: {
-        projectId, kind: 'TEAM_CHANGED', source: actor.source ?? 'AGENT', actorUserId: actor.user.id, emailId,
-        text: `فريق العمل: أُضيف ${names} (${deptLead ? 'رئيس الإدارة المختصة' : 'من الرسالة'})`,
-        data: { added, reason: deptLead ? 'department_lead' : 'email' },
-      },
+    const hasLead = current.some((c) => c.isLead);
+    const leadFromEmail = hasLead ? null : (matched.find((x) => x.a.lead && x.m)?.m?.id ?? null);
+    await this.prisma.$transaction(async (tx) => {
+      if (added.length) {
+        await tx.projectMember.createMany({
+          data: added.map((teamMemberId) => ({ projectId, teamMemberId, isLead: teamMemberId === deptLead || teamMemberId === leadFromEmail })),
+          skipDuplicates: true,
+        });
+      }
+      for (const { a, m } of matched) {
+        if (m && a.task) await tx.projectMember.updateMany({ where: { projectId, teamMemberId: m.id }, data: { task: a.task } });
+      }
+      if (leadFromEmail && !added.includes(leadFromEmail)) await tx.projectMember.updateMany({ where: { projectId, teamMemberId: leadFromEmail }, data: { isLead: true } });
+      if (matched.length) {
+        const project = await tx.project.findUnique({ where: { id: projectId }, select: { workers: true } });
+        const at = (email.receivedAt ?? new Date()).toISOString();
+        await tx.project.update({
+          where: { id: projectId },
+          data: { workers: mergeWorkers(project?.workers, matched.map(({ a, m }) => ({ ...a, memberId: m?.id ?? null, emailId, at }))) as unknown as Prisma.InputJsonValue },
+        });
+      }
+      if (added.length) {
+        const names = members.filter((m) => added.includes(m.id)).map((m) => m.nameAr).sort().join('، ');
+        await tx.projectEvent.create({
+          data: {
+            projectId, kind: 'TEAM_CHANGED', source: actor.source ?? 'AGENT', actorUserId: actor.user.id, emailId,
+            text: `فريق العمل: أُضيف ${names} (${deptLead ? 'رئيس الإدارة المختصة' : 'من الرسالة'})`,
+            data: { added, reason: deptLead ? 'department_lead' : 'email' },
+          },
+        });
+      }
     });
   }
 
@@ -391,6 +421,44 @@ function errorText(e: unknown): string {
 }
 
 /** Arabic text in a comparable form: no diacritics or tatweel, one alef, ة→ه, ى→ي, only letters and digits. */
+/** One team member for a name read from an email: by address, then by name or alias (one match only). */
+export function matchMember<T extends { id: number; nameAr: string; email: string | null; aliases: string[] }>(members: T[], a: { name: string; email: string | null }): T | null {
+  if (a.email) {
+    const byMail = members.find((m) => m.email && m.email.toLowerCase() === a.email!.toLowerCase());
+    if (byMail) return byMail;
+  }
+  const k = normArabic(a.name).replace(/^(الاستاذ|الاستاذه|الدكتور|الدكتوره|د|السيد|السيده|المستشار|المستشاره) /, '');
+  if (k.length < 3) return null;
+  const names = (m: T) => [m.nameAr, ...m.aliases].map(normArabic).filter((n) => n.length >= 3);
+  const exact = members.filter((m) => names(m).includes(k));
+  if (exact.length === 1) return exact[0];
+  if (exact.length > 1) return null;
+  // A short form of the name ("سارة الكعبي" for "سارة محمد الكعبي"): every word found in the member's name, in order.
+  const words = k.split(' ');
+  const partial = members.filter((m) => names(m).some((n) => {
+    if (words.length < 2) return false;
+    const w = n.split(' ');
+    let i = 0;
+    for (const x of w) if (x === words[i]) i++;
+    return i === words.length;
+  }));
+  return partial.length === 1 ? partial[0] : null;
+}
+
+export interface Worker extends Assignee { memberId: number | null; emailId: number; at: string }
+
+/** Adds the people read from one email to a project's list; a newer task replaces an older one for the same person. */
+export function mergeWorkers(previous: unknown, incoming: Worker[]): Worker[] {
+  const list = Array.isArray(previous) ? ([...previous] as Worker[]) : [];
+  const key = (w: Worker) => (w.memberId ? `m${w.memberId}` : `n${normArabic(w.name)}`);
+  for (const w of incoming) {
+    const i = list.findIndex((x) => key(x) === key(w));
+    if (i < 0) list.push(w);
+    else if ((list[i].at ?? '') <= w.at) list[i] = { ...w, task: w.task ?? list[i].task, evidence: w.evidence ?? list[i].evidence };
+  }
+  return list.slice(-30);
+}
+
 export function normArabic(t: string): string {
   return t.toLowerCase()
     .replace(/[\u064B-\u0652\u0670\u0640]/g, '')

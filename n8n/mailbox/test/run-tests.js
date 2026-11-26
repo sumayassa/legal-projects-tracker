@@ -69,9 +69,13 @@ test('signals: delegation for بيت العائلة الإبراهيمية → E
   const s = L.classificationSignals({ subject: 'قرار تفويض الصلاحيات لمركز بيت العائلة الإبراهيمية', body: 'بشأن مشروع قرار المجلس التنفيذي بتفويض الصلاحيات', attachments: '', letterhead: '', senders: [] }, RULES, []);
   assert.strictEqual(s.type[0].value, 'COUNCIL_DECISIONS', JSON.stringify(s.type));
 });
-test('signals: board formation and appointment → non-legislative', () => {
-  const s = L.classificationSignals({ subject: 'قرار بشأن إعادة تشكيل مجلس أمناء الجامعة', body: 'وتعيين رئيس للمجلس', attachments: '', letterhead: '', senders: [] }, RULES, []);
-  assert.strictEqual(s.nature[0].value, 'NON_LEGISLATIVE');
+test('signals: request kind — a draft to study is legislative, an opinion or a copy of a law is not', () => {
+  const study = L.classificationSignals({ subject: 'مشروع قرار بشأن إعادة تشكيل مجلس أمناء الجامعة', body: 'نأمل التكرم بدراسة المشروع وموافاتنا بمرئياتكم', attachments: '', letterhead: '', senders: [] }, RULES, []);
+  assert.strictEqual(study.nature[0].value, 'LEGISLATIVE', JSON.stringify(study.nature));
+  const opinion = L.classificationSignals({ subject: 'طلب رأي قانوني', body: 'نرجو إبداء الرأي القانوني في مدى جواز تمديد العقد', attachments: '', letterhead: '', senders: [] }, RULES, []);
+  assert.strictEqual(opinion.nature[0].value, 'NON_LEGISLATIVE', JSON.stringify(opinion.nature));
+  const copy = L.classificationSignals({ subject: 'طلب نسخة من القانون', body: 'يرجى موافاتنا بنسخة من القانون رقم 3 لسنة 2020 وتعديلاته', attachments: '', letterhead: '', senders: [] }, RULES, []);
+  assert.strictEqual(copy.nature[0].value, 'NON_LEGISLATIVE', JSON.stringify(copy.nature));
   const c = L.classificationSignals({ subject: 'قرار رئيس المجلس التنفيذي بتعيين مدير عام', body: '', attachments: '', letterhead: '', senders: [] }, RULES, []);
   assert.strictEqual(c.type[0].value, 'CHAIRMAN_DECISIONS', JSON.stringify(c.type));
 });

@@ -1,0 +1,863 @@
+-- Upgrade (26 Nov 2026): response-time targets per department and request kind, and who works on what.
+-- * تشريعي = دراسة التشريعات (20 working days); غير تشريعي = طلب آراء تشريعية أو موافاتهم بقوانين أو مستندات (5 days).
+--   For every project type. Only إدارة التشريعات المحلية has targets for now; other departments: no target yet.
+-- * Who works on what is read from the email chain (Project.workers, ProjectMember.task).
+-- Includes the 24 Nov upgrade (and the 10/11 Nov changes it carries), so it works even if those were skipped.
+-- Safe to run more than once.
+
+-- Upgrade (24 Nov 2026): reading emails fully. The whole email chain is read (rounds and dates from each
+-- message's header), attachments are read (Word, Excel, PowerPoint, text; PDFs up to 2 pages until someone asks
+-- for the full file), each email records whether it was read to its end, «منجز» needs a department team's
+-- completion notice to Legal Operations or the DG office, status can be changed by hand (logged), and the type
+-- and nature come with their evidence. Safe to run more than once.
+
+SET search_path = public;
+DO $$ BEGIN
+  IF to_regclass('"OrgUnit"') IS NULL THEN
+    RAISE EXCEPTION 'This database is older than 9 Nov 2026: run upgrade-2026-11-09-departments and upgrade-2026-11-09-sector-tree first, then this upgrade.';
+  END IF;
+END $$;
+-- Earlier upgrades this one needs (10 Nov Outlook links, 11 Nov project teams), in case they were not run.
+ALTER TABLE "InboundEmail" ADD COLUMN IF NOT EXISTS "webLink" TEXT;
+ALTER TABLE "InboundEmail" ADD COLUMN IF NOT EXISTS "attachments" JSONB;
+ALTER TYPE "EventKind" ADD VALUE IF NOT EXISTS 'TEAM_CHANGED';
+ALTER TABLE "InboundEmail" ADD COLUMN IF NOT EXISTS "recipients" JSONB;
+ALTER TABLE "OrgUnit" ADD COLUMN IF NOT EXISTS "leadMemberId" INTEGER;
+ALTER TABLE "TeamMember" ADD COLUMN IF NOT EXISTS "aliases" TEXT[] DEFAULT ARRAY[]::TEXT[];
+ALTER TABLE "TeamMember" ADD COLUMN IF NOT EXISTS "orgUnitId" INTEGER;
+DO $$ BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'OrgUnit_leadMemberId_fkey') THEN
+    ALTER TABLE "OrgUnit" ADD CONSTRAINT "OrgUnit_leadMemberId_fkey" FOREIGN KEY ("leadMemberId") REFERENCES "TeamMember"("id") ON DELETE SET NULL ON UPDATE CASCADE;
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'TeamMember_orgUnitId_fkey') THEN
+    ALTER TABLE "TeamMember" ADD CONSTRAINT "TeamMember_orgUnitId_fkey" FOREIGN KEY ("orgUnitId") REFERENCES "OrgUnit"("id") ON DELETE SET NULL ON UPDATE CASCADE;
+  END IF;
+  IF to_regclass('"_prisma_migrations"') IS NOT NULL THEN
+    INSERT INTO "_prisma_migrations" (id, checksum, finished_at, migration_name, started_at, applied_steps_count)
+    SELECT gen_random_uuid()::text, 'n8n-upgrade-catch-up', now(), m, now(), 1
+    FROM unnest(ARRAY['20261110080000_email_outlook_link', '20261111060000_team_assignment']) m
+    WHERE NOT EXISTS (SELECT 1 FROM "_prisma_migrations" WHERE migration_name = m);
+  END IF;
+END $$;
+-- This upgrade.
+ALTER TABLE "InboundEmail" ADD COLUMN IF NOT EXISTS "attachmentText" TEXT;
+ALTER TABLE "InboundEmail" ADD COLUMN IF NOT EXISTS "chain" JSONB;
+ALTER TABLE "InboundEmail" ADD COLUMN IF NOT EXISTS "pdfReview" TEXT;
+ALTER TABLE "InboundEmail" ADD COLUMN IF NOT EXISTS "pdfReviewAt" TIMESTAMP(3);
+ALTER TABLE "InboundEmail" ADD COLUMN IF NOT EXISTS "pdfReviewBy" TEXT;
+ALTER TABLE "InboundEmail" ADD COLUMN IF NOT EXISTS "readCheck" JSONB;
+CREATE TABLE IF NOT EXISTS "MailboxRole" (
+    "id" SERIAL NOT NULL, "address" TEXT NOT NULL, "names" TEXT[] DEFAULT ARRAY[]::TEXT[], "role" TEXT NOT NULL,
+    "orgUnitCode" TEXT, "typeCode" TEXT, "note" TEXT, "active" BOOLEAN NOT NULL DEFAULT true,
+    CONSTRAINT "MailboxRole_pkey" PRIMARY KEY ("id"));
+CREATE UNIQUE INDEX IF NOT EXISTS "MailboxRole_address_key" ON "MailboxRole"("address");
+CREATE TABLE IF NOT EXISTS "ClassificationRule" (
+    "id" SERIAL NOT NULL, "phrase" TEXT NOT NULL, "target" TEXT NOT NULL, "value" TEXT NOT NULL,
+    "weight" INTEGER NOT NULL DEFAULT 1, "scope" TEXT NOT NULL DEFAULT 'ANY', "note" TEXT, "active" BOOLEAN NOT NULL DEFAULT true,
+    CONSTRAINT "ClassificationRule_pkey" PRIMARY KEY ("id"));
+CREATE UNIQUE INDEX IF NOT EXISTS "ClassificationRule_phrase_target_value_scope_key" ON "ClassificationRule"("phrase", "target", "value", "scope");
+-- So the backend sees this change as applied when it later uses this database.
+DO $$ BEGIN
+  IF to_regclass('"_prisma_migrations"') IS NOT NULL AND NOT EXISTS (SELECT 1 FROM "_prisma_migrations" WHERE migration_name = '20261124060000_email_reading') THEN
+    INSERT INTO "_prisma_migrations" (id, checksum, finished_at, migration_name, started_at, applied_steps_count)
+    VALUES (gen_random_uuid()::text, 'n8n-upgrade-2026-11-24', now(), '20261124060000_email_reading', now(), 1);
+  END IF;
+END $$;
+
+-- Known mailboxes: add the DG office and the other department team mailboxes the same way.
+
+INSERT INTO "MailboxRole" (address, names, role) VALUES ('legaloperations@ecouncil.ae', ARRAY['Legal Operations', 'العمليات القانونية']::text[], 'OPERATIONS') ON CONFLICT (address) DO NOTHING;
+INSERT INTO "MailboxRole" (address, names, role) VALUES ('legislationsteam2@ecouncil.ae', ARRAY['Legislations Team 2', 'LegislationsTeam2']::text[], 'DEPARTMENT_TEAM') ON CONFLICT (address) DO NOTHING;
+
+-- Wording that points to a type or nature (classification signals). Edit or add rows to tune them.
+INSERT INTO "ClassificationRule" (phrase, target, value, weight, scope, note) VALUES ('قرار المجلس التنفيذي', 'TYPE', 'COUNCIL_DECISIONS', 4, 'ANY', NULL) ON CONFLICT DO NOTHING;
+INSERT INTO "ClassificationRule" (phrase, target, value, weight, scope, note) VALUES ('قرار مجلس تنفيذي', 'TYPE', 'COUNCIL_DECISIONS', 4, 'ANY', NULL) ON CONFLICT DO NOTHING;
+INSERT INTO "ClassificationRule" (phrase, target, value, weight, scope, note) VALUES ('مشروع قرار المجلس التنفيذي', 'TYPE', 'COUNCIL_DECISIONS', 2, 'ANY', NULL) ON CONFLICT DO NOTHING;
+INSERT INTO "ClassificationRule" (phrase, target, value, weight, scope, note) VALUES ('للعرض على المجلس التنفيذي', 'TYPE', 'COUNCIL_DECISIONS', 3, 'ANY', NULL) ON CONFLICT DO NOTHING;
+INSERT INTO "ClassificationRule" (phrase, target, value, weight, scope, note) VALUES ('العرض على المجلس التنفيذي', 'TYPE', 'COUNCIL_DECISIONS', 3, 'ANY', NULL) ON CONFLICT DO NOTHING;
+INSERT INTO "ClassificationRule" (phrase, target, value, weight, scope, note) VALUES ('مذكرة للمجلس التنفيذي', 'TYPE', 'COUNCIL_DECISIONS', 3, 'ANY', NULL) ON CONFLICT DO NOTHING;
+INSERT INTO "ClassificationRule" (phrase, target, value, weight, scope, note) VALUES ('مذكرة عرض على المجلس التنفيذي', 'TYPE', 'COUNCIL_DECISIONS', 3, 'ANY', NULL) ON CONFLICT DO NOTHING;
+INSERT INTO "ClassificationRule" (phrase, target, value, weight, scope, note) VALUES ('موافقة المجلس التنفيذي', 'TYPE', 'COUNCIL_DECISIONS', 2, 'ANY', NULL) ON CONFLICT DO NOTHING;
+INSERT INTO "ClassificationRule" (phrase, target, value, weight, scope, note) VALUES ('اعتماد المجلس التنفيذي', 'TYPE', 'COUNCIL_DECISIONS', 2, 'ANY', NULL) ON CONFLICT DO NOTHING;
+INSERT INTO "ClassificationRule" (phrase, target, value, weight, scope, note) VALUES ('جدول أعمال المجلس التنفيذي', 'TYPE', 'COUNCIL_DECISIONS', 2, 'ANY', NULL) ON CONFLICT DO NOTHING;
+INSERT INTO "ClassificationRule" (phrase, target, value, weight, scope, note) VALUES ('قرار المجلس التنفيذي', 'TYPE', 'COUNCIL_DECISIONS', 3, 'SUBJECT', 'في الموضوع يرجّح أكثر') ON CONFLICT DO NOTHING;
+INSERT INTO "ClassificationRule" (phrase, target, value, weight, scope, note) VALUES ('قرار إداري', 'TYPE', 'COUNCIL_DECISIONS', 3, 'ANY', 'قرارات المجلس التنفيذي ذات الطابع الإداري (حسب ملاحظة المستخدم 24 نوفمبر)') ON CONFLICT DO NOTHING;
+INSERT INTO "ClassificationRule" (phrase, target, value, weight, scope, note) VALUES ('الأمانة العامة للمجلس التنفيذي', 'TYPE', 'COUNCIL_DECISIONS', 2, 'LETTERHEAD', 'ترويسة الأمانة العامة') ON CONFLICT DO NOTHING;
+INSERT INTO "ClassificationRule" (phrase, target, value, weight, scope, note) VALUES ('تفويض الصلاحيات', 'TYPE', 'COUNCIL_DECISIONS', 2, 'ANY', 'قرارات التفويض تصدر عادة عن المجلس التنفيذي') ON CONFLICT DO NOTHING;
+INSERT INTO "ClassificationRule" (phrase, target, value, weight, scope, note) VALUES ('تفويض صلاحيات', 'TYPE', 'COUNCIL_DECISIONS', 2, 'ANY', NULL) ON CONFLICT DO NOTHING;
+INSERT INTO "ClassificationRule" (phrase, target, value, weight, scope, note) VALUES ('قرار رئيس المجلس التنفيذي', 'TYPE', 'CHAIRMAN_DECISIONS', 6, 'ANY', NULL) ON CONFLICT DO NOTHING;
+INSERT INTO "ClassificationRule" (phrase, target, value, weight, scope, note) VALUES ('قرار رئيس المجلس التنفيذي', 'TYPE', 'CHAIRMAN_DECISIONS', 3, 'SUBJECT', NULL) ON CONFLICT DO NOTHING;
+INSERT INTO "ClassificationRule" (phrase, target, value, weight, scope, note) VALUES ('سمو رئيس المجلس التنفيذي', 'TYPE', 'CHAIRMAN_DECISIONS', 2, 'ANY', NULL) ON CONFLICT DO NOTHING;
+INSERT INTO "ClassificationRule" (phrase, target, value, weight, scope, note) VALUES ('مرسوم أميري', 'TYPE', 'EMIRI_DECREES', 7, 'ANY', NULL) ON CONFLICT DO NOTHING;
+INSERT INTO "ClassificationRule" (phrase, target, value, weight, scope, note) VALUES ('مرسوم اميري', 'TYPE', 'EMIRI_DECREES', 7, 'ANY', NULL) ON CONFLICT DO NOTHING;
+INSERT INTO "ClassificationRule" (phrase, target, value, weight, scope, note) VALUES ('مشروع قانون', 'TYPE', 'LAWS', 5, 'ANY', NULL) ON CONFLICT DO NOTHING;
+INSERT INTO "ClassificationRule" (phrase, target, value, weight, scope, note) VALUES ('قانون بشأن', 'TYPE', 'LAWS', 3, 'ANY', NULL) ON CONFLICT DO NOTHING;
+INSERT INTO "ClassificationRule" (phrase, target, value, weight, scope, note) VALUES ('قانون رقم', 'TYPE', 'LAWS', 3, 'ANY', NULL) ON CONFLICT DO NOTHING;
+INSERT INTO "ClassificationRule" (phrase, target, value, weight, scope, note) VALUES ('اللائحة التنفيذية', 'TYPE', 'REGULATIONS', 4, 'ANY', NULL) ON CONFLICT DO NOTHING;
+INSERT INTO "ClassificationRule" (phrase, target, value, weight, scope, note) VALUES ('لائحة تنفيذية', 'TYPE', 'REGULATIONS', 4, 'ANY', NULL) ON CONFLICT DO NOTHING;
+INSERT INTO "ClassificationRule" (phrase, target, value, weight, scope, note) VALUES ('تعميم', 'TYPE', 'CIRCULARS', 3, 'SUBJECT', NULL) ON CONFLICT DO NOTHING;
+INSERT INTO "ClassificationRule" (phrase, target, value, weight, scope, note) VALUES ('محضر اجتماع', 'TYPE', 'MEETINGS', 5, 'SUBJECT', NULL) ON CONFLICT DO NOTHING;
+INSERT INTO "ClassificationRule" (phrase, target, value, weight, scope, note) VALUES ('اجتماع لجنة', 'TYPE', 'MEETINGS', 3, 'SUBJECT', NULL) ON CONFLICT DO NOTHING;
+INSERT INTO "ClassificationRule" (phrase, target, value, weight, scope, note) VALUES ('جدول أعمال', 'TYPE', 'MEETINGS', 2, 'SUBJECT', NULL) ON CONFLICT DO NOTHING;
+INSERT INTO "ClassificationRule" (phrase, target, value, weight, scope, note) VALUES ('دراسة مقارنة', 'TYPE', 'STUDIES', 5, 'ANY', NULL) ON CONFLICT DO NOTHING;
+INSERT INTO "ClassificationRule" (phrase, target, value, weight, scope, note) VALUES ('حل قانوني مبتكر', 'TYPE', 'SOLUTIONS', 5, 'ANY', NULL) ON CONFLICT DO NOTHING;
+
+
+-- ===== 26 Nov 2026 =====
+-- Targets move from project types to departments of the legal office.
+DO $$ BEGIN
+  IF EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = current_schema() AND table_name = 'SlaRule' AND column_name = 'typeId') THEN
+    DELETE FROM "SlaRule";
+    ALTER TABLE "SlaRule" DROP CONSTRAINT IF EXISTS "SlaRule_typeId_fkey";
+    DROP INDEX IF EXISTS "SlaRule_typeId_nature_key";
+    ALTER TABLE "SlaRule" DROP COLUMN "typeId";
+    ALTER TABLE "SlaRule" ADD COLUMN "orgUnitId" INTEGER NOT NULL;
+    CREATE UNIQUE INDEX "SlaRule_orgUnitId_nature_key" ON "SlaRule"("orgUnitId", "nature");
+    ALTER TABLE "SlaRule" ADD CONSTRAINT "SlaRule_orgUnitId_fkey" FOREIGN KEY ("orgUnitId") REFERENCES "OrgUnit"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+  END IF;
+END $$;
+INSERT INTO "SlaRule" ("orgUnitId", nature, "workingDays")
+SELECT u.id, v.nature::"Nature", v.days FROM "OrgUnit" u
+CROSS JOIN (VALUES ('LEGISLATIVE', 20), ('NON_LEGISLATIVE', 5)) v(nature, days)
+WHERE u.code = 'DEPT_LOCAL_LEGISLATION'
+ON CONFLICT DO NOTHING;
+-- Who works on what, read from the emails.
+ALTER TABLE "Project" ADD COLUMN IF NOT EXISTS "workers" JSONB;
+ALTER TABLE "ProjectMember" ADD COLUMN IF NOT EXISTS "task" TEXT;
+-- The request kind is now about what is asked (study vs opinion / documents): old wording rules out, new ones in.
+
+DELETE FROM "ClassificationRule" WHERE target = 'NATURE' AND phrase IN ('تشكيل مجلس إدارة', 'إعادة تشكيل مجلس إدارة', 'تشكيل مجلس أمناء', 'تشكيل مجلس الأمناء', 'إعادة تشكيل مجلس أمناء', 'إعادة تشكيل مجلس الأمناء', 'تشكيل لجنة', 'تعيين', 'بتعيين', 'إعفاء', 'ندب', 'تسمية ممثل', 'ترقية', 'اعتماد دليل', 'تنظيم إجراءات', 'اعتماد لائحة', 'اعتماد سياسة', 'اعتماد إجراءات', 'الرسوم', 'احتساب', 'تحصيل', 'تفويض الصلاحيات', 'تفويض صلاحيات', 'تعديل بعض أحكام', 'بشأن تنظيم');
+INSERT INTO "ClassificationRule" (phrase, target, value, weight, scope, note) VALUES ('دراسة المشروع', 'NATURE', 'LEGISLATIVE', 5, 'ANY', '26 Nov 2026: request kind') ON CONFLICT DO NOTHING;
+INSERT INTO "ClassificationRule" (phrase, target, value, weight, scope, note) VALUES ('دراسة مشروع', 'NATURE', 'LEGISLATIVE', 5, 'ANY', '26 Nov 2026: request kind') ON CONFLICT DO NOTHING;
+INSERT INTO "ClassificationRule" (phrase, target, value, weight, scope, note) VALUES ('لدراسة مشروع', 'NATURE', 'LEGISLATIVE', 5, 'ANY', '26 Nov 2026: request kind') ON CONFLICT DO NOTHING;
+INSERT INTO "ClassificationRule" (phrase, target, value, weight, scope, note) VALUES ('مراجعة مشروع', 'NATURE', 'LEGISLATIVE', 4, 'ANY', '26 Nov 2026: request kind') ON CONFLICT DO NOTHING;
+INSERT INTO "ClassificationRule" (phrase, target, value, weight, scope, note) VALUES ('مراجعة المسودة', 'NATURE', 'LEGISLATIVE', 4, 'ANY', '26 Nov 2026: request kind') ON CONFLICT DO NOTHING;
+INSERT INTO "ClassificationRule" (phrase, target, value, weight, scope, note) VALUES ('مسودة', 'NATURE', 'LEGISLATIVE', 2, 'ANY', '26 Nov 2026: request kind') ON CONFLICT DO NOTHING;
+INSERT INTO "ClassificationRule" (phrase, target, value, weight, scope, note) VALUES ('مشروع قانون', 'NATURE', 'LEGISLATIVE', 3, 'ANY', '26 Nov 2026: request kind') ON CONFLICT DO NOTHING;
+INSERT INTO "ClassificationRule" (phrase, target, value, weight, scope, note) VALUES ('مشروع مرسوم', 'NATURE', 'LEGISLATIVE', 3, 'ANY', '26 Nov 2026: request kind') ON CONFLICT DO NOTHING;
+INSERT INTO "ClassificationRule" (phrase, target, value, weight, scope, note) VALUES ('مشروع قرار', 'NATURE', 'LEGISLATIVE', 3, 'ANY', '26 Nov 2026: request kind') ON CONFLICT DO NOTHING;
+INSERT INTO "ClassificationRule" (phrase, target, value, weight, scope, note) VALUES ('مشروع لائحة', 'NATURE', 'LEGISLATIVE', 3, 'ANY', '26 Nov 2026: request kind') ON CONFLICT DO NOTHING;
+INSERT INTO "ClassificationRule" (phrase, target, value, weight, scope, note) VALUES ('مشروع سياسة', 'NATURE', 'LEGISLATIVE', 3, 'ANY', '26 Nov 2026: request kind') ON CONFLICT DO NOTHING;
+INSERT INTO "ClassificationRule" (phrase, target, value, weight, scope, note) VALUES ('مشروع دليل', 'NATURE', 'LEGISLATIVE', 3, 'ANY', '26 Nov 2026: request kind') ON CONFLICT DO NOTHING;
+INSERT INTO "ClassificationRule" (phrase, target, value, weight, scope, note) VALUES ('الصيغة النهائية', 'NATURE', 'LEGISLATIVE', 2, 'ANY', '26 Nov 2026: request kind') ON CONFLICT DO NOTHING;
+INSERT INTO "ClassificationRule" (phrase, target, value, weight, scope, note) VALUES ('الصياغة', 'NATURE', 'LEGISLATIVE', 2, 'ANY', '26 Nov 2026: request kind') ON CONFLICT DO NOTHING;
+INSERT INTO "ClassificationRule" (phrase, target, value, weight, scope, note) VALUES ('النسخة المحدثة', 'NATURE', 'LEGISLATIVE', 2, 'ANY', '26 Nov 2026: request kind') ON CONFLICT DO NOTHING;
+INSERT INTO "ClassificationRule" (phrase, target, value, weight, scope, note) VALUES ('الملاحظات على المشروع', 'NATURE', 'LEGISLATIVE', 3, 'ANY', '26 Nov 2026: request kind') ON CONFLICT DO NOTHING;
+INSERT INTO "ClassificationRule" (phrase, target, value, weight, scope, note) VALUES ('طلب رأي', 'NATURE', 'NON_LEGISLATIVE', 4, 'ANY', '26 Nov 2026: request kind') ON CONFLICT DO NOTHING;
+INSERT INTO "ClassificationRule" (phrase, target, value, weight, scope, note) VALUES ('طلب الرأي', 'NATURE', 'NON_LEGISLATIVE', 4, 'ANY', '26 Nov 2026: request kind') ON CONFLICT DO NOTHING;
+INSERT INTO "ClassificationRule" (phrase, target, value, weight, scope, note) VALUES ('إبداء الرأي القانوني', 'NATURE', 'NON_LEGISLATIVE', 4, 'ANY', '26 Nov 2026: request kind') ON CONFLICT DO NOTHING;
+INSERT INTO "ClassificationRule" (phrase, target, value, weight, scope, note) VALUES ('الرأي القانوني', 'NATURE', 'NON_LEGISLATIVE', 3, 'ANY', '26 Nov 2026: request kind') ON CONFLICT DO NOTHING;
+INSERT INTO "ClassificationRule" (phrase, target, value, weight, scope, note) VALUES ('رأي تشريعي', 'NATURE', 'NON_LEGISLATIVE', 4, 'ANY', '26 Nov 2026: request kind') ON CONFLICT DO NOTHING;
+INSERT INTO "ClassificationRule" (phrase, target, value, weight, scope, note) VALUES ('الرأي التشريعي', 'NATURE', 'NON_LEGISLATIVE', 4, 'ANY', '26 Nov 2026: request kind') ON CONFLICT DO NOTHING;
+INSERT INTO "ClassificationRule" (phrase, target, value, weight, scope, note) VALUES ('استفسار', 'NATURE', 'NON_LEGISLATIVE', 3, 'ANY', '26 Nov 2026: request kind') ON CONFLICT DO NOTHING;
+INSERT INTO "ClassificationRule" (phrase, target, value, weight, scope, note) VALUES ('الاستفسار عن', 'NATURE', 'NON_LEGISLATIVE', 4, 'ANY', '26 Nov 2026: request kind') ON CONFLICT DO NOTHING;
+INSERT INTO "ClassificationRule" (phrase, target, value, weight, scope, note) VALUES ('مدى جواز', 'NATURE', 'NON_LEGISLATIVE', 4, 'ANY', '26 Nov 2026: request kind') ON CONFLICT DO NOTHING;
+INSERT INTO "ClassificationRule" (phrase, target, value, weight, scope, note) VALUES ('مدى إمكانية', 'NATURE', 'NON_LEGISLATIVE', 3, 'ANY', '26 Nov 2026: request kind') ON CONFLICT DO NOTHING;
+INSERT INTO "ClassificationRule" (phrase, target, value, weight, scope, note) VALUES ('موافاتنا بنسخة', 'NATURE', 'NON_LEGISLATIVE', 6, 'ANY', '26 Nov 2026: request kind') ON CONFLICT DO NOTHING;
+INSERT INTO "ClassificationRule" (phrase, target, value, weight, scope, note) VALUES ('موافاتهم بنسخة', 'NATURE', 'NON_LEGISLATIVE', 6, 'ANY', '26 Nov 2026: request kind') ON CONFLICT DO NOTHING;
+INSERT INTO "ClassificationRule" (phrase, target, value, weight, scope, note) VALUES ('تزويدنا بنسخة', 'NATURE', 'NON_LEGISLATIVE', 6, 'ANY', '26 Nov 2026: request kind') ON CONFLICT DO NOTHING;
+INSERT INTO "ClassificationRule" (phrase, target, value, weight, scope, note) VALUES ('تزويدهم بنسخة', 'NATURE', 'NON_LEGISLATIVE', 6, 'ANY', '26 Nov 2026: request kind') ON CONFLICT DO NOTHING;
+INSERT INTO "ClassificationRule" (phrase, target, value, weight, scope, note) VALUES ('تزويدنا بالقانون', 'NATURE', 'NON_LEGISLATIVE', 6, 'ANY', '26 Nov 2026: request kind') ON CONFLICT DO NOTHING;
+INSERT INTO "ClassificationRule" (phrase, target, value, weight, scope, note) VALUES ('موافاتنا بالقوانين', 'NATURE', 'NON_LEGISLATIVE', 6, 'ANY', '26 Nov 2026: request kind') ON CONFLICT DO NOTHING;
+INSERT INTO "ClassificationRule" (phrase, target, value, weight, scope, note) VALUES ('موافاتنا بالمستندات', 'NATURE', 'NON_LEGISLATIVE', 6, 'ANY', '26 Nov 2026: request kind') ON CONFLICT DO NOTHING;
+INSERT INTO "ClassificationRule" (phrase, target, value, weight, scope, note) VALUES ('تزويدنا بالمستندات', 'NATURE', 'NON_LEGISLATIVE', 6, 'ANY', '26 Nov 2026: request kind') ON CONFLICT DO NOTHING;
+INSERT INTO "ClassificationRule" (phrase, target, value, weight, scope, note) VALUES ('نسخة من القانون', 'NATURE', 'NON_LEGISLATIVE', 4, 'ANY', '26 Nov 2026: request kind') ON CONFLICT DO NOTHING;
+INSERT INTO "ClassificationRule" (phrase, target, value, weight, scope, note) VALUES ('نسخة من القرار', 'NATURE', 'NON_LEGISLATIVE', 3, 'ANY', '26 Nov 2026: request kind') ON CONFLICT DO NOTHING;
+INSERT INTO "ClassificationRule" (phrase, target, value, weight, scope, note) VALUES ('مشروع القرار', 'NATURE', 'LEGISLATIVE', 3, 'ANY', '26 Nov 2026: request kind') ON CONFLICT DO NOTHING;
+INSERT INTO "ClassificationRule" (phrase, target, value, weight, scope, note) VALUES ('مشروع القانون', 'NATURE', 'LEGISLATIVE', 3, 'ANY', '26 Nov 2026: request kind') ON CONFLICT DO NOTHING;
+INSERT INTO "ClassificationRule" (phrase, target, value, weight, scope, note) VALUES ('مشروع المرسوم', 'NATURE', 'LEGISLATIVE', 3, 'ANY', '26 Nov 2026: request kind') ON CONFLICT DO NOTHING;
+INSERT INTO "ClassificationRule" (phrase, target, value, weight, scope, note) VALUES ('مشروع اللائحة', 'NATURE', 'LEGISLATIVE', 3, 'ANY', '26 Nov 2026: request kind') ON CONFLICT DO NOTHING;
+INSERT INTO "ClassificationRule" (phrase, target, value, weight, scope, note) VALUES ('المسودة المرفقة', 'NATURE', 'LEGISLATIVE', 3, 'ANY', '26 Nov 2026: request kind') ON CONFLICT DO NOTHING;
+INSERT INTO "ClassificationRule" (phrase, target, value, weight, scope, note) VALUES ('دراسة ومراجعة', 'NATURE', 'LEGISLATIVE', 3, 'ANY', '26 Nov 2026: request kind') ON CONFLICT DO NOTHING;
+DO $$ BEGIN
+  IF to_regclass('"_prisma_migrations"') IS NOT NULL AND NOT EXISTS (SELECT 1 FROM "_prisma_migrations" WHERE migration_name = '20261126060000_department_targets') THEN
+    INSERT INTO "_prisma_migrations" (id, checksum, finished_at, migration_name, started_at, applied_steps_count)
+    VALUES (gen_random_uuid()::text, 'n8n-upgrade-2026-11-26', now(), '20261126060000_department_targets', now(), 1);
+  END IF;
+END $$;
+
+-- Test mode only: lets the n8n workflow write to the tracker database directly, before the
+-- backend API is deployed. Same tables as the backend, so the data stays when the API arrives.
+-- The rules follow the backend's /api/agent/email-updates (simplified); once the API runs,
+-- switch to n8n/mailbox-ingestion.workflow.json and drop these functions:
+--   DROP FUNCTION tracker_review_email(int, text, jsonb, boolean, text); DROP FUNCTION tracker_ingest_email(jsonb, numeric);
+--   DROP FUNCTION tracker_apply_extraction(int, jsonb, numeric, boolean, boolean, text); DROP FUNCTION tracker_agent_context();
+
+-- Lists the model needs to classify and match an email, the wording rules and the known mailboxes.
+CREATE OR REPLACE FUNCTION tracker_agent_context() RETURNS jsonb LANGUAGE sql STABLE AS $$
+  SELECT jsonb_build_object(
+    'types', (SELECT jsonb_agg(jsonb_build_object('code', code, 'nameAr', "nameAr") ORDER BY "sortOrder") FROM "ProjectType"),
+    'statuses', (SELECT jsonb_agg(jsonb_build_object('code', code, 'nameAr', "nameAr") ORDER BY "sortOrder") FROM "Status"),
+    'entities', (SELECT jsonb_agg("nameAr" ORDER BY "nameAr") FROM "Entity" WHERE active),
+    'channels', (SELECT jsonb_agg("nameAr") FROM "Channel" WHERE active),
+    'departments', (SELECT jsonb_agg(jsonb_build_object('code', u.code, 'nameAr', u."nameAr", 'sector', CASE WHEN u.level = 'DEPARTMENT' THEN pu."nameAr" END) ORDER BY u."sortOrder")
+                    FROM "OrgUnit" u LEFT JOIN "OrgUnit" pu ON pu.id = u."parentId" WHERE u.active AND u.level <> 'GENERAL'),
+    'projects', COALESCE((
+      SELECT jsonb_agg(jsonb_build_object('ref', p.ref, 'title', p.title, 'type', t.code, 'entity', e."nameAr", 'status', s.code))
+      FROM (SELECT * FROM "Project" ORDER BY "updatedAt" DESC LIMIT 400) p
+      JOIN "ProjectType" t ON t.id = p."typeId"
+      JOIN "Status" s ON s.id = p."statusId"
+      LEFT JOIN "Entity" e ON e.id = p."entityId"
+      WHERE s.holder <> 'CLOSED' OR p."updatedAt" > now() - interval '90 days'), '[]'::jsonb),
+    'rules', COALESCE((SELECT jsonb_agg(jsonb_build_object('phrase', phrase, 'target', target, 'value', value, 'weight', weight, 'scope', scope))
+                       FROM "ClassificationRule" WHERE active), '[]'::jsonb),
+    'mailboxRoles', COALESCE((SELECT jsonb_agg(jsonb_build_object('address', lower(address), 'names', to_jsonb(names), 'role', role, 'typeCode', "typeCode"))
+                              FROM "MailboxRole" WHERE active), '[]'::jsonb)
+  );
+$$;
+
+-- The rounds an extraction proposes, oldest first: [{receivedAt, repliedAt}] (dates as text, checked by the caller).
+-- From the email chain when the mailbox workflow found them (update.rounds); a reviewer's corrected dates win for
+-- the first receipt and the last reply. Otherwise one round from update.receivedAt / update.repliedAt.
+CREATE OR REPLACE FUNCTION tracker_rounds_of(x jsonb) RETURNS jsonb LANGUAGE plpgsql IMMUTABLE AS $$
+DECLARE
+  r jsonb := CASE WHEN jsonb_typeof(x->'update'->'rounds') = 'array' THEN x->'update'->'rounds' ELSE '[]'::jsonb END;
+  rec text := NULLIF(x->'update'->>'receivedAt', '');
+  rep text := NULLIF(x->'update'->>'repliedAt', '');
+  n int;
+BEGIN
+  n := jsonb_array_length(r);
+  IF n = 0 THEN
+    IF rec IS NULL AND rep IS NULL THEN RETURN '[]'::jsonb; END IF;
+    RETURN jsonb_build_array(jsonb_build_object('receivedAt', rec, 'repliedAt', rep));
+  END IF;
+  IF rec IS NOT NULL THEN r := jsonb_set(r, '{0,receivedAt}', to_jsonb(rec)); END IF;
+  IF rep IS DISTINCT FROM NULLIF(r->(n - 1)->>'repliedAt', '') THEN
+    r := jsonb_set(r, ARRAY[(n - 1)::text, 'repliedAt'], COALESCE(to_jsonb(rep), 'null'::jsonb));
+  END IF;
+  RETURN r;
+END;
+$$;
+
+-- Adds a project's rounds from an email without duplicating the ones already recorded: the same receipt date is
+-- the same round (its reply is filled in if missing); a receipt while a round is still open is a follow-up of
+-- that round. A round with only a reply closes the open round. Rounds are then numbered by receipt date.
+CREATE OR REPLACE FUNCTION tracker_merge_rounds(p_project_id int, p_rounds jsonb, p_source "EventSource", p_actor int, p_email_id int) RETURNS void
+LANGUAGE plpgsql AS $$
+DECLARE
+  r jsonb; rec date; rep date; v "Round"%ROWTYPE; v_n int;
+BEGIN
+  FOR r IN SELECT * FROM jsonb_array_elements(p_rounds) LOOP
+    rec := NULLIF(r->>'receivedAt', '')::date;
+    rep := NULLIF(r->>'repliedAt', '')::date;
+    v := NULL;
+    IF rec IS NULL THEN
+      SELECT * INTO v FROM "Round" WHERE "projectId" = p_project_id AND "repliedAt" IS NULL AND "receivedAt" <= rep ORDER BY "receivedAt" DESC LIMIT 1;
+    ELSE
+      SELECT * INTO v FROM "Round" WHERE "projectId" = p_project_id AND "receivedAt" = rec;
+      IF NOT FOUND THEN
+        SELECT * INTO v FROM "Round" WHERE "projectId" = p_project_id AND "receivedAt" < rec AND ("repliedAt" IS NULL OR "repliedAt" > rec)
+        ORDER BY "receivedAt" DESC LIMIT 1;
+      END IF;
+    END IF;
+    IF v.id IS NOT NULL THEN
+      IF rep IS NOT NULL AND v."repliedAt" IS NULL AND rep >= v."receivedAt" THEN
+        UPDATE "Round" SET "repliedAt" = rep WHERE id = v.id;
+        INSERT INTO "ProjectEvent" ("projectId", kind, text, data, source, "actorUserId", "emailId")
+        VALUES (p_project_id, 'ROUND_REPLIED', format('تم الرد على الجولة %s بتاريخ %s', v.number, rep),
+                jsonb_build_object('number', v.number, 'repliedAt', rep), p_source, p_actor, p_email_id);
+      END IF;
+    ELSIF rec IS NOT NULL THEN
+      SELECT COALESCE(max(number), 0) + 1 INTO v_n FROM "Round" WHERE "projectId" = p_project_id;
+      INSERT INTO "Round" ("projectId", number, "receivedAt", "repliedAt") VALUES (p_project_id, v_n, rec, CASE WHEN rep >= rec THEN rep END);
+      INSERT INTO "ProjectEvent" ("projectId", kind, text, data, source, "actorUserId", "emailId")
+      VALUES (p_project_id, 'ROUND_OPENED', format('ورد المشروع (الجولة %s) بتاريخ %s', v_n, rec) || CASE WHEN rep >= rec THEN format('، ورُدّ عليه بتاريخ %s', rep) ELSE '' END,
+              jsonb_build_object('number', v_n, 'receivedAt', rec, 'repliedAt', CASE WHEN rep >= rec THEN rep END), p_source, p_actor, p_email_id);
+    END IF;
+  END LOOP;
+  -- Number the rounds in date order (an earlier round may arrive in a later email).
+  UPDATE "Round" SET number = -number WHERE "projectId" = p_project_id;
+  UPDATE "Round" x SET number = o.k FROM (SELECT id, row_number() OVER (ORDER BY "receivedAt", id) AS k FROM "Round" WHERE "projectId" = p_project_id) o WHERE x.id = o.id;
+  UPDATE "Project" SET "firstReceivedAt" = (SELECT min("receivedAt") FROM "Round" WHERE "projectId" = p_project_id) WHERE id = p_project_id
+    AND EXISTS (SELECT 1 FROM "Round" WHERE "projectId" = p_project_id);
+END;
+$$;
+
+-- Checks an extraction and, when it fits, creates or updates the project. Used by the mailbox
+-- (p_review = false: low confidence, an incomplete read, a doubtful classification or completion and possible
+-- confidentiality hold the email for review) and by the review screen (p_review = true: the reviewer's corrected
+-- extraction is applied as they confirmed it).
+CREATE OR REPLACE FUNCTION tracker_apply_extraction(p_email_id int, x jsonb, auto_apply numeric, p_review boolean,
+                                                    p_confidential boolean DEFAULT false, p_reviewer text DEFAULT NULL) RETURNS jsonb
+LANGUAGE plpgsql AS $$
+DECLARE
+  v_email_id int := p_email_id;
+  intent text := CASE WHEN jsonb_typeof(x) = 'object' THEN x->>'intent' END;
+  conf numeric := CASE WHEN jsonb_typeof(x->'confidence') = 'number' THEN (x->>'confidence')::numeric ELSE 0 END;
+  pr jsonb := COALESCE(x->'project', '{}');
+  up jsonb := COALESCE(x->'update', '{}');
+  v_rounds jsonb := tracker_rounds_of(x);
+  v_email "InboundEmail"%ROWTYPE;
+  email_day date;
+  today date := (now() AT TIME ZONE 'Asia/Dubai')::date;
+  reasons text[] := '{}';
+  v_agent int; v_actor int; v_source "EventSource"; v_type "ProjectType"%ROWTYPE; v_status_id int; v_status_name text; v_status_holder text;
+  v_entity int; v_channel int; v_project "Project"%ROWTYPE; v_ref text; v_n int; r jsonb; d date; v_first date;
+  v_old_status text; v_unit "OrgUnit"%ROWTYPE; v_old_unit text; v_refresh boolean := false; v_changes text[] := '{}';
+BEGIN
+  SELECT * INTO v_email FROM "InboundEmail" WHERE id = p_email_id;
+  email_day := (v_email."receivedAt" AT TIME ZONE 'UTC' AT TIME ZONE 'Asia/Dubai')::date;
+  IF intent IS NULL OR intent NOT IN ('new_project', 'update_project') THEN
+    RETURN jsonb_build_object('id', v_email_id, 'status', 'INVALID', 'reason', 'نوع الطلب غير معروف');
+  END IF;
+  -- Check everything before changing anything.
+  -- Dates must be YYYY-MM-DD; anything else (e.g. 05/11/2026, which is ambiguous) goes to review.
+  FOR r IN SELECT * FROM jsonb_array_elements(v_rounds) LOOP
+    FOREACH v_ref IN ARRAY ARRAY[r->>'receivedAt', r->>'repliedAt'] LOOP
+      CONTINUE WHEN NULLIF(v_ref, '') IS NULL;
+      d := NULL;
+      IF v_ref ~ '^\d{4}-\d{2}-\d{2}$' THEN BEGIN d := v_ref::date; EXCEPTION WHEN others THEN d := NULL; END; END IF;
+      IF d IS NULL THEN reasons := reasons || ('تاريخ غير صالح: ' || v_ref);
+      ELSIF d > today THEN reasons := reasons || ('تاريخ في المستقبل: ' || v_ref); END IF;
+    END LOOP;
+    IF r->>'receivedAt' ~ '^\d{4}-\d{2}-\d{2}$' AND r->>'repliedAt' ~ '^\d{4}-\d{2}-\d{2}$' AND r->>'repliedAt' < r->>'receivedAt' THEN
+      reasons := reasons || format('تاريخ الرد %s قبل تاريخ الورود %s', r->>'repliedAt', r->>'receivedAt');
+    END IF;
+  END LOOP;
+  v_ref := NULL;
+  IF NULLIF(up->>'statusCode', '') IS NOT NULL THEN
+    SELECT id, "nameAr", holder::text INTO v_status_id, v_status_name, v_status_holder FROM "Status" WHERE code = up->>'statusCode';
+    IF NOT FOUND THEN reasons := reasons || ('حالة غير معروفة: ' || (up->>'statusCode')); END IF;
+  END IF;
+  IF NULLIF(pr->>'departmentCode', '') IS NOT NULL THEN
+    SELECT * INTO v_unit FROM "OrgUnit" WHERE code = pr->>'departmentCode' AND active;
+    IF NOT FOUND THEN reasons := reasons || ('إدارة غير معروفة: ' || (pr->>'departmentCode')); END IF;
+  END IF;
+  IF NOT p_review THEN
+    IF conf < auto_apply THEN reasons := reasons || format('ثقة النموذج %s أقل من %s', conf, auto_apply); END IF;
+    -- The email (its body and every message of the chain) must have been read in full.
+    IF v_email."readCheck"->>'emailComplete' = 'false' AND COALESCE(v_email."readCheck"->>'hold', 'true') <> 'false' THEN
+      reasons := reasons || ('لم تُقرأ الرسالة كاملة: ' || COALESCE((SELECT string_agg(i, '؛ ') FROM jsonb_array_elements_text(v_email."readCheck"->'issues') i), 'سبب غير معروف'));
+    END IF;
+    -- «منجز»: only when a department team mailbox told Legal Operations or the DG office the task is completed.
+    IF v_status_holder = 'CLOSED' AND COALESCE(x->'completion'->>'verified', 'false') <> 'true' THEN
+      reasons := reasons || format('تغيير الحالة إلى «%s» يحتاج تأكيداً: لم يرد بريد من فريق الإدارة إلى العمليات القانونية أو مكتب المدير العام بأن المهمة أُنجزت', v_status_name);
+    END IF;
+    IF jsonb_typeof(x->'checks'->'typeConflict') = 'object' THEN
+      reasons := reasons || format('النوع المقترح يخالف مؤشرات النص (%s): %s', COALESCE((SELECT "nameAr" FROM "ProjectType" WHERE code = x->'checks'->'typeConflict'->>'signal'), x->'checks'->'typeConflict'->>'signal'),
+                                   (SELECT string_agg(e, '، ') FROM jsonb_array_elements_text(x->'checks'->'typeConflict'->'evidence') e));
+    END IF;
+    IF jsonb_typeof(x->'checks'->'natureConflict') = 'object' THEN
+      reasons := reasons || format('الطابع المقترح يخالف مؤشرات النص (%s): %s', CASE x->'checks'->'natureConflict'->>'signal' WHEN 'LEGISLATIVE' THEN 'تشريعي' ELSE 'غير تشريعي' END,
+                                   (SELECT string_agg(e, '، ') FROM jsonb_array_elements_text(x->'checks'->'natureConflict'->'evidence') e));
+    END IF;
+    IF jsonb_typeof(x->'undatedMessages') = 'array' AND jsonb_array_length(x->'undatedMessages') > 0 THEN
+      reasons := reasons || ('تعذّرت قراءة تاريخ الرسالة رقم ' || (SELECT string_agg(e, '، ') FROM jsonb_array_elements_text(x->'undatedMessages') e) || ' في السلسلة');
+    END IF;
+  END IF;
+
+  IF intent = 'new_project' THEN
+    IF NULLIF(pr->>'title', '') IS NULL THEN reasons := reasons || 'لا يوجد عنوان للمشروع'::text; END IF;
+    SELECT * INTO v_type FROM "ProjectType" WHERE code = pr->>'typeCode';
+    IF NOT FOUND THEN reasons := reasons || ('نوع المشروع غير معروف: ' || COALESCE(pr->>'typeCode', '—')); END IF;
+    IF NULLIF(pr->>'entityName', '') IS NOT NULL THEN
+      SELECT id INTO v_entity FROM "Entity" WHERE "nameAr" = btrim(regexp_replace(pr->>'entityName', '\s+', ' ', 'g'));
+      IF NOT FOUND THEN reasons := reasons || ('الجهة غير موجودة في القائمة: ' || (pr->>'entityName')); END IF;
+    END IF;
+    IF NOT p_review AND x->'confidentialHint' = 'true'::jsonb THEN reasons := reasons || 'قد يكون المشروع سرياً؛ يلزم تحديد قائمة الاطلاع'::text; END IF;
+    -- A new project needs the date it was first received; it is never filled in silently with the email's date.
+    IF NOT p_review AND NOT EXISTS (SELECT 1 FROM jsonb_array_elements(v_rounds) e WHERE NULLIF(e->>'receivedAt', '') IS NOT NULL) THEN
+      reasons := reasons || 'لم يُعثر على تاريخ الورود في الرسالة؛ يُرجى إدخاله'::text;
+    END IF;
+  ELSE
+    SELECT * INTO v_project FROM "Project" WHERE ref = x->>'matchRef';
+    IF NOT FOUND THEN reasons := reasons || ('المرجع غير موجود: ' || COALESCE(x->>'matchRef', '—')); END IF;
+    -- A full re-read of the email that created the project may correct its details too.
+    v_refresh := x->>'refresh' = 'true' AND v_project.id IS NOT NULL
+      AND EXISTS (SELECT 1 FROM "ProjectEvent" WHERE "projectId" = v_project.id AND kind = 'CREATED' AND "emailId" = v_email_id);
+    IF v_refresh AND NULLIF(pr->>'typeCode', '') IS NOT NULL THEN
+      SELECT * INTO v_type FROM "ProjectType" WHERE code = pr->>'typeCode';
+      IF NOT FOUND THEN reasons := reasons || ('نوع المشروع غير معروف: ' || (pr->>'typeCode')); END IF;
+    END IF;
+    IF v_refresh AND NULLIF(pr->>'entityName', '') IS NOT NULL THEN
+      SELECT id INTO v_entity FROM "Entity" WHERE "nameAr" = btrim(regexp_replace(pr->>'entityName', '\s+', ' ', 'g'));
+      IF NOT FOUND THEN reasons := reasons || ('الجهة غير موجودة في القائمة: ' || (pr->>'entityName')); END IF;
+    END IF;
+  END IF;
+
+  IF array_length(reasons, 1) > 0 THEN
+    IF p_review THEN
+      -- A reviewer's correction that still does not fit changes nothing; the reasons are shown to them.
+      RETURN jsonb_build_object('id', v_email_id, 'status', 'INVALID', 'reason', array_to_string(reasons, ' · '));
+    END IF;
+    UPDATE "InboundEmail" SET status = 'PENDING_REVIEW', reason = array_to_string(reasons, ' · '), "projectId" = COALESCE(v_project.id, "projectId") WHERE id = v_email_id;
+    RETURN jsonb_build_object('id', v_email_id, 'status', 'PENDING_REVIEW', 'reason', array_to_string(reasons, ' · '));
+  END IF;
+
+  SELECT id INTO v_agent FROM "User" WHERE email = 'agent@system.local';
+  -- Changes approved on the review screen are the reviewer's, not the agent's.
+  v_source := CASE WHEN p_review THEN 'USER' ELSE 'AGENT' END::"EventSource";
+  v_actor := CASE WHEN p_review THEN NULL ELSE v_agent END;
+  SELECT min(NULLIF(e->>'receivedAt', '')::date) INTO v_first FROM jsonb_array_elements(v_rounds) e;
+
+  IF intent = 'new_project' THEN
+    SELECT id INTO v_channel FROM "Channel" WHERE "nameAr" = COALESCE(pr->>'channelName', 'البريد الإلكتروني');
+    IF NOT FOUND THEN SELECT id INTO v_channel FROM "Channel" WHERE "nameAr" = 'البريد الإلكتروني'; END IF;
+    -- Only a reviewer can leave the date out; the email's date is then used and said so in the log.
+    IF v_first IS NULL THEN v_first := email_day; v_rounds := jsonb_build_array(jsonb_build_object('receivedAt', email_day, 'repliedAt', up->>'repliedAt')); END IF;
+    INSERT INTO "RefCounter" (prefix, year, last) VALUES (v_type."refPrefix", extract(year FROM v_first)::int, 1)
+      ON CONFLICT (prefix, year) DO UPDATE SET last = "RefCounter".last + 1 RETURNING last INTO v_n;
+    v_ref := format('%s-%s-%s', v_type."refPrefix", extract(year FROM v_first)::int, lpad(v_n::text, 4, '0'));
+    INSERT INTO "Project" (ref, title, "typeId", "statusId", "entityId", "channelId", "orgUnitId", nature, "firstReceivedAt", "lastAction", confidential, "updatedAt")
+    VALUES (v_ref, btrim(pr->>'title'), v_type.id, COALESCE(v_status_id, (SELECT id FROM "Status" WHERE code = 'UNDER_STUDY')),
+            v_entity, v_channel, v_unit.id, CASE WHEN pr->>'nature' IN ('LEGISLATIVE', 'NON_LEGISLATIVE') THEN (pr->>'nature')::"Nature" END,
+            v_first, NULLIF(up->>'action', ''), p_review AND p_confidential, now())
+    RETURNING * INTO v_project;
+    INSERT INTO "ProjectEvent" ("projectId", kind, text, data, source, "actorUserId", "emailId")
+    VALUES (v_project.id, 'CREATED', 'أُنشئ المشروع ' || v_ref || COALESCE(' وأُسند إلى ' || v_unit."nameAr", ''),
+            jsonb_build_object('typeReason', pr->>'typeReason', 'natureReason', pr->>'natureReason', 'datesFrom', up->>'datesFrom'), v_source, v_actor, v_email_id);
+    PERFORM tracker_merge_rounds(v_project.id, v_rounds, v_source, v_actor, v_email_id);
+  ELSE
+    PERFORM tracker_merge_rounds(v_project.id, v_rounds, v_source, v_actor, v_email_id);
+    IF v_status_id IS NOT NULL AND v_status_id <> v_project."statusId" THEN
+      SELECT "nameAr" INTO v_old_status FROM "Status" WHERE id = v_project."statusId";
+      INSERT INTO "ProjectEvent" ("projectId", kind, text, data, source, "actorUserId", "emailId")
+      VALUES (v_project.id, 'STATUS_CHANGED', format('تغيّرت الحالة من «%s» إلى «%s»', v_old_status, v_status_name)
+                || CASE WHEN x->'completion'->>'verified' = 'true' THEN format(' (أبلغ %s بإنجاز المهمة)', x->'completion'->>'from') ELSE '' END,
+              jsonb_build_object('from', (SELECT code FROM "Status" WHERE id = v_project."statusId"), 'to', up->>'statusCode', 'completion', x->'completion'),
+              v_source, v_actor, v_email_id);
+    END IF;
+    IF v_unit.id IS NOT NULL AND v_unit.id IS DISTINCT FROM v_project."orgUnitId" THEN
+      SELECT "nameAr" INTO v_old_unit FROM "OrgUnit" WHERE id = v_project."orgUnitId";
+      INSERT INTO "ProjectEvent" ("projectId", kind, text, data, source, "actorUserId", "emailId")
+      VALUES (v_project.id, 'TRANSFERRED',
+              CASE WHEN v_old_unit IS NULL THEN format('أُسند المشروع إلى «%s»', v_unit."nameAr") ELSE format('أُحيل المشروع من «%s» إلى «%s»', v_old_unit, v_unit."nameAr") END,
+              jsonb_build_object('from', (SELECT code FROM "OrgUnit" WHERE id = v_project."orgUnitId"), 'to', v_unit.code), v_source, v_actor, v_email_id);
+    END IF;
+    IF v_refresh THEN
+      -- Details corrected by reading the email again in full (its long PDF), each change logged.
+      IF NULLIF(btrim(pr->>'title'), '') IS NOT NULL AND btrim(pr->>'title') <> v_project.title THEN v_changes := v_changes || format('العنوان: «%s» ← «%s»', v_project.title, btrim(pr->>'title')); END IF;
+      IF v_type.id IS NOT NULL AND v_type.id <> v_project."typeId" THEN v_changes := v_changes || format('النوع: «%s» ← «%s»', (SELECT "nameAr" FROM "ProjectType" WHERE id = v_project."typeId"), v_type."nameAr"); END IF;
+      IF v_entity IS NOT NULL AND v_entity IS DISTINCT FROM v_project."entityId" THEN v_changes := v_changes || format('الجهة: «%s» ← «%s»', COALESCE((SELECT "nameAr" FROM "Entity" WHERE id = v_project."entityId"), '—'), (SELECT "nameAr" FROM "Entity" WHERE id = v_entity)); END IF;
+      IF pr->>'nature' IN ('LEGISLATIVE', 'NON_LEGISLATIVE') AND (pr->>'nature') IS DISTINCT FROM v_project.nature::text THEN
+        v_changes := v_changes || format('نوع الطلب: %s ← %s', CASE v_project.nature::text WHEN 'LEGISLATIVE' THEN 'تشريعي' WHEN 'NON_LEGISLATIVE' THEN 'غير تشريعي' ELSE '—' END,
+                                         CASE pr->>'nature' WHEN 'LEGISLATIVE' THEN 'تشريعي' ELSE 'غير تشريعي' END);
+      END IF;
+      IF cardinality(v_changes) > 0 THEN
+        UPDATE "Project" SET title = COALESCE(NULLIF(btrim(pr->>'title'), ''), title), "typeId" = COALESCE(v_type.id, "typeId"), "entityId" = COALESCE(v_entity, "entityId"),
+          nature = CASE WHEN pr->>'nature' IN ('LEGISLATIVE', 'NON_LEGISLATIVE') THEN (pr->>'nature')::"Nature" ELSE nature END
+        WHERE id = v_project.id;
+        INSERT INTO "ProjectEvent" ("projectId", kind, text, data, source, "actorUserId", "emailId")
+        VALUES (v_project.id, 'FIELD_EDITED', 'بعد قراءة المرفق كاملاً: ' || array_to_string(v_changes, ' · '),
+                jsonb_build_object('changes', to_jsonb(v_changes), 'typeReason', pr->>'typeReason', 'natureReason', pr->>'natureReason'), v_source, v_actor, v_email_id);
+      END IF;
+    END IF;
+    -- A request kind read later fills one that was not known; a different one is left to a person (or a full re-read).
+    UPDATE "Project" SET "statusId" = COALESCE(v_status_id, "statusId"), "orgUnitId" = COALESCE(v_unit.id, "orgUnitId"), "lastAction" = COALESCE(NULLIF(up->>'action', ''), "lastAction"),
+      nature = COALESCE(nature, CASE WHEN pr->>'nature' IN ('LEGISLATIVE', 'NON_LEGISLATIVE') THEN (pr->>'nature')::"Nature" END),
+      "updatedAt" = now()
+    WHERE id = v_project.id;
+    v_ref := v_project.ref;
+  END IF;
+
+  IF NULLIF(up->>'action', '') IS NOT NULL AND NOT EXISTS (SELECT 1 FROM "ProjectEvent" WHERE "projectId" = v_project.id AND kind = 'ACTION' AND text = up->>'action') THEN
+    INSERT INTO "ProjectEvent" ("projectId", kind, text, source, "actorUserId", "emailId")
+    VALUES (v_project.id, 'ACTION', up->>'action', v_source, v_actor, v_email_id);
+  END IF;
+  UPDATE "InboundEmail" SET status = 'APPLIED', "projectId" = v_project.id, "finalExtraction" = x,
+    reason = CASE WHEN p_review THEN COALESCE('اعتمدها ' || NULLIF(p_reviewer, ''), 'اعتُمدت من المراجعة') ELSE x->>'reason' END,
+    edited = p_review AND x IS DISTINCT FROM extraction, "reviewedAt" = CASE WHEN p_review THEN now() END
+  WHERE id = v_email_id;
+  -- Who works on what (x.assignees), team members on the email or named in it; otherwise the department head.
+  PERFORM tracker_auto_assign(v_project.id, v_email_id, v_source, v_actor);
+  RETURN jsonb_build_object('id', v_email_id, 'status', 'APPLIED', 'projectRef', v_ref);
+END;
+$$;
+
+-- Records one email (once per message id) and applies the model's extraction when it is confident, complete
+-- and fully read; otherwise leaves it PENDING_REVIEW with the reasons. payload.fullRead = true is the same email
+-- read again with its long PDF in full (asked for from the dashboard): the row is updated and applied again.
+CREATE OR REPLACE FUNCTION tracker_ingest_email(payload jsonb, auto_apply numeric DEFAULT 0.85) RETURNS jsonb
+LANGUAGE plpgsql AS $$
+DECLARE
+  em jsonb := payload->'email';
+  x jsonb := payload->'extraction';
+  intent text := CASE WHEN jsonb_typeof(x) = 'object' THEN x->>'intent' END;
+  conf numeric := CASE WHEN jsonb_typeof(x->'confidence') = 'number' THEN (x->>'confidence')::numeric ELSE 0 END;
+  v_email_id int; v_old "InboundEmail"%ROWTYPE; v_ref text; v_result jsonb; v_files text;
+  v_read jsonb := CASE WHEN jsonb_typeof(em->'readCheck') = 'object' THEN em->'readCheck' || jsonb_build_object('hold', COALESCE(payload->'holdIncompleteReads', 'true'::jsonb)) END;
+  v_atts jsonb := (SELECT jsonb_agg(jsonb_build_object('name', left(a->>'name', 500), 'contentType', COALESCE(left(a->>'contentType', 200), ''),
+                                               'size', CASE WHEN jsonb_typeof(a->'size') = 'number' THEN (a->>'size')::bigint ELSE 0 END,
+                                               'read', a->>'read', 'pages', a->'pages', 'pagesRead', a->'pagesRead', 'chars', a->'chars', 'note', NULLIF(a->>'note', '')))
+             FROM jsonb_array_elements(CASE WHEN jsonb_typeof(em->'attachments') = 'array' THEN em->'attachments' ELSE '[]'::jsonb END) a
+            WHERE jsonb_typeof(a) = 'object' AND COALESCE(a->>'name', '') <> '');
+  v_partial boolean := EXISTS (SELECT 1 FROM jsonb_array_elements(COALESCE(v_atts, '[]'::jsonb)) a WHERE a->>'read' = 'PARTIAL');
+BEGIN
+  SELECT * INTO v_old FROM "InboundEmail" WHERE "messageId" = em->>'messageId';
+  v_email_id := v_old.id;
+  IF FOUND AND payload->>'fullRead' = 'true' THEN
+    -- Full read of a long PDF: keep the email, replace what was read and what the model proposed.
+    SELECT string_agg(a->>'name', '، ') INTO v_files FROM jsonb_array_elements(COALESCE(v_old.attachments, '[]'::jsonb)) a WHERE a->>'read' = 'PARTIAL';
+    UPDATE "InboundEmail" SET "bodyText" = left(em->>'bodyText', 400000), attachments = v_atts, "attachmentText" = left(em->>'attachmentText', 400000),
+      chain = CASE WHEN jsonb_typeof(em->'chain') = 'array' THEN em->'chain' END, "readCheck" = v_read,
+      model = payload->>'model', extraction = COALESCE(x, extraction), confidence = CASE WHEN x IS NULL THEN confidence ELSE conf END, intent = COALESCE(x->>'intent', "InboundEmail".intent),
+      "pdfReview" = 'DONE', "pdfReviewAt" = now(),
+      reason = CASE WHEN x IS NULL THEN COALESCE(payload->>'error', 'لا توجد مخرجات من النموذج') ELSE reason END
+    WHERE id = v_email_id;
+    IF v_old."projectId" IS NOT NULL THEN
+      INSERT INTO "ProjectEvent" ("projectId", kind, text, source, "emailId")
+      VALUES (v_old."projectId", 'ACTION', 'قُرئ المرفق كاملاً' || COALESCE(' («' || v_files || '»)', '') || CASE WHEN x IS NULL THEN '، لكن تعذّرت قراءة إجابة النموذج' ELSE '' END, 'AGENT', v_email_id);
+    END IF;
+    IF x IS NULL OR intent IS NULL OR intent = 'not_relevant' THEN RETURN jsonb_build_object('id', v_email_id, 'status', 'FULL_READ', 'applied', false); END IF;
+    IF v_old.status = 'APPLIED' AND v_old."projectId" IS NOT NULL THEN
+      SELECT ref INTO v_ref FROM "Project" WHERE id = v_old."projectId";
+      v_result := tracker_apply_extraction(v_email_id, x || jsonb_build_object('intent', 'update_project', 'matchRef', v_ref, 'refresh', true), auto_apply, false);
+    ELSIF v_old.status IN ('PENDING_REVIEW', 'FAILED') THEN
+      v_result := tracker_apply_extraction(v_email_id, x, auto_apply, false);
+    ELSE
+      v_result := jsonb_build_object('id', v_email_id, 'status', v_old.status::text);
+    END IF;
+    RETURN v_result || jsonb_build_object('fullRead', true);
+  END IF;
+  IF FOUND THEN
+    -- An email whose model answer could not be read is tried again; anything else is kept as it is.
+    IF v_old.status = 'FAILED' AND v_old.intent IS NULL AND v_old."projectId" IS NULL AND v_old."reviewedAt" IS NULL THEN
+      DELETE FROM "InboundEmail" WHERE id = v_email_id;
+    ELSE
+      RETURN jsonb_build_object('duplicate', true, 'id', v_email_id);
+    END IF;
+  END IF;
+
+  INSERT INTO "InboundEmail" ("messageId", "fromAddress", subject, "receivedAt", "bodyText", "webLink", attachments, recipients, model, extraction, confidence, intent, status, reason,
+                              chain, "readCheck", "attachmentText", "pdfReview")
+  VALUES (em->>'messageId', COALESCE(em->>'from', ''), COALESCE(em->>'subject', ''), (em->>'receivedAt')::timestamptz,
+          -- The whole email is kept (no longer cut at 20,000 characters).
+          left(em->>'bodyText', 400000),
+          -- Attachments stay in Outlook: the link opens the email there; names, sizes and how they were read are kept.
+          CASE WHEN em->>'webLink' ~ '^https://' THEN left(em->>'webLink', 2000) END,
+          v_atts,
+          (SELECT jsonb_agg(jsonb_build_object('address', lower(left(r->>'address', 320)), 'name', left(COALESCE(r->>'name', ''), 200),
+                                               'kind', CASE WHEN r->>'kind' = 'cc' THEN 'cc' ELSE 'to' END))
+             FROM jsonb_array_elements(CASE WHEN jsonb_typeof(em->'recipients') = 'array' THEN em->'recipients' ELSE '[]'::jsonb END) r
+            WHERE jsonb_typeof(r) = 'object' AND COALESCE(r->>'address', '') LIKE '%@%'),
+          payload->>'model', x, CASE WHEN x IS NULL THEN NULL ELSE conf END, intent,
+          'FAILED', COALESCE(payload->>'error', 'لا توجد مخرجات من النموذج'),
+          CASE WHEN jsonb_typeof(em->'chain') = 'array' THEN em->'chain' END, v_read, left(em->>'attachmentText', 400000),
+          CASE WHEN v_partial THEN 'PENDING' END)
+  RETURNING id INTO v_email_id;
+  IF x IS NULL OR intent IS NULL OR intent NOT IN ('new_project', 'update_project', 'not_relevant') THEN
+    RETURN jsonb_build_object('id', v_email_id, 'status', 'FAILED');
+  END IF;
+
+  IF intent = 'not_relevant' THEN
+    UPDATE "InboundEmail" SET status = CASE WHEN conf >= auto_apply THEN 'IGNORED' ELSE 'PENDING_REVIEW' END::"EmailStatus",
+      reason = COALESCE(x->>'reason', 'غير متعلق بمشروع') WHERE id = v_email_id;
+    RETURN jsonb_build_object('id', v_email_id, 'status', CASE WHEN conf >= auto_apply THEN 'IGNORED' ELSE 'PENDING_REVIEW' END);
+  END IF;
+
+  RETURN tracker_apply_extraction(v_email_id, x, auto_apply, false);
+END;
+$$;
+
+-- The review screen's decision on a held email: 'apply' (with the reviewer's corrections in x), 'dismiss',
+-- or 'unhide' (a possibly confidential email the reviewer checked and found not confidential).
+CREATE OR REPLACE FUNCTION tracker_review_email(p_email_id int, p_decision text, x jsonb DEFAULT NULL,
+                                                p_confidential boolean DEFAULT false, p_reviewer text DEFAULT NULL) RETURNS jsonb
+LANGUAGE plpgsql AS $$
+DECLARE
+  v_status text; v_orig jsonb; k text;
+BEGIN
+  SELECT status::text, extraction INTO v_status, v_orig FROM "InboundEmail" WHERE id = p_email_id FOR UPDATE;
+  IF NOT FOUND THEN RETURN jsonb_build_object('status', 'INVALID', 'reason', 'الرسالة غير موجودة'); END IF;
+  IF v_status NOT IN ('PENDING_REVIEW', 'FAILED') THEN
+    RETURN jsonb_build_object('id', p_email_id, 'status', 'INVALID', 'reason', 'تمت معالجة هذه الرسالة');
+  END IF;
+  IF p_decision = 'unhide' THEN
+    -- The reviewer checked the email and it is not confidential: show its details for review.
+    UPDATE "InboundEmail" SET extraction = jsonb_set(extraction, '{confidentialHint}', 'false'::jsonb),
+      reason = NULLIF(btrim(replace(replace(reason, 'قد يكون المشروع سرياً؛ يلزم تحديد قائمة الاطلاع', ''), ' ·  · ', ' · '), ' ·'), '')
+    WHERE id = p_email_id AND jsonb_typeof(extraction) = 'object';
+    RETURN jsonb_build_object('id', p_email_id, 'status', 'UNHIDDEN');
+  END IF;
+  IF p_decision = 'dismiss' OR x->>'intent' = 'not_relevant' THEN
+    UPDATE "InboundEmail" SET status = 'DISMISSED', "reviewedAt" = now(), "finalExtraction" = x,
+      reason = COALESCE('استبعدها ' || NULLIF(p_reviewer, ''), 'استُبعدت من المراجعة') WHERE id = p_email_id;
+    RETURN jsonb_build_object('id', p_email_id, 'status', 'DISMISSED');
+  END IF;
+  -- The review form holds the main fields only: keep what the mailbox found in the chain (rounds, roles,
+  -- completion, classification evidence, a full re-read) unless the reviewer changed it.
+  IF jsonb_typeof(v_orig) = 'object' AND jsonb_typeof(x) = 'object' THEN
+    FOREACH k IN ARRAY ARRAY['messages', 'completion', 'signals', 'refresh'] LOOP
+      IF v_orig ? k AND NOT x ? k THEN x := x || jsonb_build_object(k, v_orig->k); END IF;
+    END LOOP;
+    IF jsonb_typeof(v_orig->'update'->'rounds') = 'array' AND NOT COALESCE(x->'update', '{}'::jsonb) ? 'rounds' THEN
+      x := jsonb_set(x, '{update}', COALESCE(x->'update', '{}'::jsonb) || jsonb_build_object('rounds', v_orig->'update'->'rounds'));
+    END IF;
+    FOREACH k IN ARRAY ARRAY['typeReason', 'natureReason'] LOOP
+      IF v_orig->'project' ? k AND jsonb_typeof(x->'project') = 'object' AND NOT x->'project' ? k
+         AND (x->'project'->>'typeCode') IS NOT DISTINCT FROM (v_orig->'project'->>'typeCode') THEN
+        x := jsonb_set(x, ARRAY['project', k], v_orig->'project'->k);
+      END IF;
+    END LOOP;
+  END IF;
+  RETURN tracker_apply_extraction(p_email_id, x, 1, true, p_confidential, p_reviewer);
+END;
+$$;
+
+-- A person changes a project's status by hand (project page). Logged as STATUS_CHANGED with who and why.
+CREATE OR REPLACE FUNCTION tracker_set_project_status(p_project_id int, p_status_code text, p_actor text DEFAULT NULL, p_note text DEFAULT NULL) RETURNS jsonb
+LANGUAGE plpgsql AS $$
+DECLARE
+  v_project "Project"%ROWTYPE; v_new "Status"%ROWTYPE; v_old "Status"%ROWTYPE;
+  v_note text := NULLIF(btrim(left(COALESCE(p_note, ''), 500)), '');
+BEGIN
+  SELECT * INTO v_project FROM "Project" WHERE id = p_project_id FOR UPDATE;
+  IF NOT FOUND THEN RETURN jsonb_build_object('ok', false, 'error', 'المشروع غير موجود'); END IF;
+  SELECT * INTO v_new FROM "Status" WHERE code = p_status_code;
+  IF NOT FOUND THEN RETURN jsonb_build_object('ok', false, 'error', 'اختر الحالة'); END IF;
+  SELECT * INTO v_old FROM "Status" WHERE id = v_project."statusId";
+  IF v_new.id = v_old.id THEN RETURN jsonb_build_object('ok', true, 'changed', false); END IF;
+  UPDATE "Project" SET "statusId" = v_new.id, "updatedAt" = now() WHERE id = p_project_id;
+  INSERT INTO "ProjectEvent" ("projectId", kind, text, data, source)
+  VALUES (p_project_id, 'STATUS_CHANGED',
+          format('تغيّرت الحالة يدوياً من «%s» إلى «%s»', v_old."nameAr", v_new."nameAr") || COALESCE(' (' || NULLIF(p_actor, '') || ')', '') || COALESCE(': ' || v_note, ''),
+          jsonb_build_object('from', v_old.code, 'to', v_new.code, 'manual', true, 'by', NULLIF(p_actor, ''), 'note', v_note), 'USER');
+  RETURN jsonb_build_object('ok', true, 'changed', true, 'status', v_new."nameAr");
+END;
+$$;
+
+-- The user's choice on a long PDF that was read only in part: 'read' (read it in full on the next mailbox run),
+-- 'dismiss' (the first pages are enough) or 'reopen' (undo a dismissal). Logged on the project when there is one.
+CREATE OR REPLACE FUNCTION tracker_pdf_decision(p_email_id int, p_action text, p_actor text DEFAULT NULL) RETURNS jsonb
+LANGUAGE plpgsql AS $$
+DECLARE
+  v "InboundEmail"%ROWTYPE; v_new text; v_text text; v_files text;
+BEGIN
+  SELECT * INTO v FROM "InboundEmail" WHERE id = p_email_id FOR UPDATE;
+  IF NOT FOUND OR v."pdfReview" IS NULL THEN RETURN jsonb_build_object('ok', false, 'error', 'لا يوجد ملف بانتظار القرار'); END IF;
+  IF v."projectId" IS NOT NULL AND EXISTS (SELECT 1 FROM "Project" WHERE id = v."projectId" AND confidential) THEN
+    RETURN jsonb_build_object('ok', false, 'error', 'لا يوجد ملف بانتظار القرار');
+  END IF;
+  v_new := CASE
+    WHEN p_action = 'read' AND v."pdfReview" IN ('PENDING', 'DISMISSED') THEN 'REQUESTED'
+    WHEN p_action = 'dismiss' AND v."pdfReview" = 'PENDING' THEN 'DISMISSED'
+    WHEN p_action = 'reopen' AND v."pdfReview" = 'DISMISSED' THEN 'PENDING' END;
+  IF v_new IS NULL THEN RETURN jsonb_build_object('ok', false, 'error', 'تغيّرت حالة الملف؛ حدّث الصفحة'); END IF;
+  UPDATE "InboundEmail" SET "pdfReview" = v_new, "pdfReviewAt" = now(), "pdfReviewBy" = NULLIF(p_actor, '') WHERE id = p_email_id;
+  SELECT string_agg(a->>'name', '، ') INTO v_files FROM jsonb_array_elements(COALESCE(v.attachments, '[]'::jsonb)) a WHERE a->>'read' = 'PARTIAL';
+  v_text := CASE v_new WHEN 'REQUESTED' THEN 'طُلبت قراءة المرفق كاملاً' WHEN 'DISMISSED' THEN 'اكتُفي بالصفحات الأولى من المرفق' ELSE 'أُعيد المرفق إلى انتظار القرار' END
+            || COALESCE(' («' || v_files || '»)', '') || COALESCE(' (' || NULLIF(p_actor, '') || ')', '');
+  IF v."projectId" IS NOT NULL THEN
+    INSERT INTO "ProjectEvent" ("projectId", kind, text, data, source, "emailId")
+    VALUES (v."projectId", 'ACTION', v_text, jsonb_build_object('pdfReview', v_new, 'by', NULLIF(p_actor, '')), 'USER', p_email_id);
+  END IF;
+  RETURN jsonb_build_object('ok', true, 'pdfReview', v_new);
+END;
+$$;
+
+-- Emails whose long PDF someone asked to read in full; the mailbox workflow reads them again.
+CREATE OR REPLACE FUNCTION tracker_full_read_requests(p_limit int DEFAULT 3) RETURNS TABLE (id int, "messageId" text) LANGUAGE sql STABLE AS $$
+  SELECT e.id, e."messageId" FROM "InboundEmail" e WHERE e."pdfReview" = 'REQUESTED' ORDER BY e."pdfReviewAt" LIMIT p_limit;
+$$;
+
+-- ── Project team ─────────────────────────────────────────────────────────────────────────────────
+-- Arabic text in a comparable form: no diacritics or tatweel, one alef, ة→ه, ى→ي, only letters and digits.
+CREATE OR REPLACE FUNCTION tracker_norm_ar(t text) RETURNS text LANGUAGE sql IMMUTABLE AS $$
+  SELECT btrim(regexp_replace(
+    translate(regexp_replace(lower(COALESCE(t, '')), '[ً-ْٰـ]', '', 'g'), 'أإآٱةى', 'ااااهي'),
+    '[^ء-ي0-9a-z]+', ' ', 'g'))
+$$;
+
+-- Adds or edits a team member (p_id NULL = new). p_unit_code = their department (OrgUnit code) or NULL.
+-- p_is_dept_lead makes them the head of that department (replacing the previous one); false removes it.
+CREATE OR REPLACE FUNCTION tracker_save_team_member(p_id int, p_name text, p_email text, p_unit_code text,
+                                                    p_is_dept_lead boolean DEFAULT false, p_active boolean DEFAULT true,
+                                                    p_aliases text[] DEFAULT '{}') RETURNS jsonb
+LANGUAGE plpgsql AS $$
+DECLARE
+  v_name text := NULLIF(btrim(regexp_replace(COALESCE(p_name, ''), '\s+', ' ', 'g')), '');
+  v_email text := NULLIF(lower(btrim(COALESCE(p_email, ''))), '');
+  v_aliases text[] := ARRAY(SELECT DISTINCT btrim(a) FROM unnest(COALESCE(p_aliases, '{}')) a WHERE btrim(a) <> '');
+  v_unit int; v_id int;
+BEGIN
+  IF v_name IS NULL THEN RETURN jsonb_build_object('ok', false, 'error', 'الاسم مطلوب'); END IF;
+  IF v_email IS NOT NULL AND v_email !~ '^[^@\s]+@[^@\s]+\.[^@\s]+$' THEN RETURN jsonb_build_object('ok', false, 'error', 'البريد الإلكتروني غير صالح'); END IF;
+  IF NULLIF(p_unit_code, '') IS NOT NULL THEN
+    SELECT id INTO v_unit FROM "OrgUnit" WHERE code = p_unit_code AND active;
+    IF NOT FOUND THEN RETURN jsonb_build_object('ok', false, 'error', 'الإدارة غير معروفة: ' || p_unit_code); END IF;
+  END IF;
+  IF p_is_dept_lead AND v_unit IS NULL THEN RETURN jsonb_build_object('ok', false, 'error', 'اختر الإدارة لتعيين رئيسها'); END IF;
+  BEGIN
+    IF p_id IS NULL THEN
+      INSERT INTO "TeamMember" ("nameAr", email, aliases, "orgUnitId", active) VALUES (v_name, v_email, v_aliases, v_unit, COALESCE(p_active, true))
+      RETURNING id INTO v_id;
+    ELSE
+      UPDATE "TeamMember" SET "nameAr" = v_name, email = v_email, aliases = v_aliases, "orgUnitId" = v_unit, active = COALESCE(p_active, true)
+      WHERE id = p_id RETURNING id INTO v_id;
+      IF v_id IS NULL THEN RETURN jsonb_build_object('ok', false, 'error', 'العضو غير موجود'); END IF;
+    END IF;
+  EXCEPTION WHEN unique_violation THEN
+    RETURN jsonb_build_object('ok', false, 'error', 'الاسم أو البريد مستخدم لعضو آخر');
+  END;
+  -- A member heads at most their own department, and only while active.
+  UPDATE "OrgUnit" SET "leadMemberId" = NULL WHERE "leadMemberId" = v_id AND (id IS DISTINCT FROM v_unit OR NOT p_is_dept_lead OR NOT COALESCE(p_active, true));
+  IF p_is_dept_lead AND COALESCE(p_active, true) THEN UPDATE "OrgUnit" SET "leadMemberId" = v_id WHERE id = v_unit; END IF;
+  RETURN jsonb_build_object('ok', true, 'id', v_id);
+END;
+$$;
+
+-- Sets a project's team as chosen by a person: exactly these members, p_lead_id as lead (added if missing).
+CREATE OR REPLACE FUNCTION tracker_set_project_team(p_project_id int, p_member_ids int[], p_lead_id int DEFAULT NULL, p_actor text DEFAULT NULL) RETURNS jsonb
+LANGUAGE plpgsql AS $$
+DECLARE
+  v_ids int[] := ARRAY(SELECT DISTINCT unnest(COALESCE(p_member_ids, '{}') || CASE WHEN p_lead_id IS NULL THEN '{}'::int[] ELSE ARRAY[p_lead_id] END));
+  v_old int[]; v_old_lead int; v_added int[]; v_removed int[]; v_parts text[] := '{}';
+BEGIN
+  PERFORM 1 FROM "Project" WHERE id = p_project_id;
+  IF NOT FOUND THEN RETURN jsonb_build_object('ok', false, 'error', 'المشروع غير موجود'); END IF;
+  IF EXISTS (SELECT 1 FROM unnest(v_ids) i WHERE NOT EXISTS (SELECT 1 FROM "TeamMember" t WHERE t.id = i AND t.active)) THEN
+    RETURN jsonb_build_object('ok', false, 'error', 'عضو غير موجود أو غير نشط');
+  END IF;
+  SELECT COALESCE(array_agg("teamMemberId"), '{}'), max("teamMemberId") FILTER (WHERE "isLead") INTO v_old, v_old_lead
+    FROM "ProjectMember" WHERE "projectId" = p_project_id;
+  v_added := ARRAY(SELECT unnest(v_ids) EXCEPT SELECT unnest(v_old));
+  v_removed := ARRAY(SELECT unnest(v_old) EXCEPT SELECT unnest(v_ids));
+  IF cardinality(v_added) = 0 AND cardinality(v_removed) = 0 AND v_old_lead IS NOT DISTINCT FROM p_lead_id THEN
+    RETURN jsonb_build_object('ok', true, 'changed', false);
+  END IF;
+  DELETE FROM "ProjectMember" WHERE "projectId" = p_project_id AND "teamMemberId" <> ALL (v_ids);
+  INSERT INTO "ProjectMember" ("projectId", "teamMemberId", "isLead")
+  SELECT p_project_id, i, i = p_lead_id FROM unnest(v_ids) i
+  ON CONFLICT ("projectId", "teamMemberId") DO UPDATE SET "isLead" = EXCLUDED."isLead";
+  IF cardinality(v_added) > 0 THEN
+    v_parts := v_parts || ('أُضيف: ' || (SELECT string_agg("nameAr", '، ' ORDER BY "nameAr") FROM "TeamMember" WHERE id = ANY (v_added)));
+  END IF;
+  IF cardinality(v_removed) > 0 THEN
+    v_parts := v_parts || ('أُزيل: ' || (SELECT string_agg("nameAr", '، ' ORDER BY "nameAr") FROM "TeamMember" WHERE id = ANY (v_removed)));
+  END IF;
+  IF v_old_lead IS DISTINCT FROM p_lead_id THEN
+    v_parts := v_parts || COALESCE('القائد: ' || (SELECT "nameAr" FROM "TeamMember" WHERE id = p_lead_id), 'بلا قائد');
+  END IF;
+  INSERT INTO "ProjectEvent" ("projectId", kind, text, data, source)
+  VALUES (p_project_id, 'TEAM_CHANGED', 'فريق العمل: ' || array_to_string(v_parts, ' · ') || COALESCE(' (' || NULLIF(p_actor, '') || ')', ''),
+          jsonb_build_object('added', to_jsonb(v_added), 'removed', to_jsonb(v_removed), 'lead', p_lead_id, 'by', NULLIF(p_actor, '')), 'USER');
+  UPDATE "Project" SET "updatedAt" = now() WHERE id = p_project_id;
+  RETURN jsonb_build_object('ok', true, 'changed', true, 'added', to_jsonb(v_added), 'removed', to_jsonb(v_removed));
+END;
+$$;
+
+-- One active team member for a name read from an email: by address, then by name or alias, then by a short
+-- form of the name (every word found in order: «سارة الكعبي» for «سارة محمد الكعبي»). NULL when none or several fit.
+CREATE OR REPLACE FUNCTION tracker_match_member(p_name text, p_email text) RETURNS int LANGUAGE plpgsql STABLE AS $$
+DECLARE
+  k text := regexp_replace(tracker_norm_ar(p_name), '^(الاستاذ|الاستاذه|الدكتور|الدكتوره|د|السيد|السيده|المستشار|المستشاره) ', '');
+  v_ids int[];
+BEGIN
+  IF NULLIF(btrim(COALESCE(p_email, '')), '') IS NOT NULL THEN
+    SELECT array_agg(id) INTO v_ids FROM "TeamMember" WHERE active AND lower(email) = lower(btrim(p_email));
+    IF cardinality(v_ids) = 1 THEN RETURN v_ids[1]; END IF;
+  END IF;
+  IF length(k) < 3 THEN RETURN NULL; END IF;
+  SELECT array_agg(DISTINCT t.id) INTO v_ids FROM "TeamMember" t, unnest(t.aliases || t."nameAr") n WHERE t.active AND tracker_norm_ar(n) = k;
+  IF cardinality(v_ids) = 1 THEN RETURN v_ids[1]; END IF;
+  IF cardinality(v_ids) > 1 OR position(' ' IN k) = 0 THEN RETURN NULL; END IF;
+  SELECT array_agg(DISTINCT t.id) INTO v_ids FROM "TeamMember" t, unnest(t.aliases || t."nameAr") n
+   WHERE t.active AND (' ' || tracker_norm_ar(n) || ' ') ~ (' ' || array_to_string(ARRAY(SELECT regexp_replace(w, '([.*+?^$()\[\]{}|\\])', '\\\1', 'g') FROM unnest(string_to_array(k, ' ')) w), ' (\S+ )*') || ' ');
+  RETURN CASE WHEN cardinality(v_ids) = 1 THEN v_ids[1] END;
+END;
+$$;
+
+-- Puts team members on a project from an email: the people the model read as working on it (extraction
+-- .assignees, with their task), anyone on the email (from, to, cc) and anyone named in its subject or text.
+-- When none of them is a team member and the project has no team yet, the head of the project's department is
+-- assigned as lead. Never removes anyone. Everyone the model named, team member or not, is kept on Project.workers.
+CREATE OR REPLACE FUNCTION tracker_auto_assign(p_project_id int, p_email_id int, p_source "EventSource" DEFAULT 'AGENT', p_actor int DEFAULT NULL) RETURNS void
+LANGUAGE plpgsql AS $$
+DECLARE
+  v_email "InboundEmail"%ROWTYPE; v_addresses text[]; v_text text; v_found int[]; v_added int[]; v_dept_lead int; v_why text;
+  v_people jsonb := '[]'; v_lead int; a jsonb; v_mid int; v_workers jsonb; v_key text; v_pos int; v_at text;
+BEGIN
+  SELECT * INTO v_email FROM "InboundEmail" WHERE id = p_email_id;
+  IF NOT FOUND THEN RETURN; END IF;
+  v_at := to_char(v_email."receivedAt" AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"');
+  -- The people the model read as working on the project.
+  FOR a IN SELECT e FROM jsonb_array_elements(CASE WHEN jsonb_typeof(COALESCE(v_email."finalExtraction", v_email.extraction)->'assignees') = 'array'
+                                                    THEN COALESCE(v_email."finalExtraction", v_email.extraction)->'assignees' ELSE '[]' END) e
+                    WHERE NULLIF(btrim(e->>'name'), '') IS NOT NULL LIMIT 10 LOOP
+    v_mid := tracker_match_member(a->>'name', a->>'email');
+    v_people := v_people || jsonb_build_array(jsonb_build_object('name', btrim(a->>'name'), 'email', NULLIF(lower(btrim(COALESCE(a->>'email', ''))), ''),
+      'task', NULLIF(btrim(COALESCE(a->>'task', '')), ''), 'lead', COALESCE((a->>'lead')::boolean, false), 'evidence', NULLIF(btrim(COALESCE(a->>'evidence', '')), ''),
+      'memberId', v_mid, 'emailId', p_email_id, 'at', v_at));
+  END LOOP;
+  v_addresses := ARRAY(SELECT lower(btrim(v_email."fromAddress"))
+                       UNION SELECT lower(btrim(r->>'address')) FROM jsonb_array_elements(CASE WHEN jsonb_typeof(v_email.recipients) = 'array' THEN v_email.recipients ELSE '[]' END) r);
+  v_text := ' ' || tracker_norm_ar(v_email.subject || ' ' || COALESCE(v_email."bodyText", '')) || ' ';
+  v_found := ARRAY(
+    SELECT (w->>'memberId')::int FROM jsonb_array_elements(v_people) w WHERE w->>'memberId' IS NOT NULL
+    UNION
+    SELECT t.id FROM "TeamMember" t WHERE t.active AND (
+      lower(t.email) = ANY (v_addresses)
+      OR EXISTS (SELECT 1 FROM unnest(t.aliases || t."nameAr") n
+                 WHERE length(tracker_norm_ar(n)) >= 5 AND position(' ' || tracker_norm_ar(n) || ' ' IN v_text) > 0)));
+  v_added := ARRAY(SELECT unnest(v_found) EXCEPT SELECT "teamMemberId" FROM "ProjectMember" WHERE "projectId" = p_project_id);
+  v_why := 'من الرسالة';
+  IF cardinality(v_found) = 0 AND NOT EXISTS (SELECT 1 FROM "ProjectMember" WHERE "projectId" = p_project_id) THEN
+    SELECT u."leadMemberId" INTO v_dept_lead FROM "Project" p JOIN "OrgUnit" u ON u.id = p."orgUnitId"
+      JOIN "TeamMember" t ON t.id = u."leadMemberId" AND t.active WHERE p.id = p_project_id;
+    IF v_dept_lead IS NOT NULL THEN v_added := ARRAY[v_dept_lead]; v_why := 'رئيس الإدارة المختصة'; END IF;
+  END IF;
+  -- The one the email puts in charge leads, unless the project already has a lead.
+  IF NOT EXISTS (SELECT 1 FROM "ProjectMember" WHERE "projectId" = p_project_id AND "isLead") THEN
+    SELECT (w->>'memberId')::int INTO v_lead FROM jsonb_array_elements(v_people) w WHERE w->>'memberId' IS NOT NULL AND (w->>'lead')::boolean LIMIT 1;
+    v_lead := COALESCE(v_lead, v_dept_lead);
+  END IF;
+  IF cardinality(v_added) > 0 THEN
+    INSERT INTO "ProjectMember" ("projectId", "teamMemberId", "isLead")
+    SELECT p_project_id, i, COALESCE(i = v_lead, false) FROM unnest(v_added) i
+    ON CONFLICT DO NOTHING;
+  END IF;
+  IF v_lead IS NOT NULL THEN UPDATE "ProjectMember" SET "isLead" = true WHERE "projectId" = p_project_id AND "teamMemberId" = v_lead; END IF;
+  -- Tasks: the newest email wins.
+  UPDATE "ProjectMember" pm SET task = w->>'task'
+    FROM jsonb_array_elements(v_people) w
+   WHERE pm."projectId" = p_project_id AND w->>'memberId' IS NOT NULL AND pm."teamMemberId" = (w->>'memberId')::int AND w->>'task' IS NOT NULL;
+  IF jsonb_array_length(v_people) > 0 THEN
+    SELECT CASE WHEN jsonb_typeof(workers) = 'array' THEN workers ELSE '[]' END INTO v_workers FROM "Project" WHERE id = p_project_id;
+    FOR a IN SELECT e FROM jsonb_array_elements(v_people) e LOOP
+      v_key := COALESCE('m' || (a->>'memberId'), 'n' || tracker_norm_ar(a->>'name'));
+      SELECT o - 1 INTO v_pos FROM jsonb_array_elements(v_workers) WITH ORDINALITY x(w, o)
+       WHERE COALESCE('m' || (w->>'memberId'), 'n' || tracker_norm_ar(w->>'name')) = v_key LIMIT 1;
+      IF v_pos IS NULL THEN v_workers := v_workers || jsonb_build_array(a);
+      ELSIF COALESCE(v_workers->v_pos->>'at', '') <= COALESCE(a->>'at', '') THEN
+        v_workers := jsonb_set(v_workers, ARRAY[v_pos::text], a || jsonb_build_object('task', COALESCE(a->>'task', v_workers->v_pos->>'task'), 'evidence', COALESCE(a->>'evidence', v_workers->v_pos->>'evidence')));
+      END IF;
+      v_pos := NULL;
+    END LOOP;
+    UPDATE "Project" SET workers = v_workers WHERE id = p_project_id;
+  END IF;
+  IF cardinality(v_added) = 0 THEN RETURN; END IF;
+  INSERT INTO "ProjectEvent" ("projectId", kind, text, data, source, "actorUserId", "emailId")
+  VALUES (p_project_id, 'TEAM_CHANGED',
+          format('فريق العمل: أُضيف %s (%s)', (SELECT string_agg("nameAr", '، ' ORDER BY "nameAr") FROM "TeamMember" WHERE id = ANY (v_added)), v_why),
+          jsonb_build_object('added', to_jsonb(v_added), 'reason', CASE WHEN v_dept_lead IS NOT NULL THEN 'department_lead' ELSE 'email' END),
+          p_source, p_actor, p_email_id);
+END;
+$$;
+
+-- Response-time target of a project (working days per round), from its department of the legal office and its
+-- request kind (LEGISLATIVE = دراسة تشريع, NON_LEGISLATIVE = طلب رأي تشريعي أو تزويد بقوانين أو مستندات). A department
+-- without rules uses its sector's, then the general department's. Returns {days, note}: note NO_DEPARTMENT (no
+-- department yet), NO_KPI (no target set for the department yet) or NATURE_ASSUMED (kind not set: دراسة تشريع assumed).
+CREATE OR REPLACE FUNCTION tracker_sla_target(p_unit int, p_nature "Nature") RETURNS jsonb LANGUAGE plpgsql STABLE AS $$
+DECLARE
+  v_unit int := p_unit; v_days int; v_depth int := 0;
+BEGIN
+  IF v_unit IS NULL THEN RETURN jsonb_build_object('days', NULL, 'note', 'NO_DEPARTMENT'); END IF;
+  WHILE v_unit IS NOT NULL AND v_depth < 5 LOOP
+    IF EXISTS (SELECT 1 FROM "SlaRule" WHERE "orgUnitId" = v_unit) THEN
+      IF p_nature IS NOT NULL THEN
+        SELECT "workingDays" INTO v_days FROM "SlaRule" WHERE "orgUnitId" = v_unit AND (nature = p_nature OR nature IS NULL) ORDER BY nature NULLS LAST LIMIT 1;
+        IF v_days IS NOT NULL THEN RETURN jsonb_build_object('days', v_days, 'note', NULL); END IF;
+      ELSE
+        SELECT "workingDays" INTO v_days FROM "SlaRule" WHERE "orgUnitId" = v_unit AND nature IS NULL;
+        IF v_days IS NOT NULL THEN RETURN jsonb_build_object('days', v_days, 'note', NULL); END IF;
+        SELECT "workingDays" INTO v_days FROM "SlaRule" WHERE "orgUnitId" = v_unit AND nature = 'LEGISLATIVE';
+        IF v_days IS NOT NULL THEN RETURN jsonb_build_object('days', v_days, 'note', 'NATURE_ASSUMED'); END IF;
+      END IF;
+    END IF;
+    SELECT "parentId" INTO v_unit FROM "OrgUnit" WHERE id = v_unit;
+    v_depth := v_depth + 1;
+  END LOOP;
+  RETURN jsonb_build_object('days', NULL, 'note', 'NO_KPI');
+END;
+$$;

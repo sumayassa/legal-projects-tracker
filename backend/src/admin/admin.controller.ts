@@ -42,14 +42,13 @@ export class AdminController {
   @Put('sla-rules')
   @Roles('ADMIN')
   async putRule(@CurrentUser() user: AuthUser, @Body() dto: SlaRuleDto) {
-    const type = await this.prisma.projectType.findUnique({ where: { code: dto.typeCode } });
-    if (!type) throw new BadRequestException('نوع المشروع غير معروف');
+    const unit = await this.prisma.orgUnit.findUnique({ where: { code: dto.orgUnitCode } });
+    if (!unit) throw new BadRequestException('الإدارة غير معروفة');
     const nature = dto.nature ?? null;
-    if (nature && !type.hasNature) throw new BadRequestException('هذا النوع لا يفرّق بحسب الطبيعة');
-    const existing = await this.prisma.slaRule.findFirst({ where: { typeId: type.id, nature } });
+    const existing = await this.prisma.slaRule.findFirst({ where: { orgUnitId: unit.id, nature } });
     const rule = existing
       ? await this.prisma.slaRule.update({ where: { id: existing.id }, data: { workingDays: dto.workingDays } })
-      : await this.prisma.slaRule.create({ data: { typeId: type.id, nature, workingDays: dto.workingDays } });
+      : await this.prisma.slaRule.create({ data: { orgUnitId: unit.id, nature, workingDays: dto.workingDays } });
     await this.audit.log(this.prisma, { userId: user.id, action: 'sla.put', entity: 'SlaRule', entityId: rule.id, before: existing, after: rule });
     return rule;
   }

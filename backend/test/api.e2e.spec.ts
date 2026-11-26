@@ -77,7 +77,7 @@ describe.skipIf(!DB)('API', () => {
 
   it('creates a project with a generated reference and round 1', async () => {
     const res = await as('assistant').post('/api/projects')
-      .send({ title: 'قانون تجريبي', typeCode: 'LAWS', firstReceivedAt: '2026-10-01' })
+      .send({ title: 'قانون تجريبي', typeCode: 'LAWS', nature: 'LEGISLATIVE', orgUnitCode: 'DEPT_LOCAL_LEGISLATION', firstReceivedAt: '2026-10-01' })
       .expect(201);
     expect(res.body.ref).toBe('ق-2026-0001');
     expect(res.body.status.code).toBe('UNDER_STUDY');
@@ -88,6 +88,10 @@ describe.skipIf(!DB)('API', () => {
 
     const second = await as('assistant').post('/api/projects').send({ title: 'قانون ثانٍ', typeCode: 'LAWS' }).expect(201);
     expect(second.body.ref).toBe('ق-2026-0002');
+    // No department yet: no target. Another department: no target until its targets are set.
+    expect(second.body).toMatchObject({ responseTarget: null, responseTargetNote: 'NO_DEPARTMENT' });
+    const federal = await as('assistant').post('/api/projects').send({ title: 'قانون اتحادي', typeCode: 'LAWS', orgUnitCode: 'DEPT_FEDERAL_LEGISLATION' }).expect(201);
+    expect(federal.body).toMatchObject({ responseTarget: null, responseTargetNote: 'NO_KPI' });
   });
 
   it('executives can read but not edit', async () => {
@@ -99,13 +103,13 @@ describe.skipIf(!DB)('API', () => {
   it('rejects bad input in Arabic', async () => {
     const res = await as('assistant').post('/api/projects').send({ title: 'x', typeCode: 'LAWS', firstReceivedAt: '01/10/2026' }).expect(400);
     expect(JSON.stringify(res.body)).toContain('YYYY-MM-DD');
-    await as('assistant').post('/api/projects').send({ title: 'x', typeCode: 'LAWS', nature: 'NON_LEGISLATIVE' }).expect(400);
+    await as('assistant').post('/api/projects').send({ title: 'x', typeCode: 'LAWS', nature: 'OTHER' }).expect(400);
     await as('assistant').post('/api/projects').send({ title: 'x', typeCode: 'LAWS', hacker: true }).expect(400);
   });
 
-  it('applies the 5-day target to non-legislative decrees and skips holidays', async () => {
+  it('applies the 5-day target to opinion and document requests and skips holidays', async () => {
     const res = await as('assistant').post('/api/projects')
-      .send({ title: 'مرسوم إداري', typeCode: 'EMIRI_DECREES', nature: 'NON_LEGISLATIVE', firstReceivedAt: '2026-11-03' })
+      .send({ title: 'طلب رأي في مرسوم', typeCode: 'EMIRI_DECREES', nature: 'NON_LEGISLATIVE', orgUnitCode: 'DEPT_LOCAL_LEGISLATION', firstReceivedAt: '2026-11-03' })
       .expect(201);
     expect(res.body.ref).toBe('م-2026-0001');
     expect(res.body.responseTarget).toBe(5);
@@ -148,15 +152,17 @@ describe.skipIf(!DB)('API', () => {
     expect(moved.body.events[0].text).toContain('إدارة التشريعات المحلية');
 
     const bySector = await as('exec').get('/api/projects?unit=SECTOR_LEGISLATION').expect(200);
-    expect(bySector.body.items.map((p: { ref: string }) => p.ref)).toEqual([created.body.ref]);
+    // Earlier tests put two projects in local legislation (one now with the entity) and one in federal legislation.
+    expect(bySector.body.items.map((p: { ref: string }) => p.ref)).toContain(created.body.ref);
+    expect(bySector.body.total).toBe(4);
     const byOther = await as('exec').get('/api/projects?unit=SECTOR_ADVISORY').expect(200);
     expect(byOther.body.total).toBe(0);
 
     const dash = await as('exec').get('/api/dashboard/summary').expect(200);
     const leg = dash.body.byUnit.sectors.find((s: { code: string }) => s.code === 'SECTOR_LEGISLATION');
-    expect(leg).toMatchObject({ open: 1, atOffice: 1 });
-    expect(leg.departments.find((d: { code: string }) => d.code === 'DEPT_FEDERAL_LEGISLATION')).toMatchObject({ open: 1, atOffice: 1 });
-    expect(dash.body.byUnit.unassigned.open).toBe(dash.body.byUnit.open - 1);
+    expect(leg).toMatchObject({ open: 4, atOffice: 3 });
+    expect(leg.departments.find((d: { code: string }) => d.code === 'DEPT_FEDERAL_LEGISLATION')).toMatchObject({ open: 2, atOffice: 2 });
+    expect(dash.body.byUnit.unassigned.open).toBe(dash.body.byUnit.open - 4);
   });
 
   it('imports external sectors with departments and breaks «مع القطاع» down by them', async () => {
@@ -230,9 +236,15 @@ describe.skipIf(!DB)('API', () => {
     await as('admin').put('/api/admin/holidays').send({ date: '2026-12-02', nameAr: 'عيد الاتحاد' }).expect(200);
     const list = await as('exec').get('/api/admin/holidays').expect(200);
     expect(list.body.map((h: { date: string }) => h.date)).toContain('2026-12-02');
-    await as('admin').put('/api/admin/sla-rules').send({ typeCode: 'LAWS', nature: 'NON_LEGISLATIVE', workingDays: 5 }).expect(400);
-    const rule = await as('admin').put('/api/admin/sla-rules').send({ typeCode: 'LAWS', workingDays: 20 }).expect(200);
+    await as('admin').put('/api/admin/sla-rules').send({ orgUnitCode: 'NOPE', nature: 'NON_LEGISLATIVE', workingDays: 5 }).expect(400);
+    await as('assistant').put('/api/admin/sla-rules').send({ orgUnitCode: 'DEPT_FEDERAL_LEGISLATION', nature: 'LEGISLATIVE', workingDays: 20 }).expect(403);
+    const rule = await as('admin').put('/api/admin/sla-rules').send({ orgUnitCode: 'DEPT_FEDERAL_LEGISLATION', nature: 'LEGISLATIVE', workingDays: 20 }).expect(200);
     expect(rule.body.workingDays).toBe(20);
+    const lookups = await as('exec').get('/api/lookups').expect(200);
+    expect(lookups.body.slaRules).toEqual(expect.arrayContaining([
+      expect.objectContaining({ orgUnitCode: 'DEPT_LOCAL_LEGISLATION', nature: 'NON_LEGISLATIVE', workingDays: 5 }),
+      expect.objectContaining({ orgUnitCode: 'DEPT_FEDERAL_LEGISLATION', nature: 'LEGISLATIVE', workingDays: 20 }),
+    ]));
   });
 
   it('records every change in the audit log', async () => {
@@ -393,6 +405,27 @@ describe.skipIf(!DB)('API', () => {
       expect(a.body.status).toBe('APPLIED');
       expect(await team(a.body.projectRef)).toEqual([[cc.id, false], [named.id, false]].sort());
       expect(await team(b.body.projectRef)).toEqual([[head.id, true]]);
+    });
+
+    it('reads who works on what: matches team members by short name, keeps their task, lists the others', async () => {
+      const sara = await prisma.teamMember.create({ data: { nameAr: 'سارة محمد الكعبي' } });
+      const res = await signed('post', '/api/agent/email-updates', {
+        email: { ...email('m10who'), bodyText: 'يرجى من الأستاذة سارة الكعبي دراسة المشروع.' },
+        extraction: {
+          ...extraction({ project: { title: 'مشروع من يعمل', typeCode: 'LAWS', entityName: null, channelName: null, nature: 'LEGISLATIVE', departmentCode: 'DEPT_LOCAL_LEGISLATION' } }),
+          assignees: [
+            { name: 'الأستاذة سارة الكعبي', email: null, task: 'دراسة المشروع', lead: true, evidence: 'الرسالة 1: يرجى من الأستاذة سارة الكعبي دراسة المشروع' },
+            { name: 'خالد المنصوري', email: null, task: 'مراجعة الصياغة', lead: false, evidence: 'الرسالة 1' },
+          ],
+        },
+      }).expect(200);
+      const p = await as('exec').get(`/api/projects/${encodeURIComponent(res.body.projectRef)}`).expect(200);
+      expect(p.body.members).toEqual([expect.objectContaining({ id: sara.id, isLead: true, task: 'دراسة المشروع' })]);
+      expect(p.body.workers).toEqual(expect.arrayContaining([
+        expect.objectContaining({ name: 'الأستاذة سارة الكعبي', memberId: sara.id, task: 'دراسة المشروع' }),
+        expect.objectContaining({ name: 'خالد المنصوري', memberId: null, task: 'مراجعة الصياغة' }),
+      ]));
+      expect(p.body).toMatchObject({ responseTarget: 20, responseTargetNote: null });
     });
   });
 });

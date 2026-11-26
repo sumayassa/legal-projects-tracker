@@ -8,7 +8,7 @@
 -- Lists the model needs to classify and match an email, the wording rules and the known mailboxes.
 CREATE OR REPLACE FUNCTION tracker_agent_context() RETURNS jsonb LANGUAGE sql STABLE AS $$
   SELECT jsonb_build_object(
-    'types', (SELECT jsonb_agg(jsonb_build_object('code', code, 'nameAr', "nameAr", 'hasNature', "hasNature") ORDER BY "sortOrder") FROM "ProjectType"),
+    'types', (SELECT jsonb_agg(jsonb_build_object('code', code, 'nameAr', "nameAr") ORDER BY "sortOrder") FROM "ProjectType"),
     'statuses', (SELECT jsonb_agg(jsonb_build_object('code', code, 'nameAr', "nameAr") ORDER BY "sortOrder") FROM "Status"),
     'entities', (SELECT jsonb_agg("nameAr" ORDER BY "nameAr") FROM "Entity" WHERE active),
     'channels', (SELECT jsonb_agg("nameAr") FROM "Channel" WHERE active),
@@ -222,7 +222,7 @@ BEGIN
     v_ref := format('%s-%s-%s', v_type."refPrefix", extract(year FROM v_first)::int, lpad(v_n::text, 4, '0'));
     INSERT INTO "Project" (ref, title, "typeId", "statusId", "entityId", "channelId", "orgUnitId", nature, "firstReceivedAt", "lastAction", confidential, "updatedAt")
     VALUES (v_ref, btrim(pr->>'title'), v_type.id, COALESCE(v_status_id, (SELECT id FROM "Status" WHERE code = 'UNDER_STUDY')),
-            v_entity, v_channel, v_unit.id, CASE WHEN v_type."hasNature" AND pr->>'nature' IN ('LEGISLATIVE', 'NON_LEGISLATIVE') THEN (pr->>'nature')::"Nature" END,
+            v_entity, v_channel, v_unit.id, CASE WHEN pr->>'nature' IN ('LEGISLATIVE', 'NON_LEGISLATIVE') THEN (pr->>'nature')::"Nature" END,
             v_first, NULLIF(up->>'action', ''), p_review AND p_confidential, now())
     RETURNING * INTO v_project;
     INSERT INTO "ProjectEvent" ("projectId", kind, text, data, source, "actorUserId", "emailId")
@@ -251,22 +251,22 @@ BEGIN
       IF NULLIF(btrim(pr->>'title'), '') IS NOT NULL AND btrim(pr->>'title') <> v_project.title THEN v_changes := v_changes || format('العنوان: «%s» ← «%s»', v_project.title, btrim(pr->>'title')); END IF;
       IF v_type.id IS NOT NULL AND v_type.id <> v_project."typeId" THEN v_changes := v_changes || format('النوع: «%s» ← «%s»', (SELECT "nameAr" FROM "ProjectType" WHERE id = v_project."typeId"), v_type."nameAr"); END IF;
       IF v_entity IS NOT NULL AND v_entity IS DISTINCT FROM v_project."entityId" THEN v_changes := v_changes || format('الجهة: «%s» ← «%s»', COALESCE((SELECT "nameAr" FROM "Entity" WHERE id = v_project."entityId"), '—'), (SELECT "nameAr" FROM "Entity" WHERE id = v_entity)); END IF;
-      IF pr->>'nature' IN ('LEGISLATIVE', 'NON_LEGISLATIVE') AND (pr->>'nature') IS DISTINCT FROM v_project.nature::text
-         AND (SELECT "hasNature" FROM "ProjectType" WHERE id = COALESCE(v_type.id, v_project."typeId")) THEN
-        v_changes := v_changes || format('الطابع: %s ← %s', CASE v_project.nature::text WHEN 'LEGISLATIVE' THEN 'تشريعي' WHEN 'NON_LEGISLATIVE' THEN 'غير تشريعي' ELSE '—' END,
+      IF pr->>'nature' IN ('LEGISLATIVE', 'NON_LEGISLATIVE') AND (pr->>'nature') IS DISTINCT FROM v_project.nature::text THEN
+        v_changes := v_changes || format('نوع الطلب: %s ← %s', CASE v_project.nature::text WHEN 'LEGISLATIVE' THEN 'تشريعي' WHEN 'NON_LEGISLATIVE' THEN 'غير تشريعي' ELSE '—' END,
                                          CASE pr->>'nature' WHEN 'LEGISLATIVE' THEN 'تشريعي' ELSE 'غير تشريعي' END);
       END IF;
       IF cardinality(v_changes) > 0 THEN
         UPDATE "Project" SET title = COALESCE(NULLIF(btrim(pr->>'title'), ''), title), "typeId" = COALESCE(v_type.id, "typeId"), "entityId" = COALESCE(v_entity, "entityId"),
-          nature = CASE WHEN pr->>'nature' IN ('LEGISLATIVE', 'NON_LEGISLATIVE') AND (SELECT "hasNature" FROM "ProjectType" WHERE id = COALESCE(v_type.id, v_project."typeId"))
-                        THEN (pr->>'nature')::"Nature" ELSE nature END
+          nature = CASE WHEN pr->>'nature' IN ('LEGISLATIVE', 'NON_LEGISLATIVE') THEN (pr->>'nature')::"Nature" ELSE nature END
         WHERE id = v_project.id;
         INSERT INTO "ProjectEvent" ("projectId", kind, text, data, source, "actorUserId", "emailId")
         VALUES (v_project.id, 'FIELD_EDITED', 'بعد قراءة المرفق كاملاً: ' || array_to_string(v_changes, ' · '),
                 jsonb_build_object('changes', to_jsonb(v_changes), 'typeReason', pr->>'typeReason', 'natureReason', pr->>'natureReason'), v_source, v_actor, v_email_id);
       END IF;
     END IF;
+    -- A request kind read later fills one that was not known; a different one is left to a person (or a full re-read).
     UPDATE "Project" SET "statusId" = COALESCE(v_status_id, "statusId"), "orgUnitId" = COALESCE(v_unit.id, "orgUnitId"), "lastAction" = COALESCE(NULLIF(up->>'action', ''), "lastAction"),
+      nature = COALESCE(nature, CASE WHEN pr->>'nature' IN ('LEGISLATIVE', 'NON_LEGISLATIVE') THEN (pr->>'nature')::"Nature" END),
       "updatedAt" = now()
     WHERE id = v_project.id;
     v_ref := v_project.ref;
@@ -276,12 +276,12 @@ BEGIN
     INSERT INTO "ProjectEvent" ("projectId", kind, text, source, "actorUserId", "emailId")
     VALUES (v_project.id, 'ACTION', up->>'action', v_source, v_actor, v_email_id);
   END IF;
-  -- Team members on the email, or named in it; otherwise the department head (new projects only).
-  PERFORM tracker_auto_assign(v_project.id, v_email_id, v_source, v_actor);
   UPDATE "InboundEmail" SET status = 'APPLIED', "projectId" = v_project.id, "finalExtraction" = x,
     reason = CASE WHEN p_review THEN COALESCE('اعتمدها ' || NULLIF(p_reviewer, ''), 'اعتُمدت من المراجعة') ELSE x->>'reason' END,
     edited = p_review AND x IS DISTINCT FROM extraction, "reviewedAt" = CASE WHEN p_review THEN now() END
   WHERE id = v_email_id;
+  -- Who works on what (x.assignees), team members on the email or named in it; otherwise the department head.
+  PERFORM tracker_auto_assign(v_project.id, v_email_id, v_source, v_actor);
   RETURN jsonb_build_object('id', v_email_id, 'status', 'APPLIED', 'projectRef', v_ref);
 END;
 $$;
@@ -558,20 +558,55 @@ BEGIN
 END;
 $$;
 
--- Puts team members on a project from an email: anyone on it (from, to, cc) and anyone named in its
--- subject or text. When none of them is a team member and the project has no team yet, the head of the
--- project's department is assigned as lead. Never removes anyone.
+-- One active team member for a name read from an email: by address, then by name or alias, then by a short
+-- form of the name (every word found in order: «سارة الكعبي» for «سارة محمد الكعبي»). NULL when none or several fit.
+CREATE OR REPLACE FUNCTION tracker_match_member(p_name text, p_email text) RETURNS int LANGUAGE plpgsql STABLE AS $$
+DECLARE
+  k text := regexp_replace(tracker_norm_ar(p_name), '^(الاستاذ|الاستاذه|الدكتور|الدكتوره|د|السيد|السيده|المستشار|المستشاره) ', '');
+  v_ids int[];
+BEGIN
+  IF NULLIF(btrim(COALESCE(p_email, '')), '') IS NOT NULL THEN
+    SELECT array_agg(id) INTO v_ids FROM "TeamMember" WHERE active AND lower(email) = lower(btrim(p_email));
+    IF cardinality(v_ids) = 1 THEN RETURN v_ids[1]; END IF;
+  END IF;
+  IF length(k) < 3 THEN RETURN NULL; END IF;
+  SELECT array_agg(DISTINCT t.id) INTO v_ids FROM "TeamMember" t, unnest(t.aliases || t."nameAr") n WHERE t.active AND tracker_norm_ar(n) = k;
+  IF cardinality(v_ids) = 1 THEN RETURN v_ids[1]; END IF;
+  IF cardinality(v_ids) > 1 OR position(' ' IN k) = 0 THEN RETURN NULL; END IF;
+  SELECT array_agg(DISTINCT t.id) INTO v_ids FROM "TeamMember" t, unnest(t.aliases || t."nameAr") n
+   WHERE t.active AND (' ' || tracker_norm_ar(n) || ' ') ~ (' ' || array_to_string(ARRAY(SELECT regexp_replace(w, '([.*+?^$()\[\]{}|\\])', '\\\1', 'g') FROM unnest(string_to_array(k, ' ')) w), ' (\S+ )*') || ' ');
+  RETURN CASE WHEN cardinality(v_ids) = 1 THEN v_ids[1] END;
+END;
+$$;
+
+-- Puts team members on a project from an email: the people the model read as working on it (extraction
+-- .assignees, with their task), anyone on the email (from, to, cc) and anyone named in its subject or text.
+-- When none of them is a team member and the project has no team yet, the head of the project's department is
+-- assigned as lead. Never removes anyone. Everyone the model named, team member or not, is kept on Project.workers.
 CREATE OR REPLACE FUNCTION tracker_auto_assign(p_project_id int, p_email_id int, p_source "EventSource" DEFAULT 'AGENT', p_actor int DEFAULT NULL) RETURNS void
 LANGUAGE plpgsql AS $$
 DECLARE
   v_email "InboundEmail"%ROWTYPE; v_addresses text[]; v_text text; v_found int[]; v_added int[]; v_dept_lead int; v_why text;
+  v_people jsonb := '[]'; v_lead int; a jsonb; v_mid int; v_workers jsonb; v_key text; v_pos int; v_at text;
 BEGIN
   SELECT * INTO v_email FROM "InboundEmail" WHERE id = p_email_id;
   IF NOT FOUND THEN RETURN; END IF;
+  v_at := to_char(v_email."receivedAt" AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"');
+  -- The people the model read as working on the project.
+  FOR a IN SELECT e FROM jsonb_array_elements(CASE WHEN jsonb_typeof(COALESCE(v_email."finalExtraction", v_email.extraction)->'assignees') = 'array'
+                                                    THEN COALESCE(v_email."finalExtraction", v_email.extraction)->'assignees' ELSE '[]' END) e
+                    WHERE NULLIF(btrim(e->>'name'), '') IS NOT NULL LIMIT 10 LOOP
+    v_mid := tracker_match_member(a->>'name', a->>'email');
+    v_people := v_people || jsonb_build_array(jsonb_build_object('name', btrim(a->>'name'), 'email', NULLIF(lower(btrim(COALESCE(a->>'email', ''))), ''),
+      'task', NULLIF(btrim(COALESCE(a->>'task', '')), ''), 'lead', COALESCE((a->>'lead')::boolean, false), 'evidence', NULLIF(btrim(COALESCE(a->>'evidence', '')), ''),
+      'memberId', v_mid, 'emailId', p_email_id, 'at', v_at));
+  END LOOP;
   v_addresses := ARRAY(SELECT lower(btrim(v_email."fromAddress"))
                        UNION SELECT lower(btrim(r->>'address')) FROM jsonb_array_elements(CASE WHEN jsonb_typeof(v_email.recipients) = 'array' THEN v_email.recipients ELSE '[]' END) r);
   v_text := ' ' || tracker_norm_ar(v_email.subject || ' ' || COALESCE(v_email."bodyText", '')) || ' ';
   v_found := ARRAY(
+    SELECT (w->>'memberId')::int FROM jsonb_array_elements(v_people) w WHERE w->>'memberId' IS NOT NULL
+    UNION
     SELECT t.id FROM "TeamMember" t WHERE t.active AND (
       lower(t.email) = ANY (v_addresses)
       OR EXISTS (SELECT 1 FROM unnest(t.aliases || t."nameAr") n
@@ -583,14 +618,68 @@ BEGIN
       JOIN "TeamMember" t ON t.id = u."leadMemberId" AND t.active WHERE p.id = p_project_id;
     IF v_dept_lead IS NOT NULL THEN v_added := ARRAY[v_dept_lead]; v_why := 'رئيس الإدارة المختصة'; END IF;
   END IF;
+  -- The one the email puts in charge leads, unless the project already has a lead.
+  IF NOT EXISTS (SELECT 1 FROM "ProjectMember" WHERE "projectId" = p_project_id AND "isLead") THEN
+    SELECT (w->>'memberId')::int INTO v_lead FROM jsonb_array_elements(v_people) w WHERE w->>'memberId' IS NOT NULL AND (w->>'lead')::boolean LIMIT 1;
+    v_lead := COALESCE(v_lead, v_dept_lead);
+  END IF;
+  IF cardinality(v_added) > 0 THEN
+    INSERT INTO "ProjectMember" ("projectId", "teamMemberId", "isLead")
+    SELECT p_project_id, i, COALESCE(i = v_lead, false) FROM unnest(v_added) i
+    ON CONFLICT DO NOTHING;
+  END IF;
+  IF v_lead IS NOT NULL THEN UPDATE "ProjectMember" SET "isLead" = true WHERE "projectId" = p_project_id AND "teamMemberId" = v_lead; END IF;
+  -- Tasks: the newest email wins.
+  UPDATE "ProjectMember" pm SET task = w->>'task'
+    FROM jsonb_array_elements(v_people) w
+   WHERE pm."projectId" = p_project_id AND w->>'memberId' IS NOT NULL AND pm."teamMemberId" = (w->>'memberId')::int AND w->>'task' IS NOT NULL;
+  IF jsonb_array_length(v_people) > 0 THEN
+    SELECT CASE WHEN jsonb_typeof(workers) = 'array' THEN workers ELSE '[]' END INTO v_workers FROM "Project" WHERE id = p_project_id;
+    FOR a IN SELECT e FROM jsonb_array_elements(v_people) e LOOP
+      v_key := COALESCE('m' || (a->>'memberId'), 'n' || tracker_norm_ar(a->>'name'));
+      SELECT o - 1 INTO v_pos FROM jsonb_array_elements(v_workers) WITH ORDINALITY x(w, o)
+       WHERE COALESCE('m' || (w->>'memberId'), 'n' || tracker_norm_ar(w->>'name')) = v_key LIMIT 1;
+      IF v_pos IS NULL THEN v_workers := v_workers || jsonb_build_array(a);
+      ELSIF COALESCE(v_workers->v_pos->>'at', '') <= COALESCE(a->>'at', '') THEN
+        v_workers := jsonb_set(v_workers, ARRAY[v_pos::text], a || jsonb_build_object('task', COALESCE(a->>'task', v_workers->v_pos->>'task'), 'evidence', COALESCE(a->>'evidence', v_workers->v_pos->>'evidence')));
+      END IF;
+      v_pos := NULL;
+    END LOOP;
+    UPDATE "Project" SET workers = v_workers WHERE id = p_project_id;
+  END IF;
   IF cardinality(v_added) = 0 THEN RETURN; END IF;
-  INSERT INTO "ProjectMember" ("projectId", "teamMemberId", "isLead")
-  SELECT p_project_id, i, COALESCE(i = v_dept_lead, false) AND NOT EXISTS (SELECT 1 FROM "ProjectMember" WHERE "projectId" = p_project_id AND "isLead") FROM unnest(v_added) i
-  ON CONFLICT DO NOTHING;
   INSERT INTO "ProjectEvent" ("projectId", kind, text, data, source, "actorUserId", "emailId")
   VALUES (p_project_id, 'TEAM_CHANGED',
           format('فريق العمل: أُضيف %s (%s)', (SELECT string_agg("nameAr", '، ' ORDER BY "nameAr") FROM "TeamMember" WHERE id = ANY (v_added)), v_why),
           jsonb_build_object('added', to_jsonb(v_added), 'reason', CASE WHEN v_dept_lead IS NOT NULL THEN 'department_lead' ELSE 'email' END),
           p_source, p_actor, p_email_id);
+END;
+$$;
+
+-- Response-time target of a project (working days per round), from its department of the legal office and its
+-- request kind (LEGISLATIVE = دراسة تشريع, NON_LEGISLATIVE = طلب رأي تشريعي أو تزويد بقوانين أو مستندات). A department
+-- without rules uses its sector's, then the general department's. Returns {days, note}: note NO_DEPARTMENT (no
+-- department yet), NO_KPI (no target set for the department yet) or NATURE_ASSUMED (kind not set: دراسة تشريع assumed).
+CREATE OR REPLACE FUNCTION tracker_sla_target(p_unit int, p_nature "Nature") RETURNS jsonb LANGUAGE plpgsql STABLE AS $$
+DECLARE
+  v_unit int := p_unit; v_days int; v_depth int := 0;
+BEGIN
+  IF v_unit IS NULL THEN RETURN jsonb_build_object('days', NULL, 'note', 'NO_DEPARTMENT'); END IF;
+  WHILE v_unit IS NOT NULL AND v_depth < 5 LOOP
+    IF EXISTS (SELECT 1 FROM "SlaRule" WHERE "orgUnitId" = v_unit) THEN
+      IF p_nature IS NOT NULL THEN
+        SELECT "workingDays" INTO v_days FROM "SlaRule" WHERE "orgUnitId" = v_unit AND (nature = p_nature OR nature IS NULL) ORDER BY nature NULLS LAST LIMIT 1;
+        IF v_days IS NOT NULL THEN RETURN jsonb_build_object('days', v_days, 'note', NULL); END IF;
+      ELSE
+        SELECT "workingDays" INTO v_days FROM "SlaRule" WHERE "orgUnitId" = v_unit AND nature IS NULL;
+        IF v_days IS NOT NULL THEN RETURN jsonb_build_object('days', v_days, 'note', NULL); END IF;
+        SELECT "workingDays" INTO v_days FROM "SlaRule" WHERE "orgUnitId" = v_unit AND nature = 'LEGISLATIVE';
+        IF v_days IS NOT NULL THEN RETURN jsonb_build_object('days', v_days, 'note', 'NATURE_ASSUMED'); END IF;
+      END IF;
+    END IF;
+    SELECT "parentId" INTO v_unit FROM "OrgUnit" WHERE id = v_unit;
+    v_depth := v_depth + 1;
+  END LOOP;
+  RETURN jsonb_build_object('days', NULL, 'note', 'NO_KPI');
 END;
 $$;

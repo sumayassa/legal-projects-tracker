@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { calendarDaysBetween, isWorkingDay, parseWeekend, workingDaysBetween } from '../src/common/working-days';
-import { roundSla, targetFor } from '../src/common/sla';
+import { roundSla, targetFor, targetInfo } from '../src/common/sla';
 
 const cal = { holidays: new Set(['2026-12-02', '2026-12-03']) }; // UAE National Day (example)
 
@@ -37,23 +37,32 @@ describe('working days', () => {
 });
 
 describe('response-time target', () => {
+  // 1 = general department, 2 = legislation sector, 3 = local legislation, 4 = federal legislation
+  const units = [{ id: 1, parentId: null }, { id: 2, parentId: 1 }, { id: 3, parentId: 2 }, { id: 4, parentId: 2 }];
   const rules = [
-    { typeId: 1, nature: null, workingDays: 20 },
-    { typeId: 5, nature: null, workingDays: 20 },
-    { typeId: 5, nature: 'NON_LEGISLATIVE' as const, workingDays: 5 },
+    { orgUnitId: 3, nature: 'LEGISLATIVE' as const, workingDays: 20 },
+    { orgUnitId: 3, nature: 'NON_LEGISLATIVE' as const, workingDays: 5 },
   ];
 
-  it('uses 20 working days for legislation', () => {
-    expect(targetFor(rules, 1, null)).toBe(20);
-    expect(targetFor(rules, 5, 'LEGISLATIVE')).toBe(20);
+  it('uses 20 working days for a legislation study in local legislation', () => {
+    expect(targetInfo(rules, units, 3, 'LEGISLATIVE')).toEqual({ workingDays: 20, note: null });
   });
 
-  it('uses 5 working days for non-legislative decisions', () => {
-    expect(targetFor(rules, 5, 'NON_LEGISLATIVE')).toBe(5);
+  it('uses 5 working days for an opinion or documents request', () => {
+    expect(targetFor(rules, units, 3, 'NON_LEGISLATIVE')).toBe(5);
   });
 
-  it('has no target for types without a rule', () => {
-    expect(targetFor(rules, 99, null)).toBeNull();
+  it('assumes a legislation study while the request kind is not set', () => {
+    expect(targetInfo(rules, units, 3, null)).toEqual({ workingDays: 20, note: 'NATURE_ASSUMED' });
+  });
+
+  it('has no target for other departments, or without a department', () => {
+    expect(targetInfo(rules, units, 4, 'LEGISLATIVE')).toEqual({ workingDays: null, note: 'NO_KPI' });
+    expect(targetInfo(rules, units, null, 'LEGISLATIVE')).toEqual({ workingDays: null, note: 'NO_DEPARTMENT' });
+  });
+
+  it('uses the sector rule for a department without its own', () => {
+    expect(targetFor([...rules, { orgUnitId: 2, nature: null, workingDays: 15 }], units, 4, 'NON_LEGISLATIVE')).toBe(15);
   });
 
   it('flags a round that took longer than the target', () => {

@@ -31,11 +31,12 @@ export class LookupsController {
       this.prisma.sector.findMany({ where: { active: true }, orderBy: [{ sortOrder: 'asc' }, { nameAr: 'asc' }], select: { id: true, nameAr: true, level: true, parentId: true } }),
       this.prisma.teamMember.findMany({ ...active, select: { id: true, nameAr: true, userId: true } }),
       this.prisma.user.findMany({ where: { active: true }, orderBy: { displayName: 'asc' }, select: { id: true, displayName: true, email: true } }),
-      this.prisma.slaRule.findMany(),
+      this.prisma.slaRule.findMany({ include: { orgUnit: { select: { code: true, nameAr: true } } } }),
       this.prisma.orgUnit.findMany({ where: { active: true }, orderBy: { sortOrder: 'asc' }, include: { parent: { select: { code: true } } } }),
     ]);
     return {
-      types, statuses, channels, entities, sectors, teamMembers, users, slaRules,
+      types, statuses, channels, entities, sectors, teamMembers, users,
+      slaRules: slaRules.map((r) => ({ id: r.id, orgUnitCode: r.orgUnit.code, orgUnitNameAr: r.orgUnit.nameAr, nature: r.nature, workingDays: r.workingDays })),
       orgUnits: orgUnits.map((u) => ({ code: u.code, nameAr: u.nameAr, level: u.level, parent: u.parent?.code ?? null })),
     };
   }

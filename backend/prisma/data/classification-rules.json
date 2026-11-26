@@ -248,203 +248,339 @@
   "note": ""
  },
  {
-  "phrase": "تشكيل مجلس إدارة",
-  "target": "NATURE",
-  "value": "NON_LEGISLATIVE",
-  "weight": 6,
-  "scope": "ANY",
-  "note": ""
- },
- {
-  "phrase": "إعادة تشكيل مجلس إدارة",
-  "target": "NATURE",
-  "value": "NON_LEGISLATIVE",
-  "weight": 6,
-  "scope": "ANY",
-  "note": ""
- },
- {
-  "phrase": "تشكيل مجلس أمناء",
-  "target": "NATURE",
-  "value": "NON_LEGISLATIVE",
-  "weight": 6,
-  "scope": "ANY",
-  "note": ""
- },
- {
-  "phrase": "تشكيل مجلس الأمناء",
-  "target": "NATURE",
-  "value": "NON_LEGISLATIVE",
-  "weight": 6,
-  "scope": "ANY",
-  "note": ""
- },
- {
-  "phrase": "إعادة تشكيل مجلس أمناء",
-  "target": "NATURE",
-  "value": "NON_LEGISLATIVE",
-  "weight": 6,
-  "scope": "ANY",
-  "note": ""
- },
- {
-  "phrase": "إعادة تشكيل مجلس الأمناء",
-  "target": "NATURE",
-  "value": "NON_LEGISLATIVE",
-  "weight": 6,
-  "scope": "ANY",
-  "note": ""
- },
- {
-  "phrase": "تشكيل لجنة",
-  "target": "NATURE",
-  "value": "NON_LEGISLATIVE",
-  "weight": 4,
-  "scope": "ANY",
-  "note": ""
- },
- {
-  "phrase": "تعيين",
-  "target": "NATURE",
-  "value": "NON_LEGISLATIVE",
-  "weight": 3,
-  "scope": "ANY",
-  "note": ""
- },
- {
-  "phrase": "بتعيين",
-  "target": "NATURE",
-  "value": "NON_LEGISLATIVE",
-  "weight": 3,
-  "scope": "ANY",
-  "note": ""
- },
- {
-  "phrase": "إعفاء",
-  "target": "NATURE",
-  "value": "NON_LEGISLATIVE",
-  "weight": 3,
-  "scope": "ANY",
-  "note": ""
- },
- {
-  "phrase": "ندب",
-  "target": "NATURE",
-  "value": "NON_LEGISLATIVE",
-  "weight": 2,
-  "scope": "ANY",
-  "note": ""
- },
- {
-  "phrase": "تسمية ممثل",
-  "target": "NATURE",
-  "value": "NON_LEGISLATIVE",
-  "weight": 3,
-  "scope": "ANY",
-  "note": ""
- },
- {
-  "phrase": "ترقية",
-  "target": "NATURE",
-  "value": "NON_LEGISLATIVE",
-  "weight": 2,
-  "scope": "ANY",
-  "note": ""
- },
- {
-  "phrase": "اعتماد دليل",
+  "phrase": "دراسة المشروع",
   "target": "NATURE",
   "value": "LEGISLATIVE",
   "weight": 5,
   "scope": "ANY",
-  "note": ""
+  "note": "26 Nov 2026: request kind"
  },
  {
-  "phrase": "تنظيم إجراءات",
-  "target": "NATURE",
-  "value": "LEGISLATIVE",
-  "weight": 4,
-  "scope": "ANY",
-  "note": ""
- },
- {
-  "phrase": "اعتماد لائحة",
+  "phrase": "دراسة مشروع",
   "target": "NATURE",
   "value": "LEGISLATIVE",
   "weight": 5,
   "scope": "ANY",
-  "note": ""
+  "note": "26 Nov 2026: request kind"
  },
  {
-  "phrase": "اعتماد سياسة",
+  "phrase": "لدراسة مشروع",
+  "target": "NATURE",
+  "value": "LEGISLATIVE",
+  "weight": 5,
+  "scope": "ANY",
+  "note": "26 Nov 2026: request kind"
+ },
+ {
+  "phrase": "مراجعة مشروع",
   "target": "NATURE",
   "value": "LEGISLATIVE",
   "weight": 4,
   "scope": "ANY",
-  "note": ""
+  "note": "26 Nov 2026: request kind"
  },
  {
-  "phrase": "اعتماد إجراءات",
+  "phrase": "مراجعة المسودة",
   "target": "NATURE",
   "value": "LEGISLATIVE",
   "weight": 4,
   "scope": "ANY",
-  "note": ""
+  "note": "26 Nov 2026: request kind"
  },
  {
-  "phrase": "الرسوم",
+  "phrase": "مسودة",
   "target": "NATURE",
   "value": "LEGISLATIVE",
   "weight": 2,
   "scope": "ANY",
-  "note": ""
+  "note": "26 Nov 2026: request kind"
  },
  {
-  "phrase": "احتساب",
-  "target": "NATURE",
-  "value": "LEGISLATIVE",
-  "weight": 2,
-  "scope": "ANY",
-  "note": ""
- },
- {
-  "phrase": "تحصيل",
-  "target": "NATURE",
-  "value": "LEGISLATIVE",
-  "weight": 2,
-  "scope": "ANY",
-  "note": ""
- },
- {
-  "phrase": "تفويض الصلاحيات",
+  "phrase": "مشروع قانون",
   "target": "NATURE",
   "value": "LEGISLATIVE",
   "weight": 3,
   "scope": "ANY",
-  "note": ""
+  "note": "26 Nov 2026: request kind"
  },
  {
-  "phrase": "تفويض صلاحيات",
+  "phrase": "مشروع مرسوم",
   "target": "NATURE",
   "value": "LEGISLATIVE",
   "weight": 3,
   "scope": "ANY",
-  "note": ""
+  "note": "26 Nov 2026: request kind"
  },
  {
-  "phrase": "تعديل بعض أحكام",
+  "phrase": "مشروع قرار",
   "target": "NATURE",
   "value": "LEGISLATIVE",
+  "weight": 3,
+  "scope": "ANY",
+  "note": "26 Nov 2026: request kind"
+ },
+ {
+  "phrase": "مشروع لائحة",
+  "target": "NATURE",
+  "value": "LEGISLATIVE",
+  "weight": 3,
+  "scope": "ANY",
+  "note": "26 Nov 2026: request kind"
+ },
+ {
+  "phrase": "مشروع سياسة",
+  "target": "NATURE",
+  "value": "LEGISLATIVE",
+  "weight": 3,
+  "scope": "ANY",
+  "note": "26 Nov 2026: request kind"
+ },
+ {
+  "phrase": "مشروع دليل",
+  "target": "NATURE",
+  "value": "LEGISLATIVE",
+  "weight": 3,
+  "scope": "ANY",
+  "note": "26 Nov 2026: request kind"
+ },
+ {
+  "phrase": "الصيغة النهائية",
+  "target": "NATURE",
+  "value": "LEGISLATIVE",
+  "weight": 2,
+  "scope": "ANY",
+  "note": "26 Nov 2026: request kind"
+ },
+ {
+  "phrase": "الصياغة",
+  "target": "NATURE",
+  "value": "LEGISLATIVE",
+  "weight": 2,
+  "scope": "ANY",
+  "note": "26 Nov 2026: request kind"
+ },
+ {
+  "phrase": "النسخة المحدثة",
+  "target": "NATURE",
+  "value": "LEGISLATIVE",
+  "weight": 2,
+  "scope": "ANY",
+  "note": "26 Nov 2026: request kind"
+ },
+ {
+  "phrase": "الملاحظات على المشروع",
+  "target": "NATURE",
+  "value": "LEGISLATIVE",
+  "weight": 3,
+  "scope": "ANY",
+  "note": "26 Nov 2026: request kind"
+ },
+ {
+  "phrase": "طلب رأي",
+  "target": "NATURE",
+  "value": "NON_LEGISLATIVE",
   "weight": 4,
   "scope": "ANY",
-  "note": ""
+  "note": "26 Nov 2026: request kind"
  },
  {
-  "phrase": "بشأن تنظيم",
+  "phrase": "طلب الرأي",
+  "target": "NATURE",
+  "value": "NON_LEGISLATIVE",
+  "weight": 4,
+  "scope": "ANY",
+  "note": "26 Nov 2026: request kind"
+ },
+ {
+  "phrase": "إبداء الرأي القانوني",
+  "target": "NATURE",
+  "value": "NON_LEGISLATIVE",
+  "weight": 4,
+  "scope": "ANY",
+  "note": "26 Nov 2026: request kind"
+ },
+ {
+  "phrase": "الرأي القانوني",
+  "target": "NATURE",
+  "value": "NON_LEGISLATIVE",
+  "weight": 3,
+  "scope": "ANY",
+  "note": "26 Nov 2026: request kind"
+ },
+ {
+  "phrase": "رأي تشريعي",
+  "target": "NATURE",
+  "value": "NON_LEGISLATIVE",
+  "weight": 4,
+  "scope": "ANY",
+  "note": "26 Nov 2026: request kind"
+ },
+ {
+  "phrase": "الرأي التشريعي",
+  "target": "NATURE",
+  "value": "NON_LEGISLATIVE",
+  "weight": 4,
+  "scope": "ANY",
+  "note": "26 Nov 2026: request kind"
+ },
+ {
+  "phrase": "استفسار",
+  "target": "NATURE",
+  "value": "NON_LEGISLATIVE",
+  "weight": 3,
+  "scope": "ANY",
+  "note": "26 Nov 2026: request kind"
+ },
+ {
+  "phrase": "الاستفسار عن",
+  "target": "NATURE",
+  "value": "NON_LEGISLATIVE",
+  "weight": 4,
+  "scope": "ANY",
+  "note": "26 Nov 2026: request kind"
+ },
+ {
+  "phrase": "مدى جواز",
+  "target": "NATURE",
+  "value": "NON_LEGISLATIVE",
+  "weight": 4,
+  "scope": "ANY",
+  "note": "26 Nov 2026: request kind"
+ },
+ {
+  "phrase": "مدى إمكانية",
+  "target": "NATURE",
+  "value": "NON_LEGISLATIVE",
+  "weight": 3,
+  "scope": "ANY",
+  "note": "26 Nov 2026: request kind"
+ },
+ {
+  "phrase": "موافاتنا بنسخة",
+  "target": "NATURE",
+  "value": "NON_LEGISLATIVE",
+  "weight": 6,
+  "scope": "ANY",
+  "note": "26 Nov 2026: request kind"
+ },
+ {
+  "phrase": "موافاتهم بنسخة",
+  "target": "NATURE",
+  "value": "NON_LEGISLATIVE",
+  "weight": 6,
+  "scope": "ANY",
+  "note": "26 Nov 2026: request kind"
+ },
+ {
+  "phrase": "تزويدنا بنسخة",
+  "target": "NATURE",
+  "value": "NON_LEGISLATIVE",
+  "weight": 6,
+  "scope": "ANY",
+  "note": "26 Nov 2026: request kind"
+ },
+ {
+  "phrase": "تزويدهم بنسخة",
+  "target": "NATURE",
+  "value": "NON_LEGISLATIVE",
+  "weight": 6,
+  "scope": "ANY",
+  "note": "26 Nov 2026: request kind"
+ },
+ {
+  "phrase": "تزويدنا بالقانون",
+  "target": "NATURE",
+  "value": "NON_LEGISLATIVE",
+  "weight": 6,
+  "scope": "ANY",
+  "note": "26 Nov 2026: request kind"
+ },
+ {
+  "phrase": "موافاتنا بالقوانين",
+  "target": "NATURE",
+  "value": "NON_LEGISLATIVE",
+  "weight": 6,
+  "scope": "ANY",
+  "note": "26 Nov 2026: request kind"
+ },
+ {
+  "phrase": "موافاتنا بالمستندات",
+  "target": "NATURE",
+  "value": "NON_LEGISLATIVE",
+  "weight": 6,
+  "scope": "ANY",
+  "note": "26 Nov 2026: request kind"
+ },
+ {
+  "phrase": "تزويدنا بالمستندات",
+  "target": "NATURE",
+  "value": "NON_LEGISLATIVE",
+  "weight": 6,
+  "scope": "ANY",
+  "note": "26 Nov 2026: request kind"
+ },
+ {
+  "phrase": "نسخة من القانون",
+  "target": "NATURE",
+  "value": "NON_LEGISLATIVE",
+  "weight": 4,
+  "scope": "ANY",
+  "note": "26 Nov 2026: request kind"
+ },
+ {
+  "phrase": "نسخة من القرار",
+  "target": "NATURE",
+  "value": "NON_LEGISLATIVE",
+  "weight": 3,
+  "scope": "ANY",
+  "note": "26 Nov 2026: request kind"
+ },
+ {
+  "phrase": "مشروع القرار",
   "target": "NATURE",
   "value": "LEGISLATIVE",
   "weight": 3,
   "scope": "ANY",
-  "note": ""
+  "note": "26 Nov 2026: request kind"
+ },
+ {
+  "phrase": "مشروع القانون",
+  "target": "NATURE",
+  "value": "LEGISLATIVE",
+  "weight": 3,
+  "scope": "ANY",
+  "note": "26 Nov 2026: request kind"
+ },
+ {
+  "phrase": "مشروع المرسوم",
+  "target": "NATURE",
+  "value": "LEGISLATIVE",
+  "weight": 3,
+  "scope": "ANY",
+  "note": "26 Nov 2026: request kind"
+ },
+ {
+  "phrase": "مشروع اللائحة",
+  "target": "NATURE",
+  "value": "LEGISLATIVE",
+  "weight": 3,
+  "scope": "ANY",
+  "note": "26 Nov 2026: request kind"
+ },
+ {
+  "phrase": "المسودة المرفقة",
+  "target": "NATURE",
+  "value": "LEGISLATIVE",
+  "weight": 3,
+  "scope": "ANY",
+  "note": "26 Nov 2026: request kind"
+ },
+ {
+  "phrase": "دراسة ومراجعة",
+  "target": "NATURE",
+  "value": "LEGISLATIVE",
+  "weight": 3,
+  "scope": "ANY",
+  "note": "26 Nov 2026: request kind"
  }
 ]

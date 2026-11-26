@@ -3,6 +3,7 @@
 WITH today AS (SELECT (now() AT TIME ZONE 'Asia/Dubai')::date AS d),
 proj AS (
   SELECT p.id, p.ref, p.title, p.nature, p."firstReceivedAt", p."targetDate", p."lastAction", p."updatedAt", p."typeId", ch."nameAr" AS channel,
+         p.workers, tracker_sla_target(p."orgUnitId", p.nature) AS sla,
          t."nameAr" AS type_name, t.code AS type_code, s."nameAr" AS status_name, s.holder::text AS holder,
          en."nameAr" AS entity,
          CASE WHEN u.level = 'DEPARTMENT' THEN u."nameAr" END AS office_dept,
@@ -22,8 +23,7 @@ proj AS (
 ),
 rounds AS (
   SELECT r."projectId", r.number, r."receivedAt", r."repliedAt",
-         COALESCE((SELECT "workingDays" FROM "SlaRule" x WHERE x."typeId" = pr."typeId" AND x.nature = pr.nature),
-                  (SELECT "workingDays" FROM "SlaRule" x WHERE x."typeId" = pr."typeId" AND x.nature IS NULL)) AS target,
+         (pr.sla->>'days')::int AS target,
          (SELECT count(*) FROM generate_series(r."receivedAt" + 1, COALESCE(r."repliedAt", (SELECT d FROM today)), interval '1 day') g
            WHERE extract(isodow FROM g) NOT IN (6, 7) AND g::date NOT IN (SELECT date FROM "Holiday"))::int AS working_days
   FROM "Round" r JOIN proj pr ON pr.id = r."projectId"
@@ -42,7 +42,11 @@ SELECT jsonb_build_object(
       'members', COALESCE((SELECT jsonb_agg(tm."nameAr" ORDER BY pm."isLead" DESC, tm."nameAr")
                            FROM "ProjectMember" pm JOIN "TeamMember" tm ON tm.id = pm."teamMemberId"
                            WHERE pm."projectId" = p.id), '[]'::jsonb),
-      'team', COALESCE((SELECT jsonb_agg(jsonb_build_object('id', tm.id, 'name', tm."nameAr", 'lead', pm."isLead") ORDER BY pm."isLead" DESC, tm."nameAr")
+      -- Response-time target from the department and the request kind; targetNote says why there is none.
+      'targetDays', (p.sla->>'days')::int, 'targetNote', p.sla->>'note',
+      -- Who works on what, as read from the emails (people not in the team list have memberId null).
+      'workers', CASE WHEN jsonb_typeof(p.workers) = 'array' THEN p.workers ELSE '[]'::jsonb END,
+      'team', COALESCE((SELECT jsonb_agg(jsonb_build_object('id', tm.id, 'name', tm."nameAr", 'lead', pm."isLead", 'task', pm.task) ORDER BY pm."isLead" DESC, tm."nameAr")
                         FROM "ProjectMember" pm JOIN "TeamMember" tm ON tm.id = pm."teamMemberId"
                         WHERE pm."projectId" = p.id), '[]'::jsonb),
       -- The project's history for its own page: newest first, at most 40 entries.
@@ -113,6 +117,7 @@ SELECT jsonb_build_object(
       'rounds', CASE WHEN hint THEN NULL ELSE e.extraction->'update'->'rounds' END,
       'datesFrom', CASE WHEN hint THEN NULL ELSE e.extraction->'update'->>'datesFrom' END,
       'completion', CASE WHEN hint THEN NULL ELSE e.extraction->'completion' END,
+      'assignees', CASE WHEN hint THEN NULL ELSE e.extraction->'assignees' END,
       'chainCount', jsonb_array_length(CASE WHEN jsonb_typeof(e.chain) = 'array' THEN e.chain ELSE '[]'::jsonb END),
       'fieldConfidence', CASE WHEN hint THEN NULL ELSE e.extraction->'fieldConfidence' END,
       'webLink', CASE WHEN hint THEN NULL ELSE e."webLink" END,
@@ -141,6 +146,9 @@ SELECT jsonb_build_object(
     'unitLeads', COALESCE((SELECT jsonb_agg(jsonb_build_object('code', u.code, 'name', u."nameAr", 'lead', l."nameAr") ORDER BY u."sortOrder")
                            FROM "OrgUnit" u LEFT JOIN "TeamMember" l ON l.id = u."leadMemberId" WHERE u.active AND u.level <> 'GENERAL'), '[]'::jsonb),
     'departments', (SELECT jsonb_agg(jsonb_build_object('code', u.code, 'name', u."nameAr") ORDER BY u."sortOrder") FROM "OrgUnit" u WHERE u.active AND u.level <> 'GENERAL'),
+    -- Response-time targets per department and request kind (only the departments that have them).
+    'slaRules', COALESCE((SELECT jsonb_agg(jsonb_build_object('unit', u.code, 'unitName', u."nameAr", 'nature', r.nature, 'days', r."workingDays") ORDER BY u."sortOrder", r.nature NULLS FIRST)
+                          FROM "SlaRule" r JOIN "OrgUnit" u ON u.id = r."orgUnitId"), '[]'::jsonb),
     'projects', COALESCE((SELECT jsonb_agg(jsonb_build_object('ref', p.ref, 'title', p.title) ORDER BY p."updatedAt" DESC)
                           FROM "Project" p JOIN "Status" s ON s.id = p."statusId" WHERE NOT p.confidential AND s.holder <> 'CLOSED'), '[]'::jsonb)
   ),

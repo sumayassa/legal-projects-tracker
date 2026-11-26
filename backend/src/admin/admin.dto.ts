@@ -5,8 +5,9 @@ export class HolidayDto {
   @IsString() @IsNotEmpty() @MaxLength(200) nameAr: string;
 }
 
+/** A department's response-time target for one request kind (null = any kind). */
 export class SlaRuleDto {
-  @IsString() typeCode: string;
+  @IsString() orgUnitCode: string;
   @IsOptional() @ValidateIf((_, v) => v !== null) @IsIn(['LEGISLATIVE', 'NON_LEGISLATIVE']) nature?: 'LEGISLATIVE' | 'NON_LEGISLATIVE' | null;
   @IsInt() @Min(1) workingDays: number;
 }

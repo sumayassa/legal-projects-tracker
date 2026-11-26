@@ -74,9 +74,8 @@ if (extraction) {
   const checks = {};
   const t = req.signals.type[0], n = req.signals.nature[0];
   if (t && t.score >= strong && extraction.project.typeCode && t.value !== extraction.project.typeCode) checks.typeConflict = { signal: t.value, score: t.score, evidence: t.evidence };
-  const types = ctx.types || [];
-  const hasNature = (types.find((x) => x.code === extraction.project.typeCode) || {}).hasNature;
-  if (hasNature && n && n.score >= strong && extraction.project.nature && n.value !== extraction.project.nature) checks.natureConflict = { signal: n.value, score: n.score, evidence: n.evidence };
+  // The request kind (تشريعي = دراسة تشريع / غير تشريعي = طلب رأي أو تزويد بقوانين أو مستندات) applies to every type.
+  if (n && n.score >= strong && extraction.project.nature && n.value !== extraction.project.nature) checks.natureConflict = { signal: n.value, score: n.score, evidence: n.evidence };
   if (Object.keys(checks).length) extraction.checks = checks;
   if (req.readCheck.undated.length) extraction.undatedMessages = req.readCheck.undated.filter((k) => !chain[k - 1].date);
 }

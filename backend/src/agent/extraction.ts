@@ -4,7 +4,7 @@
  * from GET /api/agent/context on every run instead of keeping its own copy.
  */
 
-export const PROMPT_VERSION = '2026-11-24.1';
+export const PROMPT_VERSION = '2026-11-26.1';
 
 export type Intent = 'new_project' | 'update_project' | 'not_relevant';
 export const MESSAGE_ROLES = ['REQUEST', 'REPLY', 'COMPLETION', 'INTERNAL', 'OTHER'] as const;
@@ -19,12 +19,24 @@ export interface Extraction {
   update?: { statusCode?: string | null; receivedAt?: string | null; repliedAt?: string | null; action?: string | null };
   /** The role of each message of the email chain (numbered oldest first by the mailbox workflow). */
   messages?: { n: number; role: MessageRole; date: string | null }[];
+  /** People of the legal office working on the project, read from the chain: who does what. */
+  assignees?: Assignee[];
   /** The code printed at the end of the input; proves the model read the email to its end. */
   endCode?: string | null;
   confidentialHint?: boolean;
   reason?: string;
   /** Certainty (0 to 1) per filled field, keyed by FIELD_CONFIDENCE_KEYS; keys the model left empty are absent. */
   fieldConfidence?: Partial<Record<FieldConfidenceKey, number>>;
+}
+
+export interface Assignee {
+  name: string;
+  email: string | null;
+  /** What they work on, in Arabic (دراسة المشروع، إعداد الرد...). */
+  task: string | null;
+  lead: boolean;
+  /** Message number and the words that show it. */
+  evidence: string | null;
 }
 
 /** Fields the model rates one by one, shown next to each field on the review screen. */
@@ -41,7 +53,7 @@ const nullableScore = { type: ['number', 'null'], minimum: 0, maximum: 1 };
 export const EXTRACTION_SCHEMA = {
   type: 'object',
   additionalProperties: false,
-  required: ['intent', 'confidence', 'matchRef', 'project', 'update', 'messages', 'confidentialHint', 'reason', 'fieldConfidence', 'endCode'],
+  required: ['intent', 'confidence', 'matchRef', 'project', 'update', 'messages', 'assignees', 'confidentialHint', 'reason', 'fieldConfidence', 'endCode'],
   properties: {
     intent: { type: 'string', enum: ['new_project', 'update_project', 'not_relevant'] },
     confidence: { type: 'number', minimum: 0, maximum: 1 },
@@ -81,6 +93,15 @@ export const EXTRACTION_SCHEMA = {
         properties: { n: { type: 'integer', minimum: 1 }, role: { type: 'string', enum: [...MESSAGE_ROLES] }, date: nullableString },
       },
     },
+    assignees: {
+      type: 'array',
+      items: {
+        type: 'object',
+        additionalProperties: false,
+        required: ['name', 'email', 'task', 'lead', 'evidence'],
+        properties: { name: { type: 'string' }, email: nullableString, task: nullableString, lead: { type: 'boolean' }, evidence: nullableString },
+      },
+    },
     endCode: nullableString,
     confidentialHint: { type: 'boolean' },
     reason: { type: 'string' },
@@ -94,7 +115,7 @@ export const EXTRACTION_SCHEMA = {
 } as const;
 
 export interface PromptLists {
-  types: { code: string; nameAr: string; hasNature: boolean }[];
+  types: { code: string; nameAr: string; hasNature?: boolean }[];
   statuses: { code: string; nameAr: string }[];
   entities: string[];
   channels: string[];
@@ -130,10 +151,11 @@ export function systemPrompt(lists: PromptLists): string {
     '  * "اعتماد دليل ..." inside a decision is still a decision (COUNCIL_DECISIONS or CHAIRMAN_DECISIONS); GUIDES / POLICIES / REGULATIONS only when the document itself is reviewed without a decision issuing it.',
     '  * Use the letterhead and reference numbers of the attachments, the sender (e.g. the Executive Council secretariat), the recipients, the subject and the decision title. SIGNALS below lists what the system found; weigh it, but read the text.',
     '- project.typeReason: one short Arabic sentence with the EVIDENCE for typeCode (quote the words, say where: الموضوع، المرفق، الترويسة، المرسل).',
-    '- project.nature: only for types marked hasNature.',
-    '  * NON_LEGISLATIVE (غير تشريعي): decisions about people or bodies, not rules: تشكيل مجلس إدارة، تشكيل أو إعادة تشكيل مجلس أمناء، تشكيل لجنة، تعيين، إعفاء، ندب، تسمية ممثل، ترقية.',
-    '  * LEGISLATIVE (تشريعي): it creates, amends or approves rules or procedures that apply to others: اعتماد دليل أو لائحة أو سياسة أو إجراءات (e.g. "اعتماد دليل تنظيم إجراءات تطبيق واحتساب وتحصيل ..."), رسوم، تفويض الصلاحيات، تنظيم.',
-    '  * null if unclear. project.natureReason: one short Arabic sentence with the evidence.',
+    '- project.nature: the KIND OF REQUEST, for every project type. It sets the response-time target, so read what the office is ASKED to do:',
+    '  * LEGISLATIVE (تشريعي) = دراسة التشريعات: the office is asked to study, review, draft or comment on a draft instrument (مشروع قانون، مرسوم، قرار، لائحة، سياسة، دليل، تعميم...): "دراسة المشروع"، "مراجعة المسودة"، "إبداء الملاحظات على المشروع المرفق"، "الصياغة"، a new version of a draft.',
+    '  * NON_LEGISLATIVE (غير تشريعي) = طلب آراء تشريعية أو طلب موافاتهم بقوانين أو مستندات: the office is asked for its legal or legislative OPINION on a question with no draft to study ("طلب رأي"، "إبداء الرأي القانوني في"، "الاستفسار عن"، "مدى جواز")، or to SEND copies of laws, decisions or documents ("موافاتنا بنسخة من"، "تزويدنا بالقانون"، "إرسال المستندات").',
+    '  * A draft attached for study is LEGISLATIVE even when the letter asks for "مرئياتكم" or "رأيكم" on it. What the instrument is about (appointments, boards, fees...) does not decide it.',
+    '  * null only when the email does not show what is asked. project.natureReason: one short Arabic sentence with the evidence (quote what is asked).',
     '- project.entityName: the government entity concerned, copied EXACTLY from ENTITIES, or null if none fits.',
     '- project.channelName: from CHANNELS; normally "البريد الإلكتروني".',
     '- project.departmentCode: the department of the legal office that handles or now receives the project, as a code from DEPARTMENTS, only when the email names it or it is assigned or transferred to it ("أحيل إلى", "إدارة التشريعات الاتحادية"...). null otherwise; never guess.',
@@ -144,6 +166,7 @@ export function systemPrompt(lists: PromptLists): string {
     '- confidence: 0 to 1, your certainty about intent, matchRef and type together.',
     '- reason: one short Arabic sentence explaining your decision.',
     '- fieldConfidence: for each field you filled (intent, matchRef, title, typeCode, nature, entityName, departmentCode, statusCode, action, receivedAt, repliedAt), your certainty 0 to 1 that THAT value is right. Use null for fields you left null. Be honest: lower when you inferred rather than read it in the email.',
+    '- assignees: the people INSIDE the legal office who work on this project, from the whole chain: the one it is assigned or forwarded to ("يرجى التكرم بدراسة"، "للاطلاع والدراسة"، "أحيل إلى"، "المستشار المختص")، who studies it, drafts or sends the reply, or reports it done. Not the entity\'s or sector\'s staff, not people only in copy, not signatures of other bodies. For each: name (in Arabic as written in the text or signature), email (their address when shown, else null), task (short Arabic: what they do, e.g. "دراسة المشروع"، "إعداد الرد"، "مراجعة الصياغة"), lead (true for the one in charge, at most one), evidence (message number and the words, e.g. "الرسالة 2: يرجى من الأستاذة ... دراسة المشروع"). [] when nobody is named.',
     '- endCode: the code written on the last line of the input ("END OF INPUT · code XXXX"). It shows you read to the end.',
     'Never invent dates, refs or entities. Use null when the email does not say.',
     'Text under "=== Attachment: ... ===" is the text of a file attached to the email; read it as part of the same request (it often holds the draft, its letterhead and its reference number).',
@@ -203,6 +226,13 @@ export function normalize(raw: unknown): { value?: Extraction; error?: string } 
             return Number.isInteger(o.n) && (MESSAGE_ROLES as readonly string[]).includes(String(o.role))
               ? [{ n: o.n as number, role: o.role as MessageRole, date: str(o.date) }] : [];
           })
+        : undefined,
+      assignees: Array.isArray(r.assignees)
+        ? r.assignees.flatMap((a) => {
+            const o = obj(a);
+            const name = str(o.name);
+            return name ? [{ name, email: str(o.email)?.toLowerCase() ?? null, task: str(o.task), lead: o.lead === true, evidence: str(o.evidence) }] : [];
+          }).slice(0, 10)
         : undefined,
       endCode: str(r.endCode),
       update: { statusCode: str(u.statusCode), receivedAt: str(u.receivedAt), repliedAt: str(u.repliedAt), action: str(u.action) },

@@ -416,7 +416,8 @@ CREATE TABLE public."Project" (
     extra jsonb,
     "createdAt" timestamp(3) without time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
     "updatedAt" timestamp(3) without time zone NOT NULL,
-    "orgUnitId" integer
+    "orgUnitId" integer,
+    workers jsonb
 );
 
 
@@ -476,7 +477,8 @@ ALTER SEQUENCE public."ProjectEvent_id_seq" OWNED BY public."ProjectEvent".id;
 CREATE TABLE public."ProjectMember" (
     "projectId" integer NOT NULL,
     "teamMemberId" integer NOT NULL,
-    "isLead" boolean DEFAULT false NOT NULL
+    "isLead" boolean DEFAULT false NOT NULL,
+    task text
 );
 
 
@@ -620,9 +622,9 @@ ALTER SEQUENCE public."Sector_id_seq" OWNED BY public."Sector".id;
 
 CREATE TABLE public."SlaRule" (
     id integer NOT NULL,
-    "typeId" integer NOT NULL,
     nature public."Nature",
-    "workingDays" integer NOT NULL
+    "workingDays" integer NOT NULL,
+    "orgUnitId" integer NOT NULL
 );
 
 
@@ -930,31 +932,48 @@ INSERT INTO public."ClassificationRule" VALUES (28, 'اجتماع لجنة', 'TY
 INSERT INTO public."ClassificationRule" VALUES (29, 'جدول أعمال', 'TYPE', 'MEETINGS', 2, 'SUBJECT', NULL, true);
 INSERT INTO public."ClassificationRule" VALUES (30, 'دراسة مقارنة', 'TYPE', 'STUDIES', 5, 'ANY', NULL, true);
 INSERT INTO public."ClassificationRule" VALUES (31, 'حل قانوني مبتكر', 'TYPE', 'SOLUTIONS', 5, 'ANY', NULL, true);
-INSERT INTO public."ClassificationRule" VALUES (32, 'تشكيل مجلس إدارة', 'NATURE', 'NON_LEGISLATIVE', 6, 'ANY', NULL, true);
-INSERT INTO public."ClassificationRule" VALUES (33, 'إعادة تشكيل مجلس إدارة', 'NATURE', 'NON_LEGISLATIVE', 6, 'ANY', NULL, true);
-INSERT INTO public."ClassificationRule" VALUES (34, 'تشكيل مجلس أمناء', 'NATURE', 'NON_LEGISLATIVE', 6, 'ANY', NULL, true);
-INSERT INTO public."ClassificationRule" VALUES (35, 'تشكيل مجلس الأمناء', 'NATURE', 'NON_LEGISLATIVE', 6, 'ANY', NULL, true);
-INSERT INTO public."ClassificationRule" VALUES (36, 'إعادة تشكيل مجلس أمناء', 'NATURE', 'NON_LEGISLATIVE', 6, 'ANY', NULL, true);
-INSERT INTO public."ClassificationRule" VALUES (37, 'إعادة تشكيل مجلس الأمناء', 'NATURE', 'NON_LEGISLATIVE', 6, 'ANY', NULL, true);
-INSERT INTO public."ClassificationRule" VALUES (38, 'تشكيل لجنة', 'NATURE', 'NON_LEGISLATIVE', 4, 'ANY', NULL, true);
-INSERT INTO public."ClassificationRule" VALUES (39, 'تعيين', 'NATURE', 'NON_LEGISLATIVE', 3, 'ANY', NULL, true);
-INSERT INTO public."ClassificationRule" VALUES (40, 'بتعيين', 'NATURE', 'NON_LEGISLATIVE', 3, 'ANY', NULL, true);
-INSERT INTO public."ClassificationRule" VALUES (41, 'إعفاء', 'NATURE', 'NON_LEGISLATIVE', 3, 'ANY', NULL, true);
-INSERT INTO public."ClassificationRule" VALUES (42, 'ندب', 'NATURE', 'NON_LEGISLATIVE', 2, 'ANY', NULL, true);
-INSERT INTO public."ClassificationRule" VALUES (43, 'تسمية ممثل', 'NATURE', 'NON_LEGISLATIVE', 3, 'ANY', NULL, true);
-INSERT INTO public."ClassificationRule" VALUES (44, 'ترقية', 'NATURE', 'NON_LEGISLATIVE', 2, 'ANY', NULL, true);
-INSERT INTO public."ClassificationRule" VALUES (45, 'اعتماد دليل', 'NATURE', 'LEGISLATIVE', 5, 'ANY', NULL, true);
-INSERT INTO public."ClassificationRule" VALUES (46, 'تنظيم إجراءات', 'NATURE', 'LEGISLATIVE', 4, 'ANY', NULL, true);
-INSERT INTO public."ClassificationRule" VALUES (47, 'اعتماد لائحة', 'NATURE', 'LEGISLATIVE', 5, 'ANY', NULL, true);
-INSERT INTO public."ClassificationRule" VALUES (48, 'اعتماد سياسة', 'NATURE', 'LEGISLATIVE', 4, 'ANY', NULL, true);
-INSERT INTO public."ClassificationRule" VALUES (49, 'اعتماد إجراءات', 'NATURE', 'LEGISLATIVE', 4, 'ANY', NULL, true);
-INSERT INTO public."ClassificationRule" VALUES (50, 'الرسوم', 'NATURE', 'LEGISLATIVE', 2, 'ANY', NULL, true);
-INSERT INTO public."ClassificationRule" VALUES (51, 'احتساب', 'NATURE', 'LEGISLATIVE', 2, 'ANY', NULL, true);
-INSERT INTO public."ClassificationRule" VALUES (52, 'تحصيل', 'NATURE', 'LEGISLATIVE', 2, 'ANY', NULL, true);
-INSERT INTO public."ClassificationRule" VALUES (53, 'تفويض الصلاحيات', 'NATURE', 'LEGISLATIVE', 3, 'ANY', NULL, true);
-INSERT INTO public."ClassificationRule" VALUES (54, 'تفويض صلاحيات', 'NATURE', 'LEGISLATIVE', 3, 'ANY', NULL, true);
-INSERT INTO public."ClassificationRule" VALUES (55, 'تعديل بعض أحكام', 'NATURE', 'LEGISLATIVE', 4, 'ANY', NULL, true);
-INSERT INTO public."ClassificationRule" VALUES (56, 'بشأن تنظيم', 'NATURE', 'LEGISLATIVE', 3, 'ANY', NULL, true);
+INSERT INTO public."ClassificationRule" VALUES (32, 'دراسة المشروع', 'NATURE', 'LEGISLATIVE', 5, 'ANY', '26 Nov 2026: request kind', true);
+INSERT INTO public."ClassificationRule" VALUES (33, 'دراسة مشروع', 'NATURE', 'LEGISLATIVE', 5, 'ANY', '26 Nov 2026: request kind', true);
+INSERT INTO public."ClassificationRule" VALUES (34, 'لدراسة مشروع', 'NATURE', 'LEGISLATIVE', 5, 'ANY', '26 Nov 2026: request kind', true);
+INSERT INTO public."ClassificationRule" VALUES (35, 'مراجعة مشروع', 'NATURE', 'LEGISLATIVE', 4, 'ANY', '26 Nov 2026: request kind', true);
+INSERT INTO public."ClassificationRule" VALUES (36, 'مراجعة المسودة', 'NATURE', 'LEGISLATIVE', 4, 'ANY', '26 Nov 2026: request kind', true);
+INSERT INTO public."ClassificationRule" VALUES (37, 'مسودة', 'NATURE', 'LEGISLATIVE', 2, 'ANY', '26 Nov 2026: request kind', true);
+INSERT INTO public."ClassificationRule" VALUES (38, 'مشروع قانون', 'NATURE', 'LEGISLATIVE', 3, 'ANY', '26 Nov 2026: request kind', true);
+INSERT INTO public."ClassificationRule" VALUES (39, 'مشروع مرسوم', 'NATURE', 'LEGISLATIVE', 3, 'ANY', '26 Nov 2026: request kind', true);
+INSERT INTO public."ClassificationRule" VALUES (40, 'مشروع قرار', 'NATURE', 'LEGISLATIVE', 3, 'ANY', '26 Nov 2026: request kind', true);
+INSERT INTO public."ClassificationRule" VALUES (41, 'مشروع لائحة', 'NATURE', 'LEGISLATIVE', 3, 'ANY', '26 Nov 2026: request kind', true);
+INSERT INTO public."ClassificationRule" VALUES (42, 'مشروع سياسة', 'NATURE', 'LEGISLATIVE', 3, 'ANY', '26 Nov 2026: request kind', true);
+INSERT INTO public."ClassificationRule" VALUES (43, 'مشروع دليل', 'NATURE', 'LEGISLATIVE', 3, 'ANY', '26 Nov 2026: request kind', true);
+INSERT INTO public."ClassificationRule" VALUES (44, 'الصيغة النهائية', 'NATURE', 'LEGISLATIVE', 2, 'ANY', '26 Nov 2026: request kind', true);
+INSERT INTO public."ClassificationRule" VALUES (45, 'الصياغة', 'NATURE', 'LEGISLATIVE', 2, 'ANY', '26 Nov 2026: request kind', true);
+INSERT INTO public."ClassificationRule" VALUES (46, 'النسخة المحدثة', 'NATURE', 'LEGISLATIVE', 2, 'ANY', '26 Nov 2026: request kind', true);
+INSERT INTO public."ClassificationRule" VALUES (47, 'الملاحظات على المشروع', 'NATURE', 'LEGISLATIVE', 3, 'ANY', '26 Nov 2026: request kind', true);
+INSERT INTO public."ClassificationRule" VALUES (48, 'طلب رأي', 'NATURE', 'NON_LEGISLATIVE', 4, 'ANY', '26 Nov 2026: request kind', true);
+INSERT INTO public."ClassificationRule" VALUES (49, 'طلب الرأي', 'NATURE', 'NON_LEGISLATIVE', 4, 'ANY', '26 Nov 2026: request kind', true);
+INSERT INTO public."ClassificationRule" VALUES (50, 'إبداء الرأي القانوني', 'NATURE', 'NON_LEGISLATIVE', 4, 'ANY', '26 Nov 2026: request kind', true);
+INSERT INTO public."ClassificationRule" VALUES (51, 'الرأي القانوني', 'NATURE', 'NON_LEGISLATIVE', 3, 'ANY', '26 Nov 2026: request kind', true);
+INSERT INTO public."ClassificationRule" VALUES (52, 'رأي تشريعي', 'NATURE', 'NON_LEGISLATIVE', 4, 'ANY', '26 Nov 2026: request kind', true);
+INSERT INTO public."ClassificationRule" VALUES (53, 'الرأي التشريعي', 'NATURE', 'NON_LEGISLATIVE', 4, 'ANY', '26 Nov 2026: request kind', true);
+INSERT INTO public."ClassificationRule" VALUES (54, 'استفسار', 'NATURE', 'NON_LEGISLATIVE', 3, 'ANY', '26 Nov 2026: request kind', true);
+INSERT INTO public."ClassificationRule" VALUES (55, 'الاستفسار عن', 'NATURE', 'NON_LEGISLATIVE', 4, 'ANY', '26 Nov 2026: request kind', true);
+INSERT INTO public."ClassificationRule" VALUES (56, 'مدى جواز', 'NATURE', 'NON_LEGISLATIVE', 4, 'ANY', '26 Nov 2026: request kind', true);
+INSERT INTO public."ClassificationRule" VALUES (57, 'مدى إمكانية', 'NATURE', 'NON_LEGISLATIVE', 3, 'ANY', '26 Nov 2026: request kind', true);
+INSERT INTO public."ClassificationRule" VALUES (58, 'موافاتنا بنسخة', 'NATURE', 'NON_LEGISLATIVE', 6, 'ANY', '26 Nov 2026: request kind', true);
+INSERT INTO public."ClassificationRule" VALUES (59, 'موافاتهم بنسخة', 'NATURE', 'NON_LEGISLATIVE', 6, 'ANY', '26 Nov 2026: request kind', true);
+INSERT INTO public."ClassificationRule" VALUES (60, 'تزويدنا بنسخة', 'NATURE', 'NON_LEGISLATIVE', 6, 'ANY', '26 Nov 2026: request kind', true);
+INSERT INTO public."ClassificationRule" VALUES (61, 'تزويدهم بنسخة', 'NATURE', 'NON_LEGISLATIVE', 6, 'ANY', '26 Nov 2026: request kind', true);
+INSERT INTO public."ClassificationRule" VALUES (62, 'تزويدنا بالقانون', 'NATURE', 'NON_LEGISLATIVE', 6, 'ANY', '26 Nov 2026: request kind', true);
+INSERT INTO public."ClassificationRule" VALUES (63, 'موافاتنا بالقوانين', 'NATURE', 'NON_LEGISLATIVE', 6, 'ANY', '26 Nov 2026: request kind', true);
+INSERT INTO public."ClassificationRule" VALUES (64, 'موافاتنا بالمستندات', 'NATURE', 'NON_LEGISLATIVE', 6, 'ANY', '26 Nov 2026: request kind', true);
+INSERT INTO public."ClassificationRule" VALUES (65, 'تزويدنا بالمستندات', 'NATURE', 'NON_LEGISLATIVE', 6, 'ANY', '26 Nov 2026: request kind', true);
+INSERT INTO public."ClassificationRule" VALUES (66, 'نسخة من القانون', 'NATURE', 'NON_LEGISLATIVE', 4, 'ANY', '26 Nov 2026: request kind', true);
+INSERT INTO public."ClassificationRule" VALUES (67, 'نسخة من القرار', 'NATURE', 'NON_LEGISLATIVE', 3, 'ANY', '26 Nov 2026: request kind', true);
+INSERT INTO public."ClassificationRule" VALUES (68, 'مشروع القرار', 'NATURE', 'LEGISLATIVE', 3, 'ANY', '26 Nov 2026: request kind', true);
+INSERT INTO public."ClassificationRule" VALUES (69, 'مشروع القانون', 'NATURE', 'LEGISLATIVE', 3, 'ANY', '26 Nov 2026: request kind', true);
+INSERT INTO public."ClassificationRule" VALUES (70, 'مشروع المرسوم', 'NATURE', 'LEGISLATIVE', 3, 'ANY', '26 Nov 2026: request kind', true);
+INSERT INTO public."ClassificationRule" VALUES (71, 'مشروع اللائحة', 'NATURE', 'LEGISLATIVE', 3, 'ANY', '26 Nov 2026: request kind', true);
+INSERT INTO public."ClassificationRule" VALUES (72, 'المسودة المرفقة', 'NATURE', 'LEGISLATIVE', 3, 'ANY', '26 Nov 2026: request kind', true);
+INSERT INTO public."ClassificationRule" VALUES (73, 'دراسة ومراجعة', 'NATURE', 'LEGISLATIVE', 3, 'ANY', '26 Nov 2026: request kind', true);
 
 
 --
@@ -1137,19 +1156,8 @@ INSERT INTO public."ProjectType" VALUES (14, 'SOLUTIONS', 'الحلول القا
 -- Data for Name: SlaRule; Type: TABLE DATA; Schema: public; Owner: -
 --
 
-INSERT INTO public."SlaRule" VALUES (1, 1, NULL, 20);
-INSERT INTO public."SlaRule" VALUES (2, 2, NULL, 20);
-INSERT INTO public."SlaRule" VALUES (3, 2, 'NON_LEGISLATIVE', 5);
-INSERT INTO public."SlaRule" VALUES (4, 3, NULL, 20);
-INSERT INTO public."SlaRule" VALUES (5, 4, NULL, 20);
-INSERT INTO public."SlaRule" VALUES (6, 4, 'NON_LEGISLATIVE', 5);
-INSERT INTO public."SlaRule" VALUES (7, 5, NULL, 20);
-INSERT INTO public."SlaRule" VALUES (8, 5, 'NON_LEGISLATIVE', 5);
-INSERT INTO public."SlaRule" VALUES (9, 6, NULL, 20);
-INSERT INTO public."SlaRule" VALUES (10, 7, NULL, 20);
-INSERT INTO public."SlaRule" VALUES (11, 8, NULL, 20);
-INSERT INTO public."SlaRule" VALUES (12, 9, NULL, 20);
-INSERT INTO public."SlaRule" VALUES (13, 10, NULL, 20);
+INSERT INTO public."SlaRule" VALUES (1, 'LEGISLATIVE', 20, 6);
+INSERT INTO public."SlaRule" VALUES (2, 'NON_LEGISLATIVE', 5, 6);
 
 
 --
@@ -1176,20 +1184,21 @@ INSERT INTO public."Status" VALUES (8, 'FINISHED', 'انتهى', 'CLOSED', 8);
 -- Data for Name: User; Type: TABLE DATA; Schema: public; Owner: -
 --
 
-INSERT INTO public."User" VALUES (1, NULL, 'agent@system.local', 'المساعد الذكي', 'ASSISTANT', true, '2026-11-24 06:42:27.333');
+INSERT INTO public."User" VALUES (1, NULL, 'agent@system.local', 'المساعد الذكي', 'ASSISTANT', true, '2026-11-26 04:04:44.108');
 
 
 --
 -- Data for Name: _prisma_migrations; Type: TABLE DATA; Schema: public; Owner: -
 --
 
-INSERT INTO public._prisma_migrations VALUES ('3c3e62f6-79aa-4f21-ad94-1a0f61ffee83', 'efe475cfd673b24c69c372f6ccaea4ff334cbee95d11583eef807117b56381cc', '2026-11-24 06:42:26.538547+00', '20261105095210_init', NULL, NULL, '2026-11-24 06:42:26.500138+00', 1);
-INSERT INTO public._prisma_migrations VALUES ('e9405e36-2723-459a-bb53-3a71347e1a7c', 'e4406aa0fa3f7b5003327dfd00dd3cccb91a0e55844532d102220f235ae0a427', '2026-11-24 06:42:26.547156+00', '20261106053011_inbound_email', NULL, NULL, '2026-11-24 06:42:26.539386+00', 1);
-INSERT INTO public._prisma_migrations VALUES ('8fb01f92-e123-41ba-9b40-3e5d80e1e67f', 'fa8744cee8124c093c830d879de39870931f2e5fca34b263ba5a00e52796ee5b', '2026-11-24 06:42:26.552935+00', '20261109094455_org_units', NULL, NULL, '2026-11-24 06:42:26.547654+00', 1);
-INSERT INTO public._prisma_migrations VALUES ('5c33cf04-8537-4469-ad31-2c24f059bd4a', '3988e535b49fec62544fc4e265c9ca8a94061fbcd892f18f1b7971ea53161075', '2026-11-24 06:42:26.555637+00', '20261109100343_sector_tree', NULL, NULL, '2026-11-24 06:42:26.553327+00', 1);
-INSERT INTO public._prisma_migrations VALUES ('3142a169-8793-46e8-8f92-dbbb44cb4269', 'ff9ba4a610709ceb62608db675e5dc545cc7e0bff30fa099aff0141be48c1260', '2026-11-24 06:42:26.558124+00', '20261110080000_email_outlook_link', NULL, NULL, '2026-11-24 06:42:26.556075+00', 1);
-INSERT INTO public._prisma_migrations VALUES ('e11b59a2-b278-4124-bc30-252f1c7333c8', '02132717dd480fe48c5400f6c9ed972d4d1dd8ad576bd3b67b723793193d102b', '2026-11-24 06:42:26.561551+00', '20261111060000_team_assignment', NULL, NULL, '2026-11-24 06:42:26.5586+00', 1);
-INSERT INTO public._prisma_migrations VALUES ('43fc928c-b688-4a40-9edd-9a03dda3fa19', '7c21c04b98d9f97e6526c9367500d1c6e383bfa10b051869de7d23e9c20f5389', '2026-11-24 06:42:26.568571+00', '20261124060000_email_reading', NULL, NULL, '2026-11-24 06:42:26.561961+00', 1);
+INSERT INTO public._prisma_migrations VALUES ('f08b8ded-2414-46e9-b294-14112b1ade8e', 'efe475cfd673b24c69c372f6ccaea4ff334cbee95d11583eef807117b56381cc', '2026-11-26 04:04:43.215378+00', '20261105095210_init', NULL, NULL, '2026-11-26 04:04:43.168323+00', 1);
+INSERT INTO public._prisma_migrations VALUES ('c779345a-5707-4772-8e7f-7167f020635d', 'e4406aa0fa3f7b5003327dfd00dd3cccb91a0e55844532d102220f235ae0a427', '2026-11-26 04:04:43.225326+00', '20261106053011_inbound_email', NULL, NULL, '2026-11-26 04:04:43.216289+00', 1);
+INSERT INTO public._prisma_migrations VALUES ('8062e786-aac0-4e3d-a39a-2fcec0b7710c', 'fa8744cee8124c093c830d879de39870931f2e5fca34b263ba5a00e52796ee5b', '2026-11-26 04:04:43.234375+00', '20261109094455_org_units', NULL, NULL, '2026-11-26 04:04:43.22618+00', 1);
+INSERT INTO public._prisma_migrations VALUES ('1fa05014-46f9-4ed2-93cf-e45d736a094b', '3988e535b49fec62544fc4e265c9ca8a94061fbcd892f18f1b7971ea53161075', '2026-11-26 04:04:43.238179+00', '20261109100343_sector_tree', NULL, NULL, '2026-11-26 04:04:43.234991+00', 1);
+INSERT INTO public._prisma_migrations VALUES ('fb7593a0-1e64-4304-b706-2a0a93284cbb', 'ff9ba4a610709ceb62608db675e5dc545cc7e0bff30fa099aff0141be48c1260', '2026-11-26 04:04:43.2411+00', '20261110080000_email_outlook_link', NULL, NULL, '2026-11-26 04:04:43.238886+00', 1);
+INSERT INTO public._prisma_migrations VALUES ('32ef4a05-da7e-4923-abff-cec447fedd7f', '02132717dd480fe48c5400f6c9ed972d4d1dd8ad576bd3b67b723793193d102b', '2026-11-26 04:04:43.245333+00', '20261111060000_team_assignment', NULL, NULL, '2026-11-26 04:04:43.241533+00', 1);
+INSERT INTO public._prisma_migrations VALUES ('71224f92-e62b-40ca-beb1-a795d91e62b6', '7c21c04b98d9f97e6526c9367500d1c6e383bfa10b051869de7d23e9c20f5389', '2026-11-26 04:04:43.255442+00', '20261124060000_email_reading', NULL, NULL, '2026-11-26 04:04:43.245987+00', 1);
+INSERT INTO public._prisma_migrations VALUES ('44c733dc-b375-4afd-9c35-7c1b39e1ab06', 'c8db814c784aa772de5e47502c808c15a293c7504c8ffbafe41bdc64b0d466a2', '2026-11-26 04:04:43.263419+00', '20261126060000_department_targets', NULL, NULL, '2026-11-26 04:04:43.256188+00', 1);
 
 
 --
@@ -1210,7 +1219,7 @@ SELECT pg_catalog.setval('public."Channel_id_seq"', 6, true);
 -- Name: ClassificationRule_id_seq; Type: SEQUENCE SET; Schema: public; Owner: -
 --
 
-SELECT pg_catalog.setval('public."ClassificationRule_id_seq"', 56, true);
+SELECT pg_catalog.setval('public."ClassificationRule_id_seq"', 73, true);
 
 
 --
@@ -1280,7 +1289,7 @@ SELECT pg_catalog.setval('public."Sector_id_seq"', 1, false);
 -- Name: SlaRule_id_seq; Type: SEQUENCE SET; Schema: public; Owner: -
 --
 
-SELECT pg_catalog.setval('public."SlaRule_id_seq"', 13, true);
+SELECT pg_catalog.setval('public."SlaRule_id_seq"', 2, true);
 
 
 --
@@ -1613,10 +1622,10 @@ CREATE UNIQUE INDEX "Sector_nameAr_key" ON public."Sector" USING btree ("nameAr"
 
 
 --
--- Name: SlaRule_typeId_nature_key; Type: INDEX; Schema: public; Owner: -
+-- Name: SlaRule_orgUnitId_nature_key; Type: INDEX; Schema: public; Owner: -
 --
 
-CREATE UNIQUE INDEX "SlaRule_typeId_nature_key" ON public."SlaRule" USING btree ("typeId", nature);
+CREATE UNIQUE INDEX "SlaRule_orgUnitId_nature_key" ON public."SlaRule" USING btree ("orgUnitId", nature);
 
 
 --
@@ -1829,11 +1838,11 @@ ALTER TABLE ONLY public."Sector"
 
 
 --
--- Name: SlaRule SlaRule_typeId_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+-- Name: SlaRule SlaRule_orgUnitId_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public."SlaRule"
-    ADD CONSTRAINT "SlaRule_typeId_fkey" FOREIGN KEY ("typeId") REFERENCES public."ProjectType"(id) ON UPDATE CASCADE ON DELETE RESTRICT;
+    ADD CONSTRAINT "SlaRule_orgUnitId_fkey" FOREIGN KEY ("orgUnitId") REFERENCES public."OrgUnit"(id) ON UPDATE CASCADE ON DELETE RESTRICT;
 
 
 --
@@ -1868,7 +1877,7 @@ ALTER TABLE ONLY public."TeamMember"
 -- Lists the model needs to classify and match an email, the wording rules and the known mailboxes.
 CREATE OR REPLACE FUNCTION tracker_agent_context() RETURNS jsonb LANGUAGE sql STABLE AS $$
   SELECT jsonb_build_object(
-    'types', (SELECT jsonb_agg(jsonb_build_object('code', code, 'nameAr', "nameAr", 'hasNature', "hasNature") ORDER BY "sortOrder") FROM "ProjectType"),
+    'types', (SELECT jsonb_agg(jsonb_build_object('code', code, 'nameAr', "nameAr") ORDER BY "sortOrder") FROM "ProjectType"),
     'statuses', (SELECT jsonb_agg(jsonb_build_object('code', code, 'nameAr', "nameAr") ORDER BY "sortOrder") FROM "Status"),
     'entities', (SELECT jsonb_agg("nameAr" ORDER BY "nameAr") FROM "Entity" WHERE active),
     'channels', (SELECT jsonb_agg("nameAr") FROM "Channel" WHERE active),
@@ -2082,7 +2091,7 @@ BEGIN
     v_ref := format('%s-%s-%s', v_type."refPrefix", extract(year FROM v_first)::int, lpad(v_n::text, 4, '0'));
     INSERT INTO "Project" (ref, title, "typeId", "statusId", "entityId", "channelId", "orgUnitId", nature, "firstReceivedAt", "lastAction", confidential, "updatedAt")
     VALUES (v_ref, btrim(pr->>'title'), v_type.id, COALESCE(v_status_id, (SELECT id FROM "Status" WHERE code = 'UNDER_STUDY')),
-            v_entity, v_channel, v_unit.id, CASE WHEN v_type."hasNature" AND pr->>'nature' IN ('LEGISLATIVE', 'NON_LEGISLATIVE') THEN (pr->>'nature')::"Nature" END,
+            v_entity, v_channel, v_unit.id, CASE WHEN pr->>'nature' IN ('LEGISLATIVE', 'NON_LEGISLATIVE') THEN (pr->>'nature')::"Nature" END,
             v_first, NULLIF(up->>'action', ''), p_review AND p_confidential, now())
     RETURNING * INTO v_project;
     INSERT INTO "ProjectEvent" ("projectId", kind, text, data, source, "actorUserId", "emailId")
@@ -2111,22 +2120,22 @@ BEGIN
       IF NULLIF(btrim(pr->>'title'), '') IS NOT NULL AND btrim(pr->>'title') <> v_project.title THEN v_changes := v_changes || format('العنوان: «%s» ← «%s»', v_project.title, btrim(pr->>'title')); END IF;
       IF v_type.id IS NOT NULL AND v_type.id <> v_project."typeId" THEN v_changes := v_changes || format('النوع: «%s» ← «%s»', (SELECT "nameAr" FROM "ProjectType" WHERE id = v_project."typeId"), v_type."nameAr"); END IF;
       IF v_entity IS NOT NULL AND v_entity IS DISTINCT FROM v_project."entityId" THEN v_changes := v_changes || format('الجهة: «%s» ← «%s»', COALESCE((SELECT "nameAr" FROM "Entity" WHERE id = v_project."entityId"), '—'), (SELECT "nameAr" FROM "Entity" WHERE id = v_entity)); END IF;
-      IF pr->>'nature' IN ('LEGISLATIVE', 'NON_LEGISLATIVE') AND (pr->>'nature') IS DISTINCT FROM v_project.nature::text
-         AND (SELECT "hasNature" FROM "ProjectType" WHERE id = COALESCE(v_type.id, v_project."typeId")) THEN
-        v_changes := v_changes || format('الطابع: %s ← %s', CASE v_project.nature::text WHEN 'LEGISLATIVE' THEN 'تشريعي' WHEN 'NON_LEGISLATIVE' THEN 'غير تشريعي' ELSE '—' END,
+      IF pr->>'nature' IN ('LEGISLATIVE', 'NON_LEGISLATIVE') AND (pr->>'nature') IS DISTINCT FROM v_project.nature::text THEN
+        v_changes := v_changes || format('نوع الطلب: %s ← %s', CASE v_project.nature::text WHEN 'LEGISLATIVE' THEN 'تشريعي' WHEN 'NON_LEGISLATIVE' THEN 'غير تشريعي' ELSE '—' END,
                                          CASE pr->>'nature' WHEN 'LEGISLATIVE' THEN 'تشريعي' ELSE 'غير تشريعي' END);
       END IF;
       IF cardinality(v_changes) > 0 THEN
         UPDATE "Project" SET title = COALESCE(NULLIF(btrim(pr->>'title'), ''), title), "typeId" = COALESCE(v_type.id, "typeId"), "entityId" = COALESCE(v_entity, "entityId"),
-          nature = CASE WHEN pr->>'nature' IN ('LEGISLATIVE', 'NON_LEGISLATIVE') AND (SELECT "hasNature" FROM "ProjectType" WHERE id = COALESCE(v_type.id, v_project."typeId"))
-                        THEN (pr->>'nature')::"Nature" ELSE nature END
+          nature = CASE WHEN pr->>'nature' IN ('LEGISLATIVE', 'NON_LEGISLATIVE') THEN (pr->>'nature')::"Nature" ELSE nature END
         WHERE id = v_project.id;
         INSERT INTO "ProjectEvent" ("projectId", kind, text, data, source, "actorUserId", "emailId")
         VALUES (v_project.id, 'FIELD_EDITED', 'بعد قراءة المرفق كاملاً: ' || array_to_string(v_changes, ' · '),
                 jsonb_build_object('changes', to_jsonb(v_changes), 'typeReason', pr->>'typeReason', 'natureReason', pr->>'natureReason'), v_source, v_actor, v_email_id);
       END IF;
     END IF;
+    -- A request kind read later fills one that was not known; a different one is left to a person (or a full re-read).
     UPDATE "Project" SET "statusId" = COALESCE(v_status_id, "statusId"), "orgUnitId" = COALESCE(v_unit.id, "orgUnitId"), "lastAction" = COALESCE(NULLIF(up->>'action', ''), "lastAction"),
+      nature = COALESCE(nature, CASE WHEN pr->>'nature' IN ('LEGISLATIVE', 'NON_LEGISLATIVE') THEN (pr->>'nature')::"Nature" END),
       "updatedAt" = now()
     WHERE id = v_project.id;
     v_ref := v_project.ref;
@@ -2136,12 +2145,12 @@ BEGIN
     INSERT INTO "ProjectEvent" ("projectId", kind, text, source, "actorUserId", "emailId")
     VALUES (v_project.id, 'ACTION', up->>'action', v_source, v_actor, v_email_id);
   END IF;
-  -- Team members on the email, or named in it; otherwise the department head (new projects only).
-  PERFORM tracker_auto_assign(v_project.id, v_email_id, v_source, v_actor);
   UPDATE "InboundEmail" SET status = 'APPLIED', "projectId" = v_project.id, "finalExtraction" = x,
     reason = CASE WHEN p_review THEN COALESCE('اعتمدها ' || NULLIF(p_reviewer, ''), 'اعتُمدت من المراجعة') ELSE x->>'reason' END,
     edited = p_review AND x IS DISTINCT FROM extraction, "reviewedAt" = CASE WHEN p_review THEN now() END
   WHERE id = v_email_id;
+  -- Who works on what (x.assignees), team members on the email or named in it; otherwise the department head.
+  PERFORM tracker_auto_assign(v_project.id, v_email_id, v_source, v_actor);
   RETURN jsonb_build_object('id', v_email_id, 'status', 'APPLIED', 'projectRef', v_ref);
 END;
 $$;
@@ -2418,20 +2427,55 @@ BEGIN
 END;
 $$;
 
--- Puts team members on a project from an email: anyone on it (from, to, cc) and anyone named in its
--- subject or text. When none of them is a team member and the project has no team yet, the head of the
--- project's department is assigned as lead. Never removes anyone.
+-- One active team member for a name read from an email: by address, then by name or alias, then by a short
+-- form of the name (every word found in order: «سارة الكعبي» for «سارة محمد الكعبي»). NULL when none or several fit.
+CREATE OR REPLACE FUNCTION tracker_match_member(p_name text, p_email text) RETURNS int LANGUAGE plpgsql STABLE AS $$
+DECLARE
+  k text := regexp_replace(tracker_norm_ar(p_name), '^(الاستاذ|الاستاذه|الدكتور|الدكتوره|د|السيد|السيده|المستشار|المستشاره) ', '');
+  v_ids int[];
+BEGIN
+  IF NULLIF(btrim(COALESCE(p_email, '')), '') IS NOT NULL THEN
+    SELECT array_agg(id) INTO v_ids FROM "TeamMember" WHERE active AND lower(email) = lower(btrim(p_email));
+    IF cardinality(v_ids) = 1 THEN RETURN v_ids[1]; END IF;
+  END IF;
+  IF length(k) < 3 THEN RETURN NULL; END IF;
+  SELECT array_agg(DISTINCT t.id) INTO v_ids FROM "TeamMember" t, unnest(t.aliases || t."nameAr") n WHERE t.active AND tracker_norm_ar(n) = k;
+  IF cardinality(v_ids) = 1 THEN RETURN v_ids[1]; END IF;
+  IF cardinality(v_ids) > 1 OR position(' ' IN k) = 0 THEN RETURN NULL; END IF;
+  SELECT array_agg(DISTINCT t.id) INTO v_ids FROM "TeamMember" t, unnest(t.aliases || t."nameAr") n
+   WHERE t.active AND (' ' || tracker_norm_ar(n) || ' ') ~ (' ' || array_to_string(ARRAY(SELECT regexp_replace(w, '([.*+?^$()\[\]{}|\\])', '\\\1', 'g') FROM unnest(string_to_array(k, ' ')) w), ' (\S+ )*') || ' ');
+  RETURN CASE WHEN cardinality(v_ids) = 1 THEN v_ids[1] END;
+END;
+$$;
+
+-- Puts team members on a project from an email: the people the model read as working on it (extraction
+-- .assignees, with their task), anyone on the email (from, to, cc) and anyone named in its subject or text.
+-- When none of them is a team member and the project has no team yet, the head of the project's department is
+-- assigned as lead. Never removes anyone. Everyone the model named, team member or not, is kept on Project.workers.
 CREATE OR REPLACE FUNCTION tracker_auto_assign(p_project_id int, p_email_id int, p_source "EventSource" DEFAULT 'AGENT', p_actor int DEFAULT NULL) RETURNS void
 LANGUAGE plpgsql AS $$
 DECLARE
   v_email "InboundEmail"%ROWTYPE; v_addresses text[]; v_text text; v_found int[]; v_added int[]; v_dept_lead int; v_why text;
+  v_people jsonb := '[]'; v_lead int; a jsonb; v_mid int; v_workers jsonb; v_key text; v_pos int; v_at text;
 BEGIN
   SELECT * INTO v_email FROM "InboundEmail" WHERE id = p_email_id;
   IF NOT FOUND THEN RETURN; END IF;
+  v_at := to_char(v_email."receivedAt" AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"');
+  -- The people the model read as working on the project.
+  FOR a IN SELECT e FROM jsonb_array_elements(CASE WHEN jsonb_typeof(COALESCE(v_email."finalExtraction", v_email.extraction)->'assignees') = 'array'
+                                                    THEN COALESCE(v_email."finalExtraction", v_email.extraction)->'assignees' ELSE '[]' END) e
+                    WHERE NULLIF(btrim(e->>'name'), '') IS NOT NULL LIMIT 10 LOOP
+    v_mid := tracker_match_member(a->>'name', a->>'email');
+    v_people := v_people || jsonb_build_array(jsonb_build_object('name', btrim(a->>'name'), 'email', NULLIF(lower(btrim(COALESCE(a->>'email', ''))), ''),
+      'task', NULLIF(btrim(COALESCE(a->>'task', '')), ''), 'lead', COALESCE((a->>'lead')::boolean, false), 'evidence', NULLIF(btrim(COALESCE(a->>'evidence', '')), ''),
+      'memberId', v_mid, 'emailId', p_email_id, 'at', v_at));
+  END LOOP;
   v_addresses := ARRAY(SELECT lower(btrim(v_email."fromAddress"))
                        UNION SELECT lower(btrim(r->>'address')) FROM jsonb_array_elements(CASE WHEN jsonb_typeof(v_email.recipients) = 'array' THEN v_email.recipients ELSE '[]' END) r);
   v_text := ' ' || tracker_norm_ar(v_email.subject || ' ' || COALESCE(v_email."bodyText", '')) || ' ';
   v_found := ARRAY(
+    SELECT (w->>'memberId')::int FROM jsonb_array_elements(v_people) w WHERE w->>'memberId' IS NOT NULL
+    UNION
     SELECT t.id FROM "TeamMember" t WHERE t.active AND (
       lower(t.email) = ANY (v_addresses)
       OR EXISTS (SELECT 1 FROM unnest(t.aliases || t."nameAr") n
@@ -2443,14 +2487,68 @@ BEGIN
       JOIN "TeamMember" t ON t.id = u."leadMemberId" AND t.active WHERE p.id = p_project_id;
     IF v_dept_lead IS NOT NULL THEN v_added := ARRAY[v_dept_lead]; v_why := 'رئيس الإدارة المختصة'; END IF;
   END IF;
+  -- The one the email puts in charge leads, unless the project already has a lead.
+  IF NOT EXISTS (SELECT 1 FROM "ProjectMember" WHERE "projectId" = p_project_id AND "isLead") THEN
+    SELECT (w->>'memberId')::int INTO v_lead FROM jsonb_array_elements(v_people) w WHERE w->>'memberId' IS NOT NULL AND (w->>'lead')::boolean LIMIT 1;
+    v_lead := COALESCE(v_lead, v_dept_lead);
+  END IF;
+  IF cardinality(v_added) > 0 THEN
+    INSERT INTO "ProjectMember" ("projectId", "teamMemberId", "isLead")
+    SELECT p_project_id, i, COALESCE(i = v_lead, false) FROM unnest(v_added) i
+    ON CONFLICT DO NOTHING;
+  END IF;
+  IF v_lead IS NOT NULL THEN UPDATE "ProjectMember" SET "isLead" = true WHERE "projectId" = p_project_id AND "teamMemberId" = v_lead; END IF;
+  -- Tasks: the newest email wins.
+  UPDATE "ProjectMember" pm SET task = w->>'task'
+    FROM jsonb_array_elements(v_people) w
+   WHERE pm."projectId" = p_project_id AND w->>'memberId' IS NOT NULL AND pm."teamMemberId" = (w->>'memberId')::int AND w->>'task' IS NOT NULL;
+  IF jsonb_array_length(v_people) > 0 THEN
+    SELECT CASE WHEN jsonb_typeof(workers) = 'array' THEN workers ELSE '[]' END INTO v_workers FROM "Project" WHERE id = p_project_id;
+    FOR a IN SELECT e FROM jsonb_array_elements(v_people) e LOOP
+      v_key := COALESCE('m' || (a->>'memberId'), 'n' || tracker_norm_ar(a->>'name'));
+      SELECT o - 1 INTO v_pos FROM jsonb_array_elements(v_workers) WITH ORDINALITY x(w, o)
+       WHERE COALESCE('m' || (w->>'memberId'), 'n' || tracker_norm_ar(w->>'name')) = v_key LIMIT 1;
+      IF v_pos IS NULL THEN v_workers := v_workers || jsonb_build_array(a);
+      ELSIF COALESCE(v_workers->v_pos->>'at', '') <= COALESCE(a->>'at', '') THEN
+        v_workers := jsonb_set(v_workers, ARRAY[v_pos::text], a || jsonb_build_object('task', COALESCE(a->>'task', v_workers->v_pos->>'task'), 'evidence', COALESCE(a->>'evidence', v_workers->v_pos->>'evidence')));
+      END IF;
+      v_pos := NULL;
+    END LOOP;
+    UPDATE "Project" SET workers = v_workers WHERE id = p_project_id;
+  END IF;
   IF cardinality(v_added) = 0 THEN RETURN; END IF;
-  INSERT INTO "ProjectMember" ("projectId", "teamMemberId", "isLead")
-  SELECT p_project_id, i, COALESCE(i = v_dept_lead, false) AND NOT EXISTS (SELECT 1 FROM "ProjectMember" WHERE "projectId" = p_project_id AND "isLead") FROM unnest(v_added) i
-  ON CONFLICT DO NOTHING;
   INSERT INTO "ProjectEvent" ("projectId", kind, text, data, source, "actorUserId", "emailId")
   VALUES (p_project_id, 'TEAM_CHANGED',
           format('فريق العمل: أُضيف %s (%s)', (SELECT string_agg("nameAr", '، ' ORDER BY "nameAr") FROM "TeamMember" WHERE id = ANY (v_added)), v_why),
           jsonb_build_object('added', to_jsonb(v_added), 'reason', CASE WHEN v_dept_lead IS NOT NULL THEN 'department_lead' ELSE 'email' END),
           p_source, p_actor, p_email_id);
+END;
+$$;
+
+-- Response-time target of a project (working days per round), from its department of the legal office and its
+-- request kind (LEGISLATIVE = دراسة تشريع, NON_LEGISLATIVE = طلب رأي تشريعي أو تزويد بقوانين أو مستندات). A department
+-- without rules uses its sector's, then the general department's. Returns {days, note}: note NO_DEPARTMENT (no
+-- department yet), NO_KPI (no target set for the department yet) or NATURE_ASSUMED (kind not set: دراسة تشريع assumed).
+CREATE OR REPLACE FUNCTION tracker_sla_target(p_unit int, p_nature "Nature") RETURNS jsonb LANGUAGE plpgsql STABLE AS $$
+DECLARE
+  v_unit int := p_unit; v_days int; v_depth int := 0;
+BEGIN
+  IF v_unit IS NULL THEN RETURN jsonb_build_object('days', NULL, 'note', 'NO_DEPARTMENT'); END IF;
+  WHILE v_unit IS NOT NULL AND v_depth < 5 LOOP
+    IF EXISTS (SELECT 1 FROM "SlaRule" WHERE "orgUnitId" = v_unit) THEN
+      IF p_nature IS NOT NULL THEN
+        SELECT "workingDays" INTO v_days FROM "SlaRule" WHERE "orgUnitId" = v_unit AND (nature = p_nature OR nature IS NULL) ORDER BY nature NULLS LAST LIMIT 1;
+        IF v_days IS NOT NULL THEN RETURN jsonb_build_object('days', v_days, 'note', NULL); END IF;
+      ELSE
+        SELECT "workingDays" INTO v_days FROM "SlaRule" WHERE "orgUnitId" = v_unit AND nature IS NULL;
+        IF v_days IS NOT NULL THEN RETURN jsonb_build_object('days', v_days, 'note', NULL); END IF;
+        SELECT "workingDays" INTO v_days FROM "SlaRule" WHERE "orgUnitId" = v_unit AND nature = 'LEGISLATIVE';
+        IF v_days IS NOT NULL THEN RETURN jsonb_build_object('days', v_days, 'note', 'NATURE_ASSUMED'); END IF;
+      END IF;
+    END IF;
+    SELECT "parentId" INTO v_unit FROM "OrgUnit" WHERE id = v_unit;
+    v_depth := v_depth + 1;
+  END LOOP;
+  RETURN jsonb_build_object('days', NULL, 'note', 'NO_KPI');
 END;
 $$;

@@ -42,8 +42,16 @@ export const LEGISLATION_TYPES = [
   'LAWS', 'EMIRI_DECREES', 'RULER', 'CHAIRMAN_DECISIONS', 'COUNCIL_DECISIONS',
   'REGULATIONS', 'POLICIES', 'GUIDES', 'CIRCULARS', 'INTERNAL',
 ];
-export const LEGISLATION_TARGET_DAYS = 20;
-export const NON_LEGISLATIVE_TARGET_DAYS = 5;
+/**
+ * Response-time targets per department and request kind (updated 26 Nov 2026). Only إدارة التشريعات المحلية
+ * has targets so far; other departments show «لا يوجد مؤشر بعد» until theirs are added.
+ *   LEGISLATIVE     = دراسة تشريع: 20 working days
+ *   NON_LEGISLATIVE = طلب رأي تشريعي أو طلب موافاة بقوانين أو مستندات: 5 working days
+ */
+export const DEPARTMENT_TARGETS: { unit: string; nature: 'LEGISLATIVE' | 'NON_LEGISLATIVE'; workingDays: number }[] = [
+  { unit: 'DEPT_LOCAL_LEGISLATION', nature: 'LEGISLATIVE', workingDays: 20 },
+  { unit: 'DEPT_LOCAL_LEGISLATION', nature: 'NON_LEGISLATIVE', workingDays: 5 },
+];
 
 /** The legal office's structure (agreed 9 Nov 2026). Parents are listed before their children. */
 export const ORG_UNITS: { code: string; nameAr: string; level: 'GENERAL' | 'SECTOR' | 'DEPARTMENT'; parent: string | null }[] = [

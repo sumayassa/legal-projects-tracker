@@ -25,7 +25,8 @@ enum Holder {
   CLOSED
 }
 
-/// Only relevant for the decree and decision types that have a 5-working-day target when non-legislative.
+/// Request kind (نوع الطلب), for every project type (26 Nov 2026):
+/// LEGISLATIVE (تشريعي) = دراسة تشريع; NON_LEGISLATIVE (غير تشريعي) = طلب رأي تشريعي أو طلب موافاة بقوانين أو مستندات.
 enum Nature {
   LEGISLATIVE
   NON_LEGISLATIVE
@@ -74,11 +75,10 @@ model ProjectType {
   layout    String
   refPrefix String  @unique
   sortOrder Int
-  /// true for Emiri decrees, Chairman decisions and Executive Council decisions (nature decides the target)
+  /// Old flag (before 26 Nov 2026 the request kind applied only to decrees and decisions). Every type now has a request kind.
   hasNature Boolean @default(false)
 
   projects Project[]
-  slaRules SlaRule[]
 }
 
 model Status {
@@ -114,6 +114,7 @@ model OrgUnit {
   leadMemberId Int?
   leadMember   TeamMember?  @relation("UnitLead", fields: [leadMemberId], references: [id], onDelete: SetNull)
   members      TeamMember[] @relation("UnitMembers")
+  slaRules     SlaRule[]
 }
 
 model Channel {
@@ -186,6 +187,9 @@ model Project {
   targetDate      DateTime?   @db.Date
   lastAction      String?
   confidential    Boolean     @default(false)
+  /// Who works on what, as read from the emails: [{name, email, task, lead, evidence, memberId, emailId, at}].
+  /// memberId is null for a person not (yet) in the team list; the dashboard shows them so they can be added.
+  workers         Json?
   /// Fields specific to layouts B and C (meeting outputs, the innovative solution, DG approval...)
   extra           Json?
   createdAt       DateTime    @default(now())
@@ -209,6 +213,8 @@ model ProjectMember {
   teamMemberId Int
   teamMember   TeamMember @relation(fields: [teamMemberId], references: [id])
   isLead       Boolean    @default(false)
+  /// What the member works on in this project (from the emails or set by hand), e.g. «دراسة المشروع».
+  task         String?
 
   @@id([projectId, teamMemberId])
 }
@@ -262,16 +268,17 @@ model Holiday {
   nameAr String
 }
 
-/// Response-time target (مؤشر مدة الرد) in working days per round.
-/// The most specific matching rule wins: type + nature, then type alone.
+/// Response-time target (مؤشر مدة الرد) in working days per round, set per department of the legal office
+/// and per request kind (Project.nature): LEGISLATIVE = دراسة تشريع, NON_LEGISLATIVE = طلب رأي تشريعي أو تزويد
+/// بقوانين أو مستندات. A department with no rule uses its sector's rules; with none at all it has no target yet.
 model SlaRule {
-  id          Int         @id @default(autoincrement())
-  typeId      Int
-  type        ProjectType @relation(fields: [typeId], references: [id])
+  id          Int     @id @default(autoincrement())
+  orgUnitId   Int
+  orgUnit     OrgUnit @relation(fields: [orgUnitId], references: [id])
   nature      Nature?
   workingDays Int
 
-  @@unique([typeId, nature])
+  @@unique([orgUnitId, nature])
 }
 
 enum EmailStatus {

@@ -110,9 +110,9 @@ test('… and with the right answer it becomes an Executive Council decision, le
   const p = project(result.projectRef);
   assert.strictEqual(p.type, 'COUNCIL_DECISIONS'); assert.strictEqual(p.nature, 'LEGISLATIVE'); assert.strictEqual(p.first, '2026-07-28');
   assert.deepStrictEqual(p.rounds, [[1, '2026-07-28', '2026-08-10'], [2, '2026-09-02', '2026-09-20']]);
-  // Board formation is non-legislative: a "legislative" answer is held.
-  const b = await ingest(email({ subject: 'مشروع قرار المجلس التنفيذي بشأن إعادة تشكيل مجلس أمناء الجامعة', body: 'نرفق مشروع القرار.\n\nFrom: Secretariat <Secretariat@ECOUNCIL.AE>\nSent: 3/11/2026 09:00\nTo: Legal Operations <LegalOperations@ECOUNCIL.AE>\nSubject: إعادة تشكيل مجلس أمناء الجامعة\n\nللمراجعة.' }),
-    model({ messages: roles('REQUEST', 'INTERNAL'), project: { title: 'إعادة تشكيل مجلس أمناء الجامعة', typeCode: 'COUNCIL_DECISIONS', nature: 'LEGISLATIVE' } }));
+  // A request for a copy of a law is non-legislative (طلب موافاة بقوانين أو مستندات): a "legislative" answer is held.
+  const b = await ingest(email({ subject: 'طلب نسخة من القانون', body: 'يرجى موافاتنا بنسخة من القانون رقم 3 لسنة 2020 وتعديلاته.\n\nFrom: Finance <legal@dof.gov.ae>\nSent: 3/11/2026 09:00\nTo: Legal Operations <LegalOperations@ECOUNCIL.AE>\nSubject: طلب نسخة من القانون\n\nيرجى موافاتنا بنسخة من القانون.' }),
+    model({ messages: roles('INTERNAL', 'REQUEST'), project: { title: 'نسخة من القانون رقم 3 لسنة 2020', typeCode: 'LAWS', nature: 'LEGISLATIVE' } }));
   assert.match(b.result.reason, /الطابع المقترح يخالف مؤشرات النص \(غير تشريعي\)/);
 });
 
@@ -198,11 +198,38 @@ test('No received date anywhere: a new project is held instead of using the emai
   assert.match(result.reason, /لم يُعثر على تاريخ الورود/);
 });
 
+test('Who works on what, and the target by department and request kind', async () => {
+  const unit = one(`SELECT id FROM "OrgUnit" WHERE code = 'DEPT_LOCAL_LEGISLATION'`);
+  psql(`INSERT INTO "TeamMember" ("nameAr", email, "orgUnitId") VALUES ('سارة محمد الكعبي', NULL, ${unit}), ('مريم علي', 'mariam@ecouncil.ae', ${unit})`);
+  const body = 'يرجى من الأستاذة سارة الكعبي دراسة المشروع وإعداد الرد، مع مراجعة الصياغة من خالد المنصوري.\n\nFrom: Health <legal@doh.gov.ae>\nSent: 2/11/2026 09:00\nTo: Legal Operations <LegalOperations@ECOUNCIL.AE>\nSubject: مشروع قانون الصحة العامة\n\nنرفق مشروع القانون لدراسته.';
+  const answer = (people) => model({ messages: roles('INTERNAL', 'REQUEST'), project: { title: 'مشروع قانون الصحة العامة', typeCode: 'LAWS', nature: 'LEGISLATIVE', natureReason: '«نرفق مشروع القانون لدراسته»', departmentCode: 'DEPT_LOCAL_LEGISLATION' }, assignees: people });
+  const { result } = await ingest(email({ subject: 'مشروع قانون الصحة العامة', body }), answer([
+    { name: 'الأستاذة سارة الكعبي', email: null, task: 'دراسة المشروع وإعداد الرد', lead: true, evidence: 'الرسالة 2: يرجى من الأستاذة سارة الكعبي دراسة المشروع' },
+    { name: 'خالد المنصوري', email: null, task: 'مراجعة الصياغة', lead: false, evidence: 'الرسالة 2' },
+  ]));
+  assert.strictEqual(result.status, 'APPLIED', JSON.stringify(result));
+  const team = () => one(`SELECT jsonb_agg(jsonb_build_object('name', t."nameAr", 'lead', m."isLead", 'task', m.task) ORDER BY t."nameAr") FROM "ProjectMember" m JOIN "TeamMember" t ON t.id = m."teamMemberId" JOIN "Project" p ON p.id = m."projectId" WHERE p.ref = ${q(result.projectRef)}`);
+  assert.deepStrictEqual(team(), [{ name: 'سارة محمد الكعبي', lead: true, task: 'دراسة المشروع وإعداد الرد' }]);
+  const workers = one(`SELECT workers FROM "Project" WHERE ref = ${q(result.projectRef)}`);
+  assert.deepStrictEqual(workers.map((w) => [w.name, w.task, w.memberId != null]), [['الأستاذة سارة الكعبي', 'دراسة المشروع وإعداد الرد', true], ['خالد المنصوري', 'مراجعة الصياغة', false]]);
+  // The dashboard: 20 working days for a legislation study in local legislation; other departments have none yet.
+  const dash = () => one(fs.readFileSync(path.join(ROOT, 'n8n', 'dashboard', 'dashboard-data.sql'), 'utf8').replace(/;\s*$/, ''));
+  let p = dash().projects.find((x) => x.ref === result.projectRef);
+  assert.deepStrictEqual([p.targetDays, p.targetNote, p.rounds[0].target], [20, null, 20]);
+  assert.strictEqual(p.team[0].task, 'دراسة المشروع وإعداد الرد');
+  psql(`UPDATE "Project" SET nature = 'NON_LEGISLATIVE' WHERE ref = ${q(result.projectRef)}`);
+  assert.strictEqual(dash().projects.find((x) => x.ref === result.projectRef).targetDays, 5);
+  psql(`UPDATE "Project" SET "orgUnitId" = (SELECT id FROM "OrgUnit" WHERE code = 'DEPT_DECISIONS') WHERE ref = ${q(result.projectRef)}`);
+  p = dash().projects.find((x) => x.ref === result.projectRef);
+  assert.deepStrictEqual([p.targetDays, p.targetNote, p.rounds[0].target], [null, 'NO_KPI', null]);
+  assert.ok(dash().lists.slaRules.length === 2);
+});
+
 (async () => {
   execFileSync('psql', [`${PGURL}/postgres`, '-qc', `DROP DATABASE IF EXISTS ${DB}`, '-c', `CREATE DATABASE ${DB}`]);
   // The test database as the user has it (setup + earlier upgrades), then this upgrade.
   psqlFile(process.env.SETUP_SQL || path.join(ROOT, 'db', 'tracker-test-setup.sql'));
-  psqlFile(path.join(ROOT, 'db', 'upgrades', '2026-11-24-email-reading.sql'));
+  psqlFile(path.join(ROOT, 'db', 'upgrades', '2026-11-26-department-targets.sql'));
   let ok = 0;
   for (const [name, fn] of cases) {
     try { await fn(); ok++; console.log('ok  ', name); } catch (e) { console.log('FAIL', name, '\n    ', e.message.split('\n').slice(0, 12).join('\n     ')); process.exitCode = 1; }

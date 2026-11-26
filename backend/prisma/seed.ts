@@ -3,7 +3,7 @@ import { PrismaClient } from '@prisma/client';
 import lists from './data/workbook-lists.json';
 import classificationRules from './data/classification-rules.json';
 import {
-  LEGISLATION_TARGET_DAYS, LEGISLATION_TYPES, MAILBOX_ROLES, NON_LEGISLATIVE_TARGET_DAYS, ORG_UNITS, PROJECT_TYPES, STATUS_HOLDERS,
+  DEPARTMENT_TARGETS, MAILBOX_ROLES, ORG_UNITS, PROJECT_TYPES, STATUS_HOLDERS,
 } from './reference-data';
 import { AGENT_EMAIL } from '../src/common/constants';
 
@@ -25,11 +25,13 @@ export async function seedReference(prisma: PrismaClient) {
     await prisma.orgUnit.upsert({ where: { code: u.code }, update: data, create: { code: u.code, ...data } });
   }
 
-  const types = await prisma.projectType.findMany();
-  for (const t of types) {
-    if (!LEGISLATION_TYPES.includes(t.code)) continue;
-    await upsertRule(prisma, t.id, null, LEGISLATION_TARGET_DAYS);
-    if (t.hasNature) await upsertRule(prisma, t.id, 'NON_LEGISLATIVE', NON_LEGISLATIVE_TARGET_DAYS);
+  // Department targets are added once; an admin's later change is kept.
+  for (const t of DEPARTMENT_TARGETS) {
+    const unit = await prisma.orgUnit.findUniqueOrThrow({ where: { code: t.unit } });
+    await prisma.slaRule.upsert({
+      where: { orgUnitId_nature: { orgUnitId: unit.id, nature: t.nature } },
+      update: {}, create: { orgUnitId: unit.id, nature: t.nature, workingDays: t.workingDays },
+    });
   }
 
   // Mailboxes with a part in the workflow, and the wording rules for classification (kept if already there).
@@ -56,12 +58,6 @@ export async function seedReference(prisma: PrismaClient) {
       create: { email: adminEmail.toLowerCase(), displayName: process.env.BOOTSTRAP_ADMIN_NAME ?? 'مدير النظام', role: 'ADMIN' },
     });
   }
-}
-
-async function upsertRule(prisma: PrismaClient, typeId: number, nature: 'NON_LEGISLATIVE' | null, workingDays: number) {
-  const existing = await prisma.slaRule.findFirst({ where: { typeId, nature } });
-  if (existing) await prisma.slaRule.update({ where: { id: existing.id }, data: { workingDays } });
-  else await prisma.slaRule.create({ data: { typeId, nature, workingDays } });
 }
 
 if (require.main === module) {

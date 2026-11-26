@@ -3,7 +3,7 @@ import { EventKind, EventSource, Prisma } from '@prisma/client';
 import { AuditService } from '../audit/audit.service';
 import { AuthUser } from '../auth/auth.types';
 import { CalendarService, parseDay } from '../common/calendar.service';
-import { roundSla, RoundSla, targetFor } from '../common/sla';
+import { roundSla, RoundSla, targetInfo } from '../common/sla';
 import { Calendar, calendarDaysBetween, toDay } from '../common/working-days';
 import { PrismaService } from '../prisma/prisma.service';
 import {
@@ -97,7 +97,6 @@ export class ProjectsService {
     if (!type) throw new BadRequestException('نوع المشروع غير معروف');
     const status = await this.prisma.status.findUnique({ where: { code: dto.statusCode ?? 'UNDER_STUDY' } });
     if (!status) throw new BadRequestException('الحالة غير معروفة');
-    if (dto.nature && !type.hasNature) throw new BadRequestException('طبيعة المشروع تنطبق فقط على المراسيم والقرارات');
     const memberIds = unique([...(dto.memberIds ?? []), ...(dto.leadMemberId ? [dto.leadMemberId] : [])]);
     const unit = dto.orgUnitCode ? await this.orgUnit(dto.orgUnitCode) : null;
 
@@ -144,7 +143,6 @@ export class ProjectsService {
       if (dto[key] !== undefined && dto[key] !== before[key]) { data[key] = dto[key]; changed.push(key); }
     }
     if (dto.nature !== undefined && dto.nature !== before.nature) {
-      if (dto.nature && !before.type.hasNature) throw new BadRequestException('طبيعة المشروع تنطبق فقط على المراسيم والقرارات');
       data.nature = dto.nature; changed.push('nature');
     }
     if (dto.targetDate !== undefined) {
@@ -295,12 +293,17 @@ export class ProjectsService {
   }
 
   async slaContext() {
-    const [rules, cal] = await Promise.all([this.prisma.slaRule.findMany(), this.calendar.load()]);
-    return { rules, cal, today: this.calendar.today() };
+    const [rules, units, cal] = await Promise.all([
+      this.prisma.slaRule.findMany(),
+      this.prisma.orgUnit.findMany({ select: { id: true, parentId: true } }),
+      this.calendar.load(),
+    ]);
+    return { rules, units, cal, today: this.calendar.today() };
   }
 
-  summarize(p: ProjectRow, ctx: { rules: Awaited<ReturnType<PrismaService['slaRule']['findMany']>>; cal: Calendar; today: string }) {
-    const target = targetFor(ctx.rules, p.typeId, p.nature);
+  summarize(p: ProjectRow, ctx: { rules: Awaited<ReturnType<PrismaService['slaRule']['findMany']>>; units: { id: number; parentId: number | null }[]; cal: Calendar; today: string }) {
+    const info = targetInfo(ctx.rules, ctx.units, p.orgUnitId, p.nature);
+    const target = info.workingDays;
     const rounds = p.rounds.map((r) => ({
       number: r.number,
       receivedAt: toDay(r.receivedAt),
@@ -334,8 +337,12 @@ export class ProjectsService {
       lastAction: p.lastAction,
       confidential: p.confidential,
       lead: lead ? { id: lead.teamMember.id, nameAr: lead.teamMember.nameAr } : null,
-      members: p.members.map((m) => ({ id: m.teamMember.id, nameAr: m.teamMember.nameAr, isLead: m.isLead })),
+      members: p.members.map((m) => ({ id: m.teamMember.id, nameAr: m.teamMember.nameAr, isLead: m.isLead, task: m.task })),
+      /** Who works on what, as read from the emails (includes people not in the team list, memberId null). */
+      workers: Array.isArray(p.workers) ? p.workers : [],
       responseTarget: target,
+      /** NO_DEPARTMENT: no department yet; NO_KPI: the department has no target yet; NATURE_ASSUMED: request kind not set, دراسة تشريع assumed. */
+      responseTargetNote: info.note,
       rounds,
       currentRound: current,
       /** Calendar days since the project first came in (open projects only). */
