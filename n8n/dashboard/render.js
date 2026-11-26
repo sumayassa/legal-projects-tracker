@@ -751,7 +751,10 @@ function whyBox(r) {
   const sigTxt = [...(sig.type || []).slice(0, 2), ...(sig.nature || []).slice(0, 1)].map((x) => `${typeName(x.value)}: ${(x.evidence || []).join('، ')}`).join(' · ');
   const dAr = (v) => { const t = String(v || '').slice(0, 10).split('-').map(Number); return t.length === 3 && t[0] ? `${t[2]} ${AR_MONTHS[t[1] - 1]}` : '—'; };
   const rounds = (r.rounds || []).map((x, i) => `الجولة ${i + 1}: ورد ${dAr(x.receivedAt)}${x.repliedAt ? `، رُدّ ${dAr(x.repliedAt)}` : '، بانتظار الرد'}`).join(' · ');
-  const comp = r.completion && r.completion.found ? (r.completion.verified ? `بلاغ إنجاز من ${r.completion.from} إلى ${r.completion.to}` : `رسالة تذكر الإنجاز من ${r.completion.from || '—'}، لكنها ليست من فريق إدارة إلى العمليات القانونية أو مكتب المدير العام`) : '';
+  const comp = r.completion && r.completion.found ? (r.completion.verified ? `منجز: صدر بريد من ${r.completion.from} إلى ${r.completion.to}${r.completion.date ? ` بتاريخ ${r.completion.date}` : ''}`
+      : r.completion.reopened ? `صدر بريد من ${r.completion.from} إلى ${r.completion.to}، لكن ورد بعده طلب جديد بتاريخ ${r.completion.reopened.date || '—'}، فلا يُعدّ منجزاً`
+      : `رسالة تذكر الإنجاز من ${r.completion.from || '—'}، لكنها لم تصدر من العمليات القانونية أو مكتب المدير العام إلى الجهة الطالبة أو خارج الشؤون القانونية`)
+    : r.completion && r.completion.outgoingNotFinal ? `صدر بريد إلى ${r.completion.outgoingNotFinal.to} بتاريخ ${r.completion.outgoingNotFinal.date || '—'} لكنه لا يفيد الإنجاز (استيضاح أو رد مرحلي)، فلا يُعدّ منجزاً` : '';
   const lines = [
     r.typeReason ? ['سبب النوع', r.typeReason] : null, r.natureReason ? [`سبب الطابع${r.nature ? ` (${KIND[r.nature]}: ${KIND_WHAT[r.nature]})` : ''}`, r.natureReason] : null,
     (r.assignees || []).length ? ['من يعمل عليه', r.assignees.map((a) => a.name + (a.task ? ` (${a.task})` : '') + (a.lead ? ' · المسؤول' : '')).join('، ')] : null,
@@ -917,7 +920,7 @@ function projectView() {
     <label>الحالة<select name="status">${(LISTS.statuses || []).map((s) => `<option value="${esc(s.code)}"${s.name === p.status ? ' selected' : ''}>${esc(s.name)}</option>`).join('')}</select></label>
     <label style="flex:2 1 220px">السبب (اختياري)<input name="note" maxlength="300" placeholder="مثال: أكدت الإدارة الإنجاز هاتفياً"></label>
     <div class="actions"><button class="btn primary">حفظ الحالة</button></div></form>
-    <p class="small" style="margin:6px 0 0">يُسجَّل كل تغيير في سجل الإجراءات باسمك. الوكيل لا يضع «منجز» إلا عند بلاغ إنجاز من فريق الإدارة إلى العمليات القانونية أو مكتب المدير العام.</p></details>`;
+    <p class="small" style="margin:6px 0 0">يُسجَّل كل تغيير في سجل الإجراءات باسمك. الوكيل لا يضع «منجز» إلا بعد صدور بريد من مكتب المدير العام أو العمليات القانونية إلى الجهة الطالبة أو إلى خارج الشؤون القانونية يفيد إنجاز العمل (رأي أو رد نهائي)، لا استيضاحاً.</p></details>`;
   const statusFlash = (() => { try { const r = $('Save review').first().json.result; if (!r || r.changed === undefined && !(r.ok === false && !r.pdfAction)) return ''; return r.ok ? `<div class="flash ok">${r.changed ? `تم تغيير الحالة إلى «${esc(r.status)}»` : 'لم تتغير الحالة'}</div>` : ''; } catch (e) { return ''; } })();
   const cls = p.classification || {};
   const targetSub = p.targetDays != null ? `مؤشر مدة الرد ${daysWord(p.targetDays)}${p.targetNote === 'NATURE_ASSUMED' ? ' · ' + TARGET_NOTE.NATURE_ASSUMED : ''}` : (TARGET_NOTE[p.targetNote] || 'لا يوجد مؤشر بعد');

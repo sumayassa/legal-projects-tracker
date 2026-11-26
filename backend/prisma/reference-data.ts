@@ -65,9 +65,10 @@ export const ORG_UNITS: { code: string; nameAr: string; level: 'GENERAL' | 'SECT
 ];
 
 /**
- * Known mailboxes (agreed 24 Nov 2026): «منجز» comes from the email only when a department team mailbox
- * writes to Legal Operations or the DG office that the task is completed. Add the DG office and the other
- * department team mailboxes here (or in the MailboxRole table).
+ * Known mailboxes. «منجز» (rule of 26 Nov 2026): Legal Operations or the DG office sends the final outcome (not a
+ * clarification) to the requesting entity or to anyone outside the legal affairs. The legal affairs' own mailboxes
+ * (OPERATIONS, DEPARTMENT_TEAM, DG_OFFICE) and team members count as inside. Add the DG office mailbox here (or in
+ * the MailboxRole table).
  */
 export const MAILBOX_ROLES: { address: string; names: string[]; role: string; orgUnitCode?: string; note?: string }[] = [
   { address: 'legaloperations@ecouncil.ae', names: ['Legal Operations', 'العمليات القانونية'], role: 'OPERATIONS' },

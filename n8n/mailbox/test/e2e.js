@@ -116,7 +116,7 @@ test('… and with the right answer it becomes an Executive Council decision, le
   assert.match(b.result.reason, /الطابع المقترح يخالف مؤشرات النص \(غير تشريعي\)/);
 });
 
-test('منجز: an entity saying "done" is held; LegislationsTeam2 → LegalOperations completes the project', async () => {
+test('منجز: an entity saying "done" is held; a team note to LegalOperations or a clarification sent out is not منجز; LegalOperations → entity with the final opinion is', async () => {
   const first = await ingest(email({ subject: 'إطار الحوكمة المؤسسية', body: 'يرجى الدراسة.\n\nFrom: Finance <legal@dof.gov.ae>\nSent: 20/10/2026 09:00\nTo: Legal Operations <LegalOperations@ECOUNCIL.AE>\nSubject: إطار الحوكمة المؤسسية\n\nنرفق إطار الحوكمة المؤسسية للمراجعة.' }),
     model({ messages: roles('REQUEST', 'INTERNAL'), project: { title: 'إطار الحوكمة المؤسسية', typeCode: 'POLICIES' } }));
   assert.strictEqual(first.result.status, 'APPLIED', JSON.stringify(first.result));
@@ -125,12 +125,22 @@ test('منجز: an entity saying "done" is held; LegislationsTeam2 → LegalOper
     model({ intent: 'update_project', matchRef: ref, messages: roles('COMPLETION'), update: { statusCode: 'FINISHED' } }));
   assert.strictEqual(notDone.result.status, 'PENDING_REVIEW');
   assert.match(notDone.result.reason, /يحتاج تأكيداً/);
-  const done = await ingest(email({ subject: 'FW: إطار الحوكمة المؤسسية', sent: '2026-11-03T06:00:00Z', body: fs.readFileSync(FIX('completion-notice.txt'), 'utf8') }),
-    model({ intent: 'update_project', matchRef: ref, messages: roles('INTERNAL', 'COMPLETION', 'INTERNAL') }));
+  // The old rule no longer completes: a department team telling LegalOperations the task is done.
+  const team = await ingest(email({ subject: 'FW: إطار الحوكمة المؤسسية', sent: '2026-11-03T06:00:00Z', body: fs.readFileSync(FIX('completion-notice.txt'), 'utf8') }),
+    model({ intent: 'update_project', matchRef: ref, messages: roles('INTERNAL', 'COMPLETION', 'INTERNAL'), update: { statusCode: 'FINISHED' } }));
+  assert.strictEqual(team.result.status, 'PENDING_REVIEW');
+  assert.match(team.result.reason, /يحتاج تأكيداً/);
+  // A clarification sent out to the entity (REPLY) is not منجز.
+  const clar = await ingest(email({ subject: 'FW: إطار الحوكمة المؤسسية - استيضاح', sent: '2026-11-04T06:00:00Z', body: fs.readFileSync(FIX('completion-office-to-entity.txt'), 'utf8').replace('نرفق لكم الرأي القانوني النهائي', 'يرجى تزويدنا بالنسخة المعدلة لاستكمال الدراسة') }),
+    model({ intent: 'update_project', matchRef: ref, messages: roles('REQUEST', 'REPLY', 'INTERNAL') }));
+  assert.strictEqual(clar.result.status, 'APPLIED', JSON.stringify(clar.result));
+  assert.notStrictEqual(project(ref).status, 'FINISHED');
+  const done = await ingest(email({ subject: 'FW: إطار الحوكمة المؤسسية', sent: '2026-11-06T06:00:00Z', body: fs.readFileSync(FIX('completion-office-to-entity.txt'), 'utf8') }),
+    model({ intent: 'update_project', matchRef: ref, messages: roles('REQUEST', 'COMPLETION', 'INTERNAL') }));
   assert.strictEqual(done.result.status, 'APPLIED', JSON.stringify(done.result));
   const p = project(ref);
   assert.strictEqual(p.status, 'FINISHED');
-  assert.ok(p.events.some((e) => /أبلغ Legislations Team 2 <legislationsteam2@ecouncil.ae> بإنجاز المهمة/.test(e)), p.events.join('\n'));
+  assert.ok(p.events.some((e) => /صدر بريد من Legal Operations <legaloperations@ecouncil.ae> إلى Finance Legal <legal@dof.gov.ae> بتاريخ 2026-11-05/.test(e)), p.events.join('\n'));
   // Manual change, logged with who and why.
   const id = psql(`SELECT id FROM "Project" WHERE ref = ${q(ref)}`);
   const r = one(`SELECT tracker_set_project_status(${id}, 'IN_PROGRESS', 'tracker', 'أُعيد فتحه لطلب الجهة')`);

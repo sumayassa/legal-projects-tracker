@@ -4,7 +4,7 @@
  * from GET /api/agent/context on every run instead of keeping its own copy.
  */
 
-export const PROMPT_VERSION = '2026-11-26.1';
+export const PROMPT_VERSION = '2026-11-26.2';
 
 export type Intent = 'new_project' | 'update_project' | 'not_relevant';
 export const MESSAGE_ROLES = ['REQUEST', 'REPLY', 'COMPLETION', 'INTERNAL', 'OTHER'] as const;
@@ -133,7 +133,7 @@ export function systemPrompt(lists: PromptLists): string {
     'messages: one entry for EVERY message number 1..M, with its role:',
     '- REQUEST: a draft, request, new version or the entity\'s answer reaches the legal office and needs its study, opinion or reply (sent TO LegalOperations, the legal affairs, a legal department or the DG office by an entity, a sector or the Executive Council secretariat).',
     '- REPLY: the legal office SENDS its reply, opinion, comments or reviewed draft back to the one who asked (entity, sector, secretariat).',
-    '- COMPLETION: a legal department team mailbox (e.g. LegislationsTeam2) tells LegalOperations or the DG office that the task is completed ("تم الانتهاء", "أُنجزت المهمة", "مرفق الرد النهائي"...).',
+    '- COMPLETION: Legal Operations (LegalOperations) or the DG office sends the FINAL outcome to the requesting entity or to anyone outside the legal affairs: the final opinion, the final reply, the final or approved draft, "تم الانتهاء". The message must mean the work is done. A clarification, a question, a request for missing documents or information, an interim note or an acknowledgement sent out is NOT completion: mark it REPLY. The system also checks the sender and recipients.',
     '- INTERNAL: forwarding, assignment or discussion inside the legal office (LegalOperations to a department and the like), reminders, acknowledgements ("تم الاستلام").',
     '- OTHER: anything else (newsletters, meeting logistics, signatures only).',
     '  date: copy the Date of that message; only if it says "not readable" or "unknown", give the date written in the message as YYYY-MM-DD (dates are written day first: 28-7-2026 = 28 July), else null.',
@@ -160,7 +160,7 @@ export function systemPrompt(lists: PromptLists): string {
     '- project.channelName: from CHANNELS; normally "البريد الإلكتروني".',
     '- project.departmentCode: the department of the legal office that handles or now receives the project, as a code from DEPARTMENTS, only when the email names it or it is assigned or transferred to it ("أحيل إلى", "إدارة التشريعات الاتحادية"...). null otherwise; never guess.',
     '- update.receivedAt: YYYY-MM-DD of the FIRST REQUEST message (the oldest time the office received it). update.repliedAt: YYYY-MM-DD of the last REPLY. The system checks both against the messages.',
-    '- update.statusCode: from STATUSES when the email clearly shows a new status (e.g. sent back to the entity → WITH_ENTITY; issued/published → ISSUED). Use FINISHED/CLOSED only for a COMPLETION message. null if unchanged.',
+    '- update.statusCode: from STATUSES when the email clearly shows a new status (e.g. sent back to the entity → WITH_ENTITY; issued/published → ISSUED). Use FINISHED/CLOSED only when Legal Operations or the DG office emailed the requesting entity or someone outside the legal affairs (a COMPLETION message) and no new request came after it. null if unchanged.',
     '- update.action: one short Arabic sentence describing what happened last (آخر إجراء).',
     '- confidentialHint: true ONLY when the subject or the main message marks THIS project or document as سري / سري للغاية / مقيد / confidential / restricted. Ignore standard email footers and disclaimers (e.g. "هذه الرسالة وأي مرفقات بها سرية", "This email and any attachments are confidential", legal notices under the signature); they appear on every email and are not a reason. false otherwise.',
     '- confidence: 0 to 1, your certainty about intent, matchRef and type together.',

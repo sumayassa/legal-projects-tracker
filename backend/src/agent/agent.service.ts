@@ -120,6 +120,7 @@ export class AgentService {
         ...resolved.issues,
         ...(x.confidence < threshold ? [`ثقة النموذج ${x.confidence} أقل من ${threshold}`] : []),
         ...(x.confidentialHint && x.intent === 'new_project' ? ['قد يكون المشروع سرياً؛ يلزم تحديد قائمة الاطلاع'] : []),
+        ...(await this.completionHold(x, dto.extraction)),
       ];
       if (x.intent === 'not_relevant' && x.confidence >= threshold) {
         result = await finish(EmailStatus.IGNORED, x.reason ?? 'غير متعلق بمشروع', undefined, x);
@@ -137,6 +138,20 @@ export class AgentService {
       }
     }
     return { duplicate: false, id: result.id, status: result.status, reason: result.reason, projectRef: result.project?.ref ?? null };
+  }
+
+  /**
+   * «منجز» is applied on its own only when the mailbox workflow verified it: Legal Operations or the DG office sent
+   * the final outcome (not a clarification) to the requesting entity or someone outside the legal affairs, and no
+   * new request came after it (extraction.completion.verified). Otherwise the email waits for a reviewer.
+   */
+  private async completionHold(x: Extraction, raw: unknown): Promise<string[]> {
+    const code = x.update?.statusCode;
+    if (!code) return [];
+    const status = await this.prisma.status.findUnique({ where: { code } });
+    if (status?.holder !== 'CLOSED') return [];
+    const c = (raw && typeof raw === 'object' ? (raw as { completion?: { verified?: boolean } }).completion : undefined) ?? {};
+    return c.verified === true ? [] : [`تغيير الحالة إلى «${status.nameAr}» يحتاج تأكيداً: لم يصدر بريد من العمليات القانونية أو مكتب المدير العام إلى الجهة الطالبة أو إلى خارج الشؤون القانونية يفيد إنجاز العمل`];
   }
 
   // ---------- review queue ----------

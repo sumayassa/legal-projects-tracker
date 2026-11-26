@@ -167,19 +167,38 @@ function roleOf(person, roles) {
     return names.some((x) => (local && x === local) || (name && (name === x || name.includes(x))));
   }).map((r) => r.role);
 }
-/** A completion notice counts only when a department team mailbox writes to Legal Operations or the DG office. */
-function completionCheck(msgs, roles, mailboxRoles) {
-  const notices = msgs.filter((m) => roles[m.n] === 'COMPLETION');
-  for (const m of notices.reverse()) {
+/** Mailboxes of the legal affairs themselves; any other address is outside it. */
+const LEGAL_AFFAIRS = ['OPERATIONS', 'DEPARTMENT_TEAM', 'DG_OFFICE'];
+/**
+ * «منجز» (rules of 26 Nov 2026), both needed:
+ * 1. Who: Legal Operations or the DG office sends the email to the requesting entity or to anyone outside the legal
+ *    affairs. Inside = the legal affairs mailboxes (MailboxRole OPERATIONS, DEPARTMENT_TEAM, DG_OFFICE) and the team
+ *    members' emails; a recipient known only by name is not counted as outside.
+ * 2. What: the email means the work is done (final opinion, final reply or draft): the model marks it COMPLETION.
+ *    A clarification, a question or a request for documents sent out is a REPLY, not «منجز».
+ * A request that reaches the office after it means the work started again.
+ */
+function completionCheck(msgs, roles, mailboxRoles, teamEmails) {
+  const team = new Set((teamEmails || []).map((e) => String(e || '').toLowerCase()).filter(Boolean));
+  const inside = (p) => roleOf(p, mailboxRoles).some((r) => LEGAL_AFFAIRS.includes(r)) || team.has(String(p.address || '').toLowerCase());
+  const outward = (m) => {
     const fromRoles = m.from.flatMap((p) => roleOf(p, mailboxRoles));
-    const toRoles = [...m.to, ...m.cc].flatMap((p) => roleOf(p, mailboxRoles));
-    const ok = fromRoles.includes('DEPARTMENT_TEAM') && (toRoles.includes('OPERATIONS') || toRoles.includes('DG_OFFICE'));
-    if (ok) return { found: true, verified: true, n: m.n, date: m.date, from: who(m.from), to: who([...m.to, ...m.cc]) };
+    if (!fromRoles.includes('OPERATIONS') && !fromRoles.includes('DG_OFFICE')) return [];
+    return [...m.to, ...m.cc].filter((p) => p.address && !inside(p));
+  };
+  const newestFirst = [...msgs].reverse();
+  const notice = newestFirst.find((m) => roles[m.n] === 'COMPLETION');
+  if (notice) {
+    const outside = outward(notice);
+    const base = { found: true, n: notice.n, date: notice.date, from: who(notice.from), to: who(outside.length ? outside : [...notice.to, ...notice.cc]), rule: 'OFFICE_TO_OUTSIDE_FINAL' };
+    if (!outside.length) return { ...base, verified: false, why: 'NOT_FROM_OFFICE_TO_OUTSIDE' };
+    const reopened = msgs.find((r) => r.n > notice.n && roles[r.n] === 'REQUEST');
+    if (reopened) return { ...base, verified: false, why: 'NEW_REQUEST_AFTER', reopened: { n: reopened.n, date: reopened.date } };
+    return { ...base, verified: true };
   }
-  if (notices.length) {
-    const m = notices[0];
-    return { found: true, verified: false, n: m.n, date: m.date, from: who(m.from), to: who([...m.to, ...m.cc]) };
-  }
+  // The office answered outside, but not to close the work (a clarification, a question, documents asked for).
+  const sent = newestFirst.find((m) => roles[m.n] === 'REPLY' && outward(m).length);
+  if (sent) return { found: false, verified: false, outgoingNotFinal: { n: sent.n, date: sent.date, role: roles[sent.n] || null, to: who(outward(sent)) } };
   return { found: false, verified: false };
 }
 

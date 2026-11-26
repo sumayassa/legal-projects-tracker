@@ -24,7 +24,9 @@ CREATE OR REPLACE FUNCTION tracker_agent_context() RETURNS jsonb LANGUAGE sql ST
     'rules', COALESCE((SELECT jsonb_agg(jsonb_build_object('phrase', phrase, 'target', target, 'value', value, 'weight', weight, 'scope', scope))
                        FROM "ClassificationRule" WHERE active), '[]'::jsonb),
     'mailboxRoles', COALESCE((SELECT jsonb_agg(jsonb_build_object('address', lower(address), 'names', to_jsonb(names), 'role', role, 'typeCode', "typeCode"))
-                              FROM "MailboxRole" WHERE active), '[]'::jsonb)
+                              FROM "MailboxRole" WHERE active), '[]'::jsonb),
+    -- The legal affairs' own people: an email to them is not «outside the legal affairs» (the «منجز» rule).
+    'teamEmails', COALESCE((SELECT jsonb_agg(DISTINCT lower(email)) FROM "TeamMember" WHERE email IS NOT NULL), '[]'::jsonb)
   );
 $$;
 
@@ -151,9 +153,12 @@ BEGIN
     IF v_email."readCheck"->>'emailComplete' = 'false' AND COALESCE(v_email."readCheck"->>'hold', 'true') <> 'false' THEN
       reasons := reasons || ('لم تُقرأ الرسالة كاملة: ' || COALESCE((SELECT string_agg(i, '؛ ') FROM jsonb_array_elements_text(v_email."readCheck"->'issues') i), 'سبب غير معروف'));
     END IF;
-    -- «منجز»: only when a department team mailbox told Legal Operations or the DG office the task is completed.
+    -- «منجز»: only when Legal Operations or the DG office emailed the requesting entity or someone outside the legal affairs.
     IF v_status_holder = 'CLOSED' AND COALESCE(x->'completion'->>'verified', 'false') <> 'true' THEN
-      reasons := reasons || format('تغيير الحالة إلى «%s» يحتاج تأكيداً: لم يرد بريد من فريق الإدارة إلى العمليات القانونية أو مكتب المدير العام بأن المهمة أُنجزت', v_status_name);
+      reasons := reasons || format('تغيير الحالة إلى «%s» يحتاج تأكيداً: %s', v_status_name,
+        CASE WHEN x->'completion'->'reopened' IS NOT NULL THEN format('ورد طلب جديد بتاريخ %s بعد بريد الإنجاز', x->'completion'->'reopened'->>'date')
+             WHEN x->'completion'->'outgoingNotFinal' IS NOT NULL THEN 'صدر بريد إلى خارج الشؤون القانونية لكنه لا يفيد الإنجاز (استيضاح أو طلب معلومات أو رد مرحلي)'
+             ELSE 'لم يصدر بريد من العمليات القانونية أو مكتب المدير العام إلى الجهة الطالبة أو إلى خارج الشؤون القانونية يفيد إنجاز العمل' END);
     END IF;
     IF jsonb_typeof(x->'checks'->'typeConflict') = 'object' THEN
       reasons := reasons || format('النوع المقترح يخالف مؤشرات النص (%s): %s', COALESCE((SELECT "nameAr" FROM "ProjectType" WHERE code = x->'checks'->'typeConflict'->>'signal'), x->'checks'->'typeConflict'->>'signal'),
@@ -235,7 +240,7 @@ BEGIN
       SELECT "nameAr" INTO v_old_status FROM "Status" WHERE id = v_project."statusId";
       INSERT INTO "ProjectEvent" ("projectId", kind, text, data, source, "actorUserId", "emailId")
       VALUES (v_project.id, 'STATUS_CHANGED', format('تغيّرت الحالة من «%s» إلى «%s»', v_old_status, v_status_name)
-                || CASE WHEN x->'completion'->>'verified' = 'true' THEN format(' (أبلغ %s بإنجاز المهمة)', x->'completion'->>'from') ELSE '' END,
+                || CASE WHEN x->'completion'->>'verified' = 'true' THEN format(' (صدر بريد من %s إلى %s بتاريخ %s)', x->'completion'->>'from', x->'completion'->>'to', x->'completion'->>'date') ELSE '' END,
               jsonb_build_object('from', (SELECT code FROM "Status" WHERE id = v_project."statusId"), 'to', up->>'statusCode', 'completion', x->'completion'),
               v_source, v_actor, v_email_id);
     END IF;

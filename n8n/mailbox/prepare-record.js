@@ -65,8 +65,8 @@ if (extraction) {
     up.repliedAt = rounds[rounds.length - 1].repliedAt;
     up.datesFrom = 'chain';
   } else up.datesFrom = up.receivedAt || up.repliedAt ? 'model' : null;
-  // «منجز» only from a department team mailbox writing to Legal Operations or the DG office.
-  extraction.completion = completionCheck(chain, roles, ctx.mailboxRoles);
+  // «منجز»: Legal Operations or the DG office emailed the requesting entity or someone outside the legal affairs.
+  extraction.completion = completionCheck(chain, roles, ctx.mailboxRoles, ctx.teamEmails);
   if (extraction.completion.verified && !up.statusCode) up.statusCode = 'FINISHED';
   // Classification evidence, and a check against strong wording signals.
   const strong = Number(cfg.strongSignal) || 5;

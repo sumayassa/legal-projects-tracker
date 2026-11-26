@@ -362,6 +362,25 @@ describe.skipIf(!DB)('API', () => {
       expect(p.body.lastAction).toBe('أُرسلت ملاحظات المكتب إلى الجهة');
     });
 
+    it('sets «منجز» from an email only when the workflow verified it (office → outside, final outcome)', async () => {
+      const ref = 'ق-2026-0001';
+      const done = (id: string, completion?: unknown) => signed('post', '/api/agent/email-updates', {
+        email: email(id, 'الرأي النهائي'),
+        extraction: { ...extraction({ intent: 'update_project', matchRef: ref, update: { statusCode: 'FINISHED', receivedAt: null, repliedAt: null, action: 'أُرسل الرأي النهائي' } }), completion },
+      }).expect(200);
+      const held = await done('m-done-1');
+      expect(held.body.status).toBe('PENDING_REVIEW');
+      expect(held.body.reason).toContain('يحتاج تأكيداً');
+      const clarification = await done('m-done-2', { found: false, verified: false, outgoingNotFinal: { n: 2 } });
+      expect(clarification.body.status).toBe('PENDING_REVIEW');
+      const ok = await done('m-done-3', { found: true, verified: true, from: 'Legal Operations', to: 'legal@dof.gov.ae' });
+      expect(ok.body.status).toBe('APPLIED');
+      expect((await as('exec').get(`/api/projects/${encodeURIComponent(ref)}`).expect(200)).body.status.code).toBe('FINISHED');
+      await signed('post', '/api/agent/email-updates', {
+        email: email('m-done-4', 'إعادة'), extraction: extraction({ intent: 'update_project', matchRef: ref, update: { statusCode: 'WITH_ENTITY', receivedAt: null, repliedAt: null, action: 'أُعيد' } }),
+      }).expect(200);
+    });
+
     it('queues low-confidence, unknown-entity, confidential and unreadable emails for review', async () => {
       const low = await signed('post', '/api/agent/email-updates', { email: email('m3'), extraction: extraction({ confidence: 0.4 }) }).expect(200);
       expect(low.body.status).toBe('PENDING_REVIEW');
@@ -407,8 +426,8 @@ describe.skipIf(!DB)('API', () => {
       await as('assistant').post(`/api/review/${low.id}/dismiss`).expect(200);
 
       const q = await as('assistant').get('/api/agent-quality').expect(200);
-      expect(q.body.total).toBe(8);
-      expect(q.body.byStatus).toMatchObject({ APPLIED: 3, IGNORED: 1, DISMISSED: 1, FAILED: 1, PENDING_REVIEW: 2 });
+      expect(q.body.total).toBe(12);
+      expect(q.body.byStatus).toMatchObject({ APPLIED: 5, IGNORED: 1, DISMISSED: 1, FAILED: 1, PENDING_REVIEW: 4 });
       expect(q.body.correctionsByField.entityName).toBe(1);
       expect(q.body.editedRate).toBe(100);
     });

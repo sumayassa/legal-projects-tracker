@@ -48,15 +48,28 @@ const ROLES = [
   { address: 'legislationsteam2@ecouncil.ae', role: 'DEPARTMENT_TEAM', names: ['Legislations Team 2'] },
   { address: 'legaloperations@ecouncil.ae', role: 'OPERATIONS', names: ['Legal Operations'] },
 ];
-test('completion: department team → Legal Operations is verified; anything else is not', () => {
-  const c = L.splitChain(fixture('completion-notice.txt'), TOP, 'DMY');
-  const roles = Object.fromEntries(c.map((m) => [m.n, 'OTHER']));
-  roles[c.length - 1] = 'COMPLETION';
-  const ok = L.completionCheck(c, roles, ROLES);
+test('«منجز»: Legal Operations sends the final opinion to the entity; not a clarification, not inside the legal affairs, not before a new request', () => {
+  const c = L.splitChain(fixture('completion-office-to-entity.txt'), TOP, 'DMY');
+  // 1 = entity's request (20 Oct), 2 = Legal Operations → entity (5 Nov), 3 = the forward to the tracker.
+  assert.strictEqual(c.length, 3);
+  const ok = L.completionCheck(c, { 1: 'REQUEST', 2: 'COMPLETION', 3: 'INTERNAL' }, ROLES, []);
   assert.strictEqual(ok.verified, true, JSON.stringify(ok));
-  // The same notice sent by an entity is not a completion.
-  const bad = L.completionCheck(c, roles, ROLES.slice(1));
-  assert.strictEqual(bad.found, true); assert.strictEqual(bad.verified, false);
+  assert.strictEqual(ok.date, '2026-11-05');
+  assert.match(ok.to, /legal@dof\.gov\.ae/); assert.doesNotMatch(ok.to, /legislationsteam2/);
+  // The same email read as a clarification or question (REPLY) is not «منجز», but the reviewer is told it went out.
+  const clar = L.completionCheck(c, { 1: 'REQUEST', 2: 'REPLY', 3: 'INTERNAL' }, ROLES, []);
+  assert.deepStrictEqual([clar.found, clar.verified, clar.outgoingNotFinal && clar.outgoingNotFinal.date], [false, false, '2026-11-05']);
+  // Sent only inside the legal affairs (the recipient is a team member): not «منجز».
+  const inside = L.completionCheck(c, { 1: 'REQUEST', 2: 'COMPLETION', 3: 'INTERNAL' }, ROLES, ['legal@dof.gov.ae']);
+  assert.deepStrictEqual([inside.found, inside.verified, inside.why], [true, false, 'NOT_FROM_OFFICE_TO_OUTSIDE']);
+  // The old rule no longer counts: a department team telling Legal Operations it is done.
+  const old = L.splitChain(fixture('completion-notice.txt'), TOP, 'DMY');
+  const oldRoles = Object.fromEntries(old.map((m) => [m.n, 'INTERNAL'])); oldRoles[old.length - 1] = 'COMPLETION';
+  assert.strictEqual(L.completionCheck(old, oldRoles, ROLES, []).verified, false);
+  // A new request after the final opinion: the work started again.
+  const again = [...c, { n: 4, from: [{ name: 'Finance Legal', address: 'legal@dof.gov.ae' }], to: [{ name: '', address: 'legaloperations@ecouncil.ae' }], cc: [], date: '2026-11-20' }];
+  const re = L.completionCheck(again, { 1: 'REQUEST', 2: 'COMPLETION', 3: 'INTERNAL', 4: 'REQUEST' }, ROLES, []);
+  assert.deepStrictEqual([re.verified, re.why, re.reopened.date], [false, 'NEW_REQUEST_AFTER', '2026-11-20']);
 });
 
 const RULES = JSON.parse(fs.readFileSync(path.join(__dirname, '..', '..', '..', 'backend', 'prisma', 'data', 'classification-rules.json'), 'utf8'));

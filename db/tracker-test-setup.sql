@@ -1282,24 +1282,24 @@ INSERT INTO public."Status" VALUES (8, 'FINISHED', 'انتهى', 'CLOSED', 8);
 -- Data for Name: User; Type: TABLE DATA; Schema: public; Owner: -
 --
 
-INSERT INTO public."User" VALUES (1, NULL, 'agent@system.local', 'المساعد الذكي', 'ASSISTANT', true, '2026-11-26 11:24:16.866');
+INSERT INTO public."User" VALUES (1, NULL, 'agent@system.local', 'المساعد الذكي', 'ASSISTANT', true, '2026-11-26 11:59:16.039');
 
 
 --
 -- Data for Name: _prisma_migrations; Type: TABLE DATA; Schema: public; Owner: -
 --
 
-INSERT INTO public._prisma_migrations VALUES ('d1d756d6-9ae2-425e-bd8f-334b399a1297', 'efe475cfd673b24c69c372f6ccaea4ff334cbee95d11583eef807117b56381cc', '2026-11-26 11:24:15.238098+00', '20261105095210_init', NULL, NULL, '2026-11-26 11:24:15.155259+00', 1);
-INSERT INTO public._prisma_migrations VALUES ('9a668b8e-84cd-4ab7-9aa7-880b6bcfe12a', 'e4406aa0fa3f7b5003327dfd00dd3cccb91a0e55844532d102220f235ae0a427', '2026-11-26 11:24:15.248449+00', '20261106053011_inbound_email', NULL, NULL, '2026-11-26 11:24:15.239144+00', 1);
-INSERT INTO public._prisma_migrations VALUES ('edd04f0e-0299-4f4b-bd35-05c324547f22', 'fa8744cee8124c093c830d879de39870931f2e5fca34b263ba5a00e52796ee5b', '2026-11-26 11:24:15.261343+00', '20261109094455_org_units', NULL, NULL, '2026-11-26 11:24:15.249108+00', 1);
-INSERT INTO public._prisma_migrations VALUES ('7afbde52-2ca6-434c-a716-e6f4a205b21e', '3988e535b49fec62544fc4e265c9ca8a94061fbcd892f18f1b7971ea53161075', '2026-11-26 11:24:15.280007+00', '20261109100343_sector_tree', NULL, NULL, '2026-11-26 11:24:15.264321+00', 1);
-INSERT INTO public._prisma_migrations VALUES ('95ebe586-7217-4f3a-94d9-5e9df39971d2', 'ff9ba4a610709ceb62608db675e5dc545cc7e0bff30fa099aff0141be48c1260', '2026-11-26 11:24:15.285432+00', '20261110080000_email_outlook_link', NULL, NULL, '2026-11-26 11:24:15.282022+00', 1);
-INSERT INTO public._prisma_migrations VALUES ('1a622397-b52a-4f5d-8fa8-0ab099eca80d', '02132717dd480fe48c5400f6c9ed972d4d1dd8ad576bd3b67b723793193d102b', '2026-11-26 11:24:15.291987+00', '20261111060000_team_assignment', NULL, NULL, '2026-11-26 11:24:15.286697+00', 1);
-INSERT INTO public._prisma_migrations VALUES ('caaba14f-26ea-44d6-bc0c-0002cdd527dd', '7c21c04b98d9f97e6526c9367500d1c6e383bfa10b051869de7d23e9c20f5389', '2026-11-26 11:24:15.306533+00', '20261124060000_email_reading', NULL, NULL, '2026-11-26 11:24:15.293273+00', 1);
-INSERT INTO public._prisma_migrations VALUES ('64abf630-48e6-4d37-a451-8286042b45da', 'c8db814c784aa772de5e47502c808c15a293c7504c8ffbafe41bdc64b0d466a2', '2026-11-26 11:24:15.31773+00', '20261126060000_department_targets', NULL, NULL, '2026-11-26 11:24:15.307456+00', 1);
-INSERT INTO public._prisma_migrations VALUES ('6cb3300d-6588-4fe8-8c0e-fbb7a4ae03c1', '04a15c2b99cebf1816f7edb208b5f226ca65e379690b182291a91940630ca378', '2026-11-26 11:24:15.333217+00', '20261126080000_chat_history', NULL, NULL, '2026-11-26 11:24:15.318624+00', 1);
-INSERT INTO public._prisma_migrations VALUES ('cd9fc9cb-a30d-4bc8-bad3-7e6145e94ce2', '15da7fe968572b3a85b444a1bc811180584d9a9c6634e4f6be1ba2e992d87e5f', '2026-11-26 11:24:15.340417+00', '20261126100000_chat_owner', NULL, NULL, '2026-11-26 11:24:15.334802+00', 1);
-INSERT INTO public._prisma_migrations VALUES ('b58bf820-cd7b-49d7-ba95-08f616088a11', '50d86b1a732dd37fbb5b7a34a611677c252ed8f63603658d1a666a7f9f5b9fe2', '2026-11-26 11:24:15.343982+00', '20261126120000_chat_feedback', NULL, NULL, '2026-11-26 11:24:15.341314+00', 1);
+INSERT INTO public._prisma_migrations VALUES ('a1969e66-59b6-4385-a082-470521208d5f', 'efe475cfd673b24c69c372f6ccaea4ff334cbee95d11583eef807117b56381cc', '2026-11-26 11:59:15.034414+00', '20261105095210_init', NULL, NULL, '2026-11-26 11:59:14.950901+00', 1);
+INSERT INTO public._prisma_migrations VALUES ('5ef2dc22-05c5-45a6-9a15-eadd57c42e32', 'e4406aa0fa3f7b5003327dfd00dd3cccb91a0e55844532d102220f235ae0a427', '2026-11-26 11:59:15.043696+00', '20261106053011_inbound_email', NULL, NULL, '2026-11-26 11:59:15.0353+00', 1);
+INSERT INTO public._prisma_migrations VALUES ('cb9754e4-d1ea-4526-ba66-90bad5c1f41c', 'fa8744cee8124c093c830d879de39870931f2e5fca34b263ba5a00e52796ee5b', '2026-11-26 11:59:15.055248+00', '20261109094455_org_units', NULL, NULL, '2026-11-26 11:59:15.044356+00', 1);
+INSERT INTO public._prisma_migrations VALUES ('eaf90044-346e-4904-a824-2a7afc5b1d6b', '3988e535b49fec62544fc4e265c9ca8a94061fbcd892f18f1b7971ea53161075', '2026-11-26 11:59:15.062334+00', '20261109100343_sector_tree', NULL, NULL, '2026-11-26 11:59:15.056369+00', 1);
+INSERT INTO public._prisma_migrations VALUES ('97ac3373-bd21-4e49-96ff-1c569069f6b8', 'ff9ba4a610709ceb62608db675e5dc545cc7e0bff30fa099aff0141be48c1260', '2026-11-26 11:59:15.066131+00', '20261110080000_email_outlook_link', NULL, NULL, '2026-11-26 11:59:15.063224+00', 1);
+INSERT INTO public._prisma_migrations VALUES ('d02c8b4f-e379-46d4-af6c-e5d37debf508', '02132717dd480fe48c5400f6c9ed972d4d1dd8ad576bd3b67b723793193d102b', '2026-11-26 11:59:15.070574+00', '20261111060000_team_assignment', NULL, NULL, '2026-11-26 11:59:15.066859+00', 1);
+INSERT INTO public._prisma_migrations VALUES ('d5ab76ac-cfc0-4ee7-bc09-117d86c7927c', '7c21c04b98d9f97e6526c9367500d1c6e383bfa10b051869de7d23e9c20f5389', '2026-11-26 11:59:15.082919+00', '20261124060000_email_reading', NULL, NULL, '2026-11-26 11:59:15.07169+00', 1);
+INSERT INTO public._prisma_migrations VALUES ('50f35ba4-66c2-4548-8608-7979149b01af', 'c8db814c784aa772de5e47502c808c15a293c7504c8ffbafe41bdc64b0d466a2', '2026-11-26 11:59:15.092938+00', '20261126060000_department_targets', NULL, NULL, '2026-11-26 11:59:15.083921+00', 1);
+INSERT INTO public._prisma_migrations VALUES ('3692d289-a2fd-4759-adbf-fd02c10ffd09', '04a15c2b99cebf1816f7edb208b5f226ca65e379690b182291a91940630ca378', '2026-11-26 11:59:15.108171+00', '20261126080000_chat_history', NULL, NULL, '2026-11-26 11:59:15.093804+00', 1);
+INSERT INTO public._prisma_migrations VALUES ('8dec854f-ded6-4d45-85ad-3e813b7bb4d6', '15da7fe968572b3a85b444a1bc811180584d9a9c6634e4f6be1ba2e992d87e5f', '2026-11-26 11:59:15.114918+00', '20261126100000_chat_owner', NULL, NULL, '2026-11-26 11:59:15.10917+00', 1);
+INSERT INTO public._prisma_migrations VALUES ('439e7372-ab33-4a7e-bd63-78460483aea0', '50d86b1a732dd37fbb5b7a34a611677c252ed8f63603658d1a666a7f9f5b9fe2', '2026-11-26 11:59:15.118864+00', '20261126120000_chat_feedback', NULL, NULL, '2026-11-26 11:59:15.115947+00', 1);
 
 
 --
@@ -2061,7 +2061,9 @@ CREATE OR REPLACE FUNCTION tracker_agent_context() RETURNS jsonb LANGUAGE sql ST
     'rules', COALESCE((SELECT jsonb_agg(jsonb_build_object('phrase', phrase, 'target', target, 'value', value, 'weight', weight, 'scope', scope))
                        FROM "ClassificationRule" WHERE active), '[]'::jsonb),
     'mailboxRoles', COALESCE((SELECT jsonb_agg(jsonb_build_object('address', lower(address), 'names', to_jsonb(names), 'role', role, 'typeCode', "typeCode"))
-                              FROM "MailboxRole" WHERE active), '[]'::jsonb)
+                              FROM "MailboxRole" WHERE active), '[]'::jsonb),
+    -- The legal affairs' own people: an email to them is not «outside the legal affairs» (the «منجز» rule).
+    'teamEmails', COALESCE((SELECT jsonb_agg(DISTINCT lower(email)) FROM "TeamMember" WHERE email IS NOT NULL), '[]'::jsonb)
   );
 $$;
 
@@ -2188,9 +2190,12 @@ BEGIN
     IF v_email."readCheck"->>'emailComplete' = 'false' AND COALESCE(v_email."readCheck"->>'hold', 'true') <> 'false' THEN
       reasons := reasons || ('لم تُقرأ الرسالة كاملة: ' || COALESCE((SELECT string_agg(i, '؛ ') FROM jsonb_array_elements_text(v_email."readCheck"->'issues') i), 'سبب غير معروف'));
     END IF;
-    -- «منجز»: only when a department team mailbox told Legal Operations or the DG office the task is completed.
+    -- «منجز»: only when Legal Operations or the DG office emailed the requesting entity or someone outside the legal affairs.
     IF v_status_holder = 'CLOSED' AND COALESCE(x->'completion'->>'verified', 'false') <> 'true' THEN
-      reasons := reasons || format('تغيير الحالة إلى «%s» يحتاج تأكيداً: لم يرد بريد من فريق الإدارة إلى العمليات القانونية أو مكتب المدير العام بأن المهمة أُنجزت', v_status_name);
+      reasons := reasons || format('تغيير الحالة إلى «%s» يحتاج تأكيداً: %s', v_status_name,
+        CASE WHEN x->'completion'->'reopened' IS NOT NULL THEN format('ورد طلب جديد بتاريخ %s بعد بريد الإنجاز', x->'completion'->'reopened'->>'date')
+             WHEN x->'completion'->'outgoingNotFinal' IS NOT NULL THEN 'صدر بريد إلى خارج الشؤون القانونية لكنه لا يفيد الإنجاز (استيضاح أو طلب معلومات أو رد مرحلي)'
+             ELSE 'لم يصدر بريد من العمليات القانونية أو مكتب المدير العام إلى الجهة الطالبة أو إلى خارج الشؤون القانونية يفيد إنجاز العمل' END);
     END IF;
     IF jsonb_typeof(x->'checks'->'typeConflict') = 'object' THEN
       reasons := reasons || format('النوع المقترح يخالف مؤشرات النص (%s): %s', COALESCE((SELECT "nameAr" FROM "ProjectType" WHERE code = x->'checks'->'typeConflict'->>'signal'), x->'checks'->'typeConflict'->>'signal'),
@@ -2272,7 +2277,7 @@ BEGIN
       SELECT "nameAr" INTO v_old_status FROM "Status" WHERE id = v_project."statusId";
       INSERT INTO "ProjectEvent" ("projectId", kind, text, data, source, "actorUserId", "emailId")
       VALUES (v_project.id, 'STATUS_CHANGED', format('تغيّرت الحالة من «%s» إلى «%s»', v_old_status, v_status_name)
-                || CASE WHEN x->'completion'->>'verified' = 'true' THEN format(' (أبلغ %s بإنجاز المهمة)', x->'completion'->>'from') ELSE '' END,
+                || CASE WHEN x->'completion'->>'verified' = 'true' THEN format(' (صدر بريد من %s إلى %s بتاريخ %s)', x->'completion'->>'from', x->'completion'->>'to', x->'completion'->>'date') ELSE '' END,
               jsonb_build_object('from', (SELECT code FROM "Status" WHERE id = v_project."statusId"), 'to', up->>'statusCode', 'completion', x->'completion'),
               v_source, v_actor, v_email_id);
     END IF;

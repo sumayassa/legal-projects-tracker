@@ -352,8 +352,9 @@ model AuditLog {
   @@index([entity, entityId])
 }
 
-/// Known mailboxes and their part in the workflow. «منجز» is set from the email only when a DEPARTMENT_TEAM
-/// mailbox writes to OPERATIONS or DG_OFFICE that the task is completed. typeCode: the project type this
+/// Known mailboxes and their part in the workflow. «منجز» is set from the email only when OPERATIONS or DG_OFFICE
+/// sends the final outcome to the requesting entity or anyone outside the legal affairs (OPERATIONS, DEPARTMENT_TEAM,
+/// DG_OFFICE and team members are inside). typeCode: the project type this
 /// sender usually sends (a classification signal).
 model MailboxRole {
   id          Int      @id @default(autoincrement())
