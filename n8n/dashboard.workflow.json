@@ -49,7 +49,7 @@
             {
               "id": "53c522c1-fcdd-5c4e-98aa-9bd335de5583",
               "name": "sessionSecret",
-              "value": "3352675ae809a10e80c139b736681d865a23b015f227002c",
+              "value": "b988fa18c320640d7d7d72281f3809081a7d1b9e5e517b0a",
               "type": "string"
             },
             {
@@ -62,12 +62,6 @@
               "id": "f67a8265-4085-505a-a671-f635ced6e306",
               "name": "llmModel",
               "value": "deepseek-ai/DeepSeek-V4.1-Flash",
-              "type": "string"
-            },
-            {
-              "id": "e588bebf-f1e6-5e2a-8e99-dd9ccc01b2d8",
-              "name": "llmUrl",
-              "value": "http://CHANGE-ME:30000/v1",
               "type": "string"
             }
           ]
@@ -261,21 +255,34 @@
     },
     {
       "parameters": {
-        "method": "POST",
-        "url": "={{ $('Login settings').first().json.llmUrl.replace(/\\/+$/, '') }}/chat/completions",
-        "authentication": "predefinedCredentialType",
-        "nodeCredentialType": "openAiApi",
-        "sendBody": true,
-        "specifyBody": "json",
-        "jsonBody": "={{ JSON.stringify({ model: $('Login settings').first().json.llmModel, temperature: 0.2, max_tokens: 900, messages: [{ role: 'system', content: $json.system }, { role: 'user', content: $json.user }], chat_template_kwargs: { thinking: false, enable_thinking: false } }) }}",
+        "resource": "text",
+        "operation": "message",
+        "modelId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "={{ $('Login settings').first().json.llmModel }}"
+        },
+        "messages": {
+          "values": [
+            {
+              "role": "system",
+              "content": "={{ $json.system }}"
+            },
+            {
+              "content": "={{ $json.user }}"
+            }
+          ]
+        },
+        "simplify": false,
         "options": {
-          "timeout": 25000
+          "maxTokens": 1500,
+          "temperature": 0.2
         }
       },
       "id": "ab3b631c-d546-54c8-8cc9-3999acee0527",
       "name": "Ask DeepSeek",
-      "type": "n8n-nodes-base.httpRequest",
-      "typeVersion": 4.2,
+      "type": "@n8n/n8n-nodes-langchain.openAi",
+      "typeVersion": 1.8,
       "onError": "continueRegularOutput",
       "position": [
         2400,
@@ -284,7 +291,7 @@
     },
     {
       "parameters": {
-        "jsCode": "// Turns this request into one call to tracker_chat (saved conversations, «المحادثات»): the question just asked with\n// the assistant's answer and the title it gave a new conversation, a rename or delete from the chat page, or which\n// conversation to open (?conv=). The owner is the person signed in: each person sees only their own conversations.\nconst prep = $('Prepare chat').first().json;\nconst auth = $('Check login').first().json;\nconst req = $('Login settings').first().json;\nconst b = typeof req.body === 'object' && req.body ? req.body : {};\nconst q = req.query || {};\nconst owner = String(auth.user || '').trim().toLowerCase();\nlet rec = { owner, action: 'view', open: String(q.conv || '') };\nif (prep.asked) {\n  let answer = '', failed = false, why = '';\n  try {\n    const j = $('Ask DeepSeek').first().json || {};\n    // With «continue on error» the HTTP node hands over { error: … } instead of the model's reply: name the cause.\n    const err = j.error;\n    if (err) {\n      const t = (typeof err === 'string' ? err : [err.message, err.description, err.code, err.httpCode].filter(Boolean).join(' ')).slice(0, 300);\n      why = /timeout|ETIMEDOUT|ECONNABORTED|aborted/i.test(t) ? 'لم يرد خادم النموذج خلال 25 ثانية (الخادم بطيء أو مشغول).'\n        : /ECONNREFUSED|ENOTFOUND|EAI_AGAIN|EHOSTUNREACH|getaddrinfo|socket hang up|ECONNRESET/i.test(t) ? 'تعذّر الوصول إلى خادم النموذج: تحقّق من llmUrl في Login settings.'\n        : /\\b(401|403)\\b|auth|api key|unauthor|forbidden/i.test(t) ? 'رفض خادم النموذج بيانات الاعتماد: تحقّق من اعتماد LLM في عقدة Ask DeepSeek.'\n        : /\\b404\\b|not found|does not exist|model/i.test(t) ? 'العنوان llmUrl أو اسم النموذج llmModel غير صحيح.'\n        : '';\n      why = (why ? why + ' ' : '') + 'التفاصيل: ' + t;\n    }\n    const msg = j.message ?? j.choices?.[0]?.message ?? {};\n    answer = String(typeof msg.content === 'string' ? msg.content : '').replace(/<think>[\\s\\S]*?<\\/think>/g, '').replace(/\\*\\*/g, '').trim();\n  } catch (e) { answer = ''; }\n  // The title line the assistant adds to the first answer of a conversation.\n  let title = '';\n  const m = answer.match(/(?:^|\\n)\\s*[«\"]?\\s*العنوان\\s*[:：]\\s*([^\\n]{2,120})\\s*$/);\n  if (m) { title = m[1].replace(/[«»\"*]/g, '').trim(); answer = answer.slice(0, m.index).trim(); }\n  if (!answer) {\n    failed = true; title = '';\n    answer = why ? 'تعذّر الحصول على إجابة. ' + why\n      : 'تعذّر الحصول على إجابة في الوقت المتاح. جرّب سؤالاً أقصر أو أكثر تحديداً (مثل رقم المرجع)، أو حاول مرة أخرى بعد قليل.';\n  }\n  rec = { owner, action: 'ask', conv: prep.conv, question: prep.question, answer, failed, title: title.split(/\\s+/).slice(0, 8).join(' ') };\n} else if (auth.chatAction) {\n  rec = { owner, action: auth.chatAction, conv: String(b.conv || ''), title: String(b.title || '').slice(0, 80) };\n}\nreturn [{ json: { payload: JSON.stringify(rec) } }];\n"
+        "jsCode": "// Turns this request into one call to tracker_chat (saved conversations, «المحادثات»): the question just asked with\n// the assistant's answer and the title it gave a new conversation, a rename or delete from the chat page, or which\n// conversation to open (?conv=). The owner is the person signed in: each person sees only their own conversations.\nconst prep = $('Prepare chat').first().json;\nconst auth = $('Check login').first().json;\nconst req = $('Login settings').first().json;\nconst b = typeof req.body === 'object' && req.body ? req.body : {};\nconst q = req.query || {};\nconst owner = String(auth.user || '').trim().toLowerCase();\nlet rec = { owner, action: 'view', open: String(q.conv || '') };\nif (prep.asked) {\n  let answer = '', failed = false, why = '';\n  try {\n    const j = $('Ask DeepSeek').first().json || {};\n    // With «continue on error» the OpenAI node hands over { error: … } instead of the model's reply: name the cause.\n    const err = j.error;\n    if (err) {\n      const t = (typeof err === 'string' ? err : [err.message, err.description, err.code, err.httpCode].filter(Boolean).join(' ')).slice(0, 300);\n      why = /timeout|timed out|ETIMEDOUT|ECONNABORTED|aborted/i.test(t) ? 'لم يرد خادم النموذج في الوقت المتاح (الخادم بطيء أو مشغول).'\n        : /ECONNREFUSED|ENOTFOUND|EAI_AGAIN|refused the connection|offline|DNS server|EHOSTUNREACH|getaddrinfo|socket hang up|ECONNRESET/i.test(t) ? 'تعذّر الوصول إلى خادم النموذج: تحقّق من عنوان الخادم في اعتماد LLM.'\n        : /\\b(401|403)\\b|auth|api key|unauthor|forbidden/i.test(t) ? 'رفض خادم النموذج بيانات الاعتماد: تحقّق من اعتماد LLM في عقدة Ask DeepSeek.'\n        : /\\b404\\b|not found|does not exist|model/i.test(t) ? 'اسم النموذج llmModel في Login settings أو عنوان الخادم في اعتماد LLM غير صحيح.'\n        : '';\n      why = (why ? why + ' ' : '') + 'التفاصيل: ' + t;\n    }\n    const msg = j.message ?? j.choices?.[0]?.message ?? {};\n    answer = String(typeof msg.content === 'string' ? msg.content : '').replace(/<think>[\\s\\S]*?<\\/think>/g, '').replace(/\\*\\*/g, '').trim();\n  } catch (e) { answer = ''; }\n  // The title line the assistant adds to the first answer of a conversation.\n  let title = '';\n  const m = answer.match(/(?:^|\\n)\\s*[«\"]?\\s*العنوان\\s*[:：]\\s*([^\\n]{2,120})\\s*$/);\n  if (m) { title = m[1].replace(/[«»\"*]/g, '').trim(); answer = answer.slice(0, m.index).trim(); }\n  if (!answer) {\n    failed = true; title = '';\n    answer = why ? 'تعذّر الحصول على إجابة. ' + why\n      : 'تعذّر الحصول على إجابة في الوقت المتاح. جرّب سؤالاً أقصر أو أكثر تحديداً (مثل رقم المرجع)، أو حاول مرة أخرى بعد قليل.';\n  }\n  rec = { owner, action: 'ask', conv: prep.conv, question: prep.question, answer, failed, title: title.split(/\\s+/).slice(0, 8).join(' ') };\n} else if (auth.chatAction) {\n  rec = { owner, action: auth.chatAction, conv: String(b.conv || ''), title: String(b.title || '').slice(0, 80) };\n}\nreturn [{ json: { payload: JSON.stringify(rec) } }];\n"
       },
       "id": "53a35b42-cca9-59ff-bef8-0195fe75de7e",
       "name": "Chat record",
@@ -421,7 +428,7 @@
       "parameters": {
         "width": 660,
         "height": 330,
-        "content": "## لوحة المتابعة · Tracker dashboard\n1. **Login settings**: set your own `username` and `password` (replace CHANGE-ME), and add one line per colleague in `users` (`name:password`, the name can be their email). Each person sees only their own chat conversations. Anyone who can edit this workflow can see the passwords.\n2. **Read tracker data**, **Save review** and **Chat history**: pick the *Legal tracker DB* Postgres credential. **Ask DeepSeek** (chat assistant): pick your *LLM* OpenAI credential, and set `llmUrl` in Login settings to the same SGLang base URL as that credential (ending in /v1); the model id is `llmModel`.\n3. Save, then **Publish**. Signing in takes two requests, so use the **Production URL** of *Open dashboard*, not the Test URL.\n4. Open the Production URL in your browser and sign in. The session lasts `sessionHours`; «تسجيل الخروج» signs out.\n\nConfidential projects and emails about them are never shown. The only change it makes is approving or dismissing held emails (section «بانتظار المراجعة»)."
+        "content": "## لوحة المتابعة · Tracker dashboard\n1. **Login settings**: set your own `username` and `password` (replace CHANGE-ME), and add one line per colleague in `users` (`name:password`, the name can be their email). Each person sees only their own chat conversations. Anyone who can edit this workflow can see the passwords.\n2. **Read tracker data**, **Save review** and **Chat history**: pick the *Legal tracker DB* Postgres credential. **Ask DeepSeek** (chat assistant): pick your *LLM* OpenAI credential (it holds the server address); the model id is `llmModel` in Login settings.\n3. Save, then **Publish**. Signing in takes two requests, so use the **Production URL** of *Open dashboard*, not the Test URL.\n4. Open the Production URL in your browser and sign in. The session lasts `sessionHours`; «تسجيل الخروج» signs out.\n\nConfidential projects and emails about them are never shown. The only change it makes is approving or dismissing held emails (section «بانتظار المراجعة»)."
       },
       "id": "3e54170c-0dce-559a-987e-a3701df7d2d1",
       "name": "Notes",

@@ -12,14 +12,14 @@ if (prep.asked) {
   let answer = '', failed = false, why = '';
   try {
     const j = $('Ask DeepSeek').first().json || {};
-    // With «continue on error» the HTTP node hands over { error: … } instead of the model's reply: name the cause.
+    // With «continue on error» the OpenAI node hands over { error: … } instead of the model's reply: name the cause.
     const err = j.error;
     if (err) {
       const t = (typeof err === 'string' ? err : [err.message, err.description, err.code, err.httpCode].filter(Boolean).join(' ')).slice(0, 300);
-      why = /timeout|ETIMEDOUT|ECONNABORTED|aborted/i.test(t) ? 'لم يرد خادم النموذج خلال 25 ثانية (الخادم بطيء أو مشغول).'
-        : /ECONNREFUSED|ENOTFOUND|EAI_AGAIN|EHOSTUNREACH|getaddrinfo|socket hang up|ECONNRESET/i.test(t) ? 'تعذّر الوصول إلى خادم النموذج: تحقّق من llmUrl في Login settings.'
+      why = /timeout|timed out|ETIMEDOUT|ECONNABORTED|aborted/i.test(t) ? 'لم يرد خادم النموذج في الوقت المتاح (الخادم بطيء أو مشغول).'
+        : /ECONNREFUSED|ENOTFOUND|EAI_AGAIN|refused the connection|offline|DNS server|EHOSTUNREACH|getaddrinfo|socket hang up|ECONNRESET/i.test(t) ? 'تعذّر الوصول إلى خادم النموذج: تحقّق من عنوان الخادم في اعتماد LLM.'
         : /\b(401|403)\b|auth|api key|unauthor|forbidden/i.test(t) ? 'رفض خادم النموذج بيانات الاعتماد: تحقّق من اعتماد LLM في عقدة Ask DeepSeek.'
-        : /\b404\b|not found|does not exist|model/i.test(t) ? 'العنوان llmUrl أو اسم النموذج llmModel غير صحيح.'
+        : /\b404\b|not found|does not exist|model/i.test(t) ? 'اسم النموذج llmModel في Login settings أو عنوان الخادم في اعتماد LLM غير صحيح.'
         : '';
       why = (why ? why + ' ' : '') + 'التفاصيل: ' + t;
     }
