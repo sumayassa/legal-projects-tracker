@@ -61,8 +61,8 @@ nodes = [
     {"parameters": {"method": "POST", "url": "={{ $('Login settings').first().json.llmUrl.replace(/\\/+$/, '') }}/chat/completions",
                     "authentication": "predefinedCredentialType", "nodeCredentialType": "openAiApi",
                     "sendBody": True, "specifyBody": "json",
-                    "jsonBody": "={{ JSON.stringify({ model: $('Login settings').first().json.llmModel, temperature: 0.2, max_tokens: 1500, messages: [{ role: 'system', content: $json.system }, { role: 'user', content: $json.user }], chat_template_kwargs: { thinking: false, enable_thinking: false } }) }}",
-                    "options": {"timeout": 40000}},
+                    "jsonBody": "={{ JSON.stringify({ model: $('Login settings').first().json.llmModel, temperature: 0.2, max_tokens: 900, messages: [{ role: 'system', content: $json.system }, { role: 'user', content: $json.user }], chat_template_kwargs: { thinking: false, enable_thinking: false } }) }}",
+                    "options": {"timeout": 25000}},
      "id": nid('chat-llm'), "name": "Ask DeepSeek", "type": "n8n-nodes-base.httpRequest", "typeVersion": 4.2,
      "onError": "continueRegularOutput", "position": [2400, 200]},
     # Saved conversations («المحادثات»): the turn just asked, a rename or delete, or the conversation to open.
