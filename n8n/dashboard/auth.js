@@ -94,8 +94,8 @@ if (exp && sig && user && accounts.some(([n]) => n === user) && Number(exp) > Da
   const csrfOk = same(String(body.csrf || ''), csrf);
   // A chat question is read-only but calls the model, so it also needs the page's csrf value.
   const question = typeof body.ask === 'string' && csrfOk ? body.ask.trim().slice(0, 500) : '';
-  // Renaming or deleting a saved conversation also needs it.
-  const chatAction = csrfOk && ['rename', 'delete'].includes(String(body.chat_action || '')) ? String(body.chat_action) : '';
+  // Renaming, deleting or rating (👍/👎) a saved conversation also needs it.
+  const chatAction = csrfOk && ['rename', 'delete', 'rate'].includes(String(body.chat_action || '')) ? String(body.chat_action) : '';
   return [{ json: { ok: true, setCookie: issue(user), csrf, user, reviewAllowed: (body.review !== undefined || body.team_action !== undefined || body.status_action !== undefined || body.pdf_action !== undefined) && csrfOk, question, chatAction } }];
 }
 return [{ json: { ok: false, setCookie: clear, message: tok ? 'انتهت الجلسة، يرجى تسجيل الدخول مجدداً.' : '' } }];

@@ -278,6 +278,26 @@ describe.skipIf(!DB)('API', () => {
     await as('assistant').get(`/api/chat/conversations/${theirs.body.id}`).expect(404);
   });
 
+  it('rates chat answers (own conversations only), keeps suggested follow-ups, and replaces a retried failed answer', async () => {
+    const fail = await as('exec').post('/api/chat/turns').send({ question: 'كم مشروعاً؟', answer: '', failed: true }).expect(201);
+    const conv = fail.body.id;
+    const failedId = fail.body.messages[0].id;
+    await as('exec').patch(`/api/chat/conversations/${conv}/messages/${failedId}`).send({ rating: 1 }).expect(400);
+    const retried = await as('exec').post('/api/chat/turns')
+      .send({ conversationId: conv, retryOf: failedId, question: 'كم مشروعاً؟', answer: '4', suggestions: ['ما المتأخر منها؟', 'x', 'من يعمل عليها؟'] }).expect(201);
+    expect(retried.body.messages).toHaveLength(1);
+    const msg = retried.body.messages[0];
+    expect(msg).toMatchObject({ a: '4', failed: false, rating: null, suggestions: ['ما المتأخر منها؟', 'من يعمل عليها؟'] });
+    await as('assistant').patch(`/api/chat/conversations/${conv}/messages/${msg.id}`).send({ rating: -1 }).expect(404);
+    await as('exec').patch(`/api/chat/conversations/${conv}/messages/${msg.id}`).send({ rating: 2 }).expect(400);
+    const rated = await as('exec').patch(`/api/chat/conversations/${conv}/messages/${msg.id}`).send({ rating: 1 }).expect(200);
+    expect(rated.body.messages[0].rating).toBe(1);
+    const q = await as('assistant').get('/api/agent-quality').expect(200);
+    expect(q.body.chat).toMatchObject({ helpful: 1, notHelpful: 0, helpfulRate: 100 });
+    await as('exec').patch(`/api/chat/conversations/${conv}/messages/${msg.id}`).send({ rating: 0 }).expect(200);
+    expect((await as('exec').get(`/api/chat/conversations/${conv}`).expect(200)).body.messages[0].rating).toBeNull();
+  });
+
   it('records every change in the audit log', async () => {
     const count = await prisma.auditLog.count();
     expect(count).toBeGreaterThan(5);

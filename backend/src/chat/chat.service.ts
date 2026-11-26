@@ -1,4 +1,4 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { AuthUser } from '../auth/auth.types';
 import { PrismaService } from '../prisma/prisma.service';
 import { ChatTurnDto } from './chat.dto';
@@ -43,7 +43,9 @@ export class ChatService {
     const c = await this.prisma.chatConversation.findUniqueOrThrow({ where: { id }, include: { messages: { orderBy: { id: 'asc' } } } });
     return {
       id: c.id, title: c.title, titleSource: c.titleSource, updatedAt: c.updatedAt,
-      messages: c.messages.map((m) => ({ q: m.question, a: m.answer, failed: m.failed, at: m.createdAt })),
+      messages: c.messages.map((m) => ({
+        id: m.id, q: m.question, a: m.answer, failed: m.failed, rating: m.rating, suggestions: Array.isArray(m.suggestions) ? m.suggestions : [], at: m.createdAt,
+      })),
     };
   }
 
@@ -63,8 +65,13 @@ export class ChatService {
       });
       id = c.id;
     }
+    const suggestions = (dto.suggestions ?? []).map((x) => clean(x, 120)).filter((x) => x.length >= 3).slice(0, 3);
     await this.prisma.$transaction([
-      this.prisma.chatMessage.create({ data: { conversationId: id, question, answer: (dto.answer ?? '').slice(0, 8000), failed: dto.failed ?? false } }),
+      // «إعادة المحاولة»: the failed answer being retried is replaced by this one.
+      this.prisma.chatMessage.deleteMany({ where: { id: dto.retryOf ?? -1, conversationId: id, failed: true } }),
+      this.prisma.chatMessage.create({
+        data: { conversationId: id, question, answer: (dto.answer ?? '').slice(0, 8000), failed: dto.failed ?? false, suggestions: suggestions.length ? suggestions : undefined },
+      }),
       this.prisma.chatConversation.update({ where: { id }, data: { updatedAt: new Date() } }),
     ]);
     return this.get(user, id);
@@ -74,6 +81,16 @@ export class ChatService {
   async rename(user: AuthUser, id: number, title: string) {
     await this.own(user, id);
     await this.prisma.chatConversation.update({ where: { id }, data: { title: clean(title, 80), titleSource: 'USER' } });
+    return this.get(user, id);
+  }
+
+  /** 👍 (1) / 👎 (-1) on an answer of the user's own conversation; 0 clears. A failed answer cannot be rated. */
+  async rate(user: AuthUser, id: number, messageId: number, rating: number) {
+    await this.own(user, id);
+    const m = await this.prisma.chatMessage.findFirst({ where: { id: messageId, conversationId: id } });
+    if (!m) throw new NotFoundException('الرسالة غير موجودة');
+    if (m.failed) throw new BadRequestException('لا يمكن تقييم إجابة لم تصل');
+    await this.prisma.chatMessage.update({ where: { id: messageId }, data: { rating: rating === 0 ? null : rating, ratedAt: new Date() } });
     return this.get(user, id);
   }
 

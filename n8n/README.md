@@ -102,6 +102,16 @@ If you ran an earlier `db/tracker-test-setup.sql`, run the matching upgrade once
 
 Then re-import `mailbox-test-postgres.workflow.json`, since its prompt now lists the departments.
 
+## Chat: answers you can act on (26 Nov 2026)
+
+- While the model answers, the question shows at once with a «جارٍ التفكير…» bubble and Send is locked (a small script; without it the page still works).
+- A failed answer says why and has «إعادة المحاولة», which asks again and replaces the failed answer.
+- Every answer has 👍/👎 (`ChatMessage.rating`), counted in the agent quality tracker (`GET /api/agent-quality` → `chat`).
+- The latest answer offers two or three follow-up questions the model suggests («اقتراحات: …», stored in `ChatMessage.suggestions`).
+- Project references in answers open the project page; the data source is said once in the header; rename and delete are in the ⋯ menu (delete asks to confirm), and each conversation in the list has its own delete button.
+- Backend: `PATCH /api/chat/conversations/:id/messages/:messageId` `{ rating: 1 | -1 | 0 }` (own conversations only), `POST /api/chat/turns` takes `suggestions` and `retryOf`.
+- Needs the 26 Nov upgrade again (it now adds the rating and suggestion columns; safe to rerun).
+
 ## Re-importing a workflow
 
 Replace a workflow by importing it into an EMPTY canvas (select all, delete, then Import from File). Pasting it next to the old nodes makes n8n rename the new ones («Login settings2», «Read tracker data2»…), and the Code nodes, which look up the original names, then fail. When a dashboard step fails, the page now says which step and why (for example the database upgrade it needs) instead of «Workflow execution failed».

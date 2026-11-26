@@ -219,7 +219,21 @@ export class AgentService {
       averageConfidence: confidences.length ? Math.round((confidences.reduce((a, b) => a + b, 0) / confidences.length) * 100) / 100 : null,
       /** How many reviewed emails had each field corrected by an assistant. */
       correctionsByField: fieldErrors,
+      /** The chat assistant: answers given, failed, and how people rated them (👍/👎). */
+      chat: await this.chatQuality(since),
     };
+  }
+
+  private async chatQuality(since?: Date) {
+    const where = since ? { createdAt: { gte: since } } : {};
+    const [answers, failed, helpful, notHelpful] = await Promise.all([
+      this.prisma.chatMessage.count({ where }),
+      this.prisma.chatMessage.count({ where: { ...where, failed: true } }),
+      this.prisma.chatMessage.count({ where: { ...where, rating: 1 } }),
+      this.prisma.chatMessage.count({ where: { ...where, rating: -1 } }),
+    ]);
+    const pct = (n: number, d: number) => (d ? Math.round((n / d) * 100) : null);
+    return { answers, failed, failedRate: pct(failed, answers), rated: helpful + notHelpful, helpful, notHelpful, helpfulRate: pct(helpful, helpful + notHelpful) };
   }
 
   // ---------- helpers ----------

@@ -1,7 +1,7 @@
 import { Body, Controller, Delete, Get, HttpCode, Param, ParseIntPipe, Patch, Post } from '@nestjs/common';
 import { AuthUser } from '../auth/auth.types';
 import { CurrentUser } from '../auth/decorators';
-import { ChatRenameDto, ChatTurnDto } from './chat.dto';
+import { ChatRateDto, ChatRenameDto, ChatTurnDto } from './chat.dto';
 import { ChatService } from './chat.service';
 
 /** The signed-in user's own chat conversations («المحادثات»); nobody else's are ever listed or opened. */
@@ -27,6 +27,12 @@ export class ChatController {
   @Patch('conversations/:id')
   rename(@CurrentUser() user: AuthUser, @Param('id', ParseIntPipe) id: number, @Body() dto: ChatRenameDto) {
     return this.chat.rename(user, id, dto.title);
+  }
+
+  /** 👍/👎 on one of the user's own answers. */
+  @Patch('conversations/:id/messages/:messageId')
+  rate(@CurrentUser() user: AuthUser, @Param('id', ParseIntPipe) id: number, @Param('messageId', ParseIntPipe) messageId: number, @Body() dto: ChatRateDto) {
+    return this.chat.rate(user, id, messageId, dto.rating);
   }
 
   @Delete('conversations/:id')

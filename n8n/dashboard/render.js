@@ -143,16 +143,34 @@ let CHAT_PREP = null;
 try { CHAT_PREP = $('Prepare chat').first().json; } catch (e) { CHAT_PREP = null; }
 const chatRefs = new Set(projects.map((p) => p.ref));
 const chatLink = (text) => esc(text).replace(/[؀-ۿA-Za-z]{1,3}-\d{4}-\d{3,5}/g, (m) => (chatRefs.has(m) ? `<a href="${href({ view: 'project', ref: m })}">${m}</a>` : m));
-const chatSrc = `<div class="csrc">المصدر: بيانات اللوحة حتى ${esc(when(D.generatedAt))} · المشاريع السرية غير مشمولة</div>`;
-// The bubbles of a conversation (newest last), each answer with its project link when it names exactly one project.
-function chatBubbles(messages) {
+// The data the assistant answers from, said once in the chat's header (not under every answer).
+const chatSrcText = `من بيانات اللوحة حتى ${when(D.generatedAt)} · المشاريع السرية غير مشمولة`;
+let CHAT_ACTION = '';
+try { CHAT_ACTION = String($('Check login').first().json.chatAction || ''); } catch (e) { CHAT_ACTION = ''; }
+const THUMB_UP = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M7 10v11H3V10zM7 10l4-8a3 3 0 0 1 3 3v4h6a2 2 0 0 1 2 2.3l-1.4 8A2 2 0 0 1 18.6 21H7"/></svg>';
+const THUMB_DOWN = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true" style="transform:rotate(180deg)"><path d="M7 10v11H3V10zM7 10l4-8a3 3 0 0 1 3 3v4h6a2 2 0 0 1 2 2.3l-1.4 8A2 2 0 0 1 18.6 21H7"/></svg>';
+// The bubbles of a conversation (newest last). Each answer: its project link when it names exactly one project and
+// 👍/👎 (for the agent quality tracker); a failed one: «إعادة المحاولة»; the latest answer: its follow-up questions.
+// ctx: { cur, action, extra } — the conversation, where its forms post, and hidden fields to keep (the panel's size).
+function chatBubbles(messages, ctx = {}) {
   const bubble = (who, html, extra) => `<div class="cm ${who}"><div>${html}${extra || ''}</div></div>`;
   const out = [bubble('bot', 'مرحباً، أنا المساعد الذكي لمتتبع المشاريع. اسألني عن حالة أي مشروع برقم المرجع أو بالعنوان أو بالجهة.')];
-  for (const t of messages) {
+  const cur = ctx.cur;
+  const base = (extra) => `<input type="hidden" name="csrf" value="${esc(CSRF)}">${cur ? `<input type="hidden" name="conv" value="${cur.id}">` : ''}${ctx.extra || ''}${extra || ''}`;
+  messages.forEach((t, i) => {
+    const last = i === messages.length - 1;
     out.push(bubble('me', esc(t.q)));
+    if (t.failed) {
+      const retry = cur && t.id ? `<form method="post" action="${ctx.action}" class="cretry">${chatHidden(cur, true)}${ctx.extra || ''}<input type="hidden" name="retry" value="${t.id}"><button name="ask" value="${esc(t.q)}">إعادة المحاولة</button></form>` : '';
+      out.push(bubble('bot fail', chatLink(t.a), retry));
+      return;
+    }
     const found = [...new Set((String(t.a).match(/[؀-ۿA-Za-z]{1,3}-\d{4}-\d{3,5}/g) || []).filter((r) => chatRefs.has(r)))];
-    out.push(bubble(t.failed ? 'bot fail' : 'bot', chatLink(t.a), t.failed ? '' : (found.length === 1 ? `<div style="margin-top:6px"><a class="cgo" href="${href({ view: 'project', ref: found[0] })}">فتح صفحة المشروع ‹</a></div>` : '') + chatSrc));
-  }
+    const go = found.length === 1 ? `<a class="cgo" href="${href({ view: 'project', ref: found[0] })}">فتح صفحة المشروع ‹</a>` : '';
+    const rate = cur && t.id ? `<form method="post" action="${ctx.action}" class="crate" aria-label="هل كانت الإجابة مفيدة؟">${base(`<input type="hidden" name="chat_action" value="rate"><input type="hidden" name="message" value="${t.id}">`)}<button name="rating" value="${t.rating === 1 ? 0 : 1}" aria-pressed="${t.rating === 1}" title="إجابة مفيدة">${THUMB_UP}<span class="sr">إجابة مفيدة</span></button><button name="rating" value="${t.rating === -1 ? 0 : -1}" aria-pressed="${t.rating === -1}" title="إجابة غير مفيدة">${THUMB_DOWN}<span class="sr">إجابة غير مفيدة</span></button>${t.rating ? `<span class="small">${t.rating === 1 ? 'شكراً لتقييمك' : 'شكراً، سنحسّن الإجابات'}</span>` : ''}</form>` : '';
+    const follow = last && cur && (t.suggestions || []).length ? `<form method="post" action="${ctx.action}" class="cfollow" aria-label="أسئلة متابعة مقترحة">${chatHidden(cur, true)}${ctx.extra || ''}${t.suggestions.map((q) => `<button name="ask" value="${esc(q)}">${esc(q)}</button>`).join('')}</form>` : '';
+    out.push(bubble('bot', chatLink(t.a), (go || rate ? `<div class="cact">${go}${rate}</div>` : '') + follow));
+  });
   return out;
 }
 // Hidden fields of a question: the conversation it continues and its last turns for the model's context.
@@ -171,21 +189,24 @@ const chatSuggestions = () => {
 // the same page; «Ask DeepSeek» answers from the dashboard data only (no confidential projects). The panel continues
 // the conversation it started; every conversation is also on the «المحادثات» page.
 function chatPanel() {
-  const asked = !!(CHAT_PREP && CHAT_PREP.asked);
-  // The panel shows the conversation just continued; a page opened by a link starts a new one.
+  const req0 = $('Login settings').first().json;
+  const fromPanel = String((typeof req0.body === 'object' && req0.body && req0.body.from) || '') === 'panel';
+  const asked = !!(CHAT_PREP && CHAT_PREP.asked) || (CHAT_ACTION === 'rate' && fromPanel);
+  // The panel shows the conversation just continued (or rated); a page opened by a link starts a new one.
   const cur = asked ? CHAT.current : null;
-  const msgs = chatBubbles(cur ? cur.messages || [] : []);
   const keep = Object.fromEntries(Object.entries(Q).filter(([k]) => !['logout', 'ask'].includes(k)));
   const action = href(keep);
   const hidden = chatHidden(cur);
   const { first, list: sugg } = chatSuggestions();
   const big = !!(CHAT_PREP && CHAT_PREP.big);
+  const extra = `<input type="hidden" name="from" value="panel">${big ? '<input type="hidden" name="big" value="1">' : ''}`;
+  const msgs = chatBubbles(cur ? cur.messages || [] : [], { cur, action, extra });
   return `<details class="chat"${asked ? ' open' : ''}><summary aria-label="المساعد الذكي"><span class="cbtn"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M4 5h16v11H9l-5 4z"/></svg>اسأل عن مشروع</span><span class="cx" aria-hidden="true">×</span></summary>
-  <section class="cpanel" aria-label="المساعد الذكي"><header><div class="ct">${esc(cur ? cur.title : 'اسأل عن أي مشروع')}</div><div class="cs">يجيب من بيانات هذه اللوحة فقط · <a href="${href({ view: 'chat', conv: cur ? cur.id : '' })}" style="color:#fff">كل المحادثات</a></div>
+  <section class="cpanel" aria-label="المساعد الذكي"><header><div class="ct">${esc(cur ? cur.title : 'اسأل عن أي مشروع')}</div><div class="cs" title="${esc(chatSrcText)}">من بيانات اللوحة فقط · <a href="${href({ view: 'chat', conv: cur ? cur.id : '' })}" style="color:#fff">كل المحادثات</a></div>
     <label for="cbig" class="cbig" title="تكبير المحادثة أو تصغيرها"><span class="on-small"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M14 4h6v6M10 20H4v-6M20 4l-7 7M4 20l7-7"/></svg><span class="sr">تكبير المحادثة</span></span><span class="on-big"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M20 10h-6V4M4 14h6v6M14 10l7-7M10 14l-7 7"/></svg><span class="sr">تصغير المحادثة</span></span></label></header>
-    <div class="cmsgs">${msgs.reverse().join('')}</div>
-    <form class="csugg" method="post" action="${action}">${hidden}${big ? '<input type="hidden" name="big" value="1">' : ''}${sugg.map((q) => `<button name="ask" value="${esc(q)}">${esc(q)}</button>`).join('')}</form>
-    <form class="cform" method="post" action="${action}">${hidden}<input type="checkbox" id="cbig" name="big" value="1" class="cbig-t"${big ? ' checked' : ''}><label><span class="sr">سؤالك</span><input name="ask" required maxlength="500" autocomplete="off" placeholder="مثال: ${esc(first ? `ما حالة ${first.ref}؟` : 'ما المشاريع المتأخرة؟')}"${asked ? ' autofocus' : ''}></label><button type="submit">إرسال</button></form>
+    <div class="cmsgs" aria-live="polite">${msgs.reverse().join('')}</div>
+    ${cur ? '' : `<form class="csugg" method="post" action="${action}">${hidden}${extra}${sugg.map((q) => `<button name="ask" value="${esc(q)}">${esc(q)}</button>`).join('')}</form>`}
+    <form class="cform" method="post" action="${action}">${hidden}<input type="hidden" name="from" value="panel"><input type="checkbox" id="cbig" name="big" value="1" class="cbig-t"${big ? ' checked' : ''}><label><span class="sr">سؤالك</span><input name="ask" required maxlength="500" autocomplete="off" placeholder="مثال: ${esc(first ? `ما حالة ${first.ref}؟` : 'ما المشاريع المتأخرة؟')}"${asked ? ' autofocus' : ''}></label><button type="submit">إرسال</button></form>
     ${cur ? `<form method="get" action="?" class="cnew">${Object.entries(keep).map(([k, v]) => `<input type="hidden" name="${esc(k)}" value="${esc(v)}">`).join('')}<button>محادثة جديدة</button></form>` : ''}
   </section></details>`;
 }
@@ -210,16 +231,19 @@ function chatView() {
   const hidden = chatHidden(cur);
   const { first, list: sugg } = chatSuggestions();
   const asking = cur && String(Q.del || '') === '1';
+  const msgs = chatBubbles(cur ? cur.messages || [] : [], { cur, action, extra: '' });
   const confirmDel = asking ? `<div class="cvconfirm" role="alert"><strong>حذف «${esc(cur.title)}» نهائياً؟</strong> <span class="small">لا يمكن التراجع عن الحذف.</span>
       <form method="post" action="${href({ view: 'chat' })}"><input type="hidden" name="csrf" value="${esc(CSRF)}"><input type="hidden" name="conv" value="${cur.id}"><input type="hidden" name="chat_action" value="delete"><button class="btn danger" autofocus>نعم، احذف</button></form>
       <a class="btn" href="${href({ view: 'chat', conv: cur.id })}">إلغاء</a></div>` : '';
-  const manage = cur ? `${confirmDel}<details class="more cvmanage"><summary>إعادة التسمية</summary>
-      <form method="post" action="${action}" class="frow" style="margin-top:6px"><input type="hidden" name="csrf" value="${esc(CSRF)}"><input type="hidden" name="conv" value="${cur.id}"><input type="hidden" name="chat_action" value="rename">
-        <label style="flex:2 1 220px">الاسم<input name="title" maxlength="80" required value="${esc(cur.title)}"></label><div class="actions"><button class="btn primary">حفظ الاسم</button></div></form>
-      <p class="small" style="margin:6px 0 0">${cur.titleSource === 'USER' ? 'سمّيتها بنفسك، فلن يتغير الاسم تلقائياً.' : 'سُمّيت تلقائياً من موضوعها.'}</p></details>` : '';
-  const main = `<section class="card cvmain" aria-label="${esc(cur ? cur.title : 'محادثة جديدة')}"><div class="row" style="align-items:flex-start;gap:12px"><div><h2 class="h2">${esc(cur ? cur.title : 'محادثة جديدة')}</h2>
-      <p class="sub">يجيب من بيانات هذه اللوحة فقط، للاطلاع دون تعديل · المشاريع السرية غير مشمولة</p></div>${cur && !asking ? `<a class="btn danger cvdelbtn" href="${href({ view: 'chat', conv: cur.id, del: 1 })}">${TRASH}<span>حذف المحادثة</span></a>` : ''}</div>${manage}
-    <div class="cmsgs cvmsgs">${chatBubbles(cur ? cur.messages || [] : []).reverse().join('')}</div>
+  // ⋯ menu: rename and delete, out of the way of the conversation.
+  const manage = cur ? `<details class="cvmenu"><summary title="خيارات المحادثة"><svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></svg><span class="sr">خيارات المحادثة</span></summary>
+      <div class="cvmenu-box"><form method="post" action="${action}"><input type="hidden" name="csrf" value="${esc(CSRF)}"><input type="hidden" name="conv" value="${cur.id}"><input type="hidden" name="chat_action" value="rename">
+        <label>إعادة التسمية<input name="title" maxlength="80" required value="${esc(cur.title)}"></label><button class="btn primary">حفظ الاسم</button></form>
+      <p class="small">${cur.titleSource === 'USER' ? 'سمّيتها بنفسك، فلن يتغير الاسم تلقائياً.' : 'سُمّيت تلقائياً من موضوعها.'}</p>
+      <a class="btn danger" href="${href({ view: 'chat', conv: cur.id, del: 1 })}">${TRASH}<span>حذف المحادثة</span></a></div></details>` : '';
+  const main = `<section class="card cvmain" aria-label="${esc(cur ? cur.title : 'محادثة جديدة')}"><div class="cvhead"><div class="cvhead-t"><h2 class="h2">${esc(cur ? cur.title : 'محادثة جديدة')}</h2>
+      <p class="sub">للاطلاع دون تعديل · ${esc(chatSrcText)}</p></div>${manage}</div>${confirmDel}
+    <div class="cmsgs cvmsgs" aria-live="polite">${msgs.reverse().join('')}</div>
     ${cur ? '' : `<form class="csugg" method="post" action="${action}">${hidden}${sugg.map((q) => `<button name="ask" value="${esc(q)}">${esc(q)}</button>`).join('')}</form>`}
     <form class="cform" method="post" action="${action}">${hidden}<label><span class="sr">سؤالك</span><input name="ask" required maxlength="500" autocomplete="off" placeholder="مثال: ${esc(first ? `ما حالة ${first.ref}؟` : 'ما المشاريع المتأخرة؟')}"${CHAT_PREP && CHAT_PREP.asked ? ' autofocus' : ''}></label><button type="submit">إرسال</button></form></section>`;
   return page('المحادثات', `<div class="head"><div><h1>المحادثات</h1><p class="sub">أسئلتك للمساعد الذكي وإجاباته، محفوظة ${CHAT.retentionDays || 30} يوماً من آخر رسالة</p></div></div><div class="cvwrap">${side}${main}</div>`);
@@ -241,6 +265,16 @@ const nav = `<nav class="nav" aria-label="القائمة الرئيسية"><div 
   <div class="who"><div class="wn">${esc(USER)}</div><a href="?logout=1">تسجيل الخروج</a></div>
 </div></nav>`;
 
+// Progressive enhancement (the page works without it): when a question is sent, show it at once with a
+// «جارٍ التفكير…» bubble and stop double sends while the model answers. n8n's page sandbox allows scripts.
+const CHAT_SCRIPT = `(function(){document.addEventListener('submit',function(e){var f=e.target,b=e.submitter;
+var box=f.closest('.cpanel,.cvmain');if(!box)return;if(box.classList.contains('busy')){e.preventDefault();return;}
+var q=b&&b.name==='ask'?b.value:(f.elements.ask&&f.elements.ask.value)||'';box.classList.add('busy');
+if(!q.trim())return;var m=box.querySelector('.cmsgs');if(!m)return;
+var me=document.createElement('div');me.className='cm me';var d=document.createElement('div');d.textContent=q;me.appendChild(d);
+var t=document.createElement('div');t.className='cm bot typing';t.setAttribute('role','status');t.innerHTML='<div>جارٍ التفكير<span class="dots" aria-hidden="true"><i></i><i></i><i></i></span></div>';
+var s=box.querySelector('.csugg');if(s)s.remove();m.prepend(me);m.prepend(t);m.scrollTop=0;});
+window.addEventListener('pageshow',function(){document.querySelectorAll('.busy').forEach(function(x){x.classList.remove('busy')});});})();`;
 const page = (title, body) => `<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${esc(title)} · لوحة متابعة المشاريع التشريعية</title>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&display=swap">
@@ -383,16 +417,38 @@ details.chat[open] .cx{display:flex;width:40px;height:40px;align-items:center;ju
 .cvrow{display:flex;align-items:stretch;gap:2px}.cvrow>.cvi{flex:1;min-width:0}
 .cvdel{display:flex;align-items:center;justify-content:center;width:36px;border-radius:10px;color:var(--muted);flex:none}
 .cvdel:hover,.cvdel:focus-visible{background:#FDF0EE;color:#B3261E}
-.cvdelbtn{margin-inline-start:auto;display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
 .cvconfirm{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin:14px 20px 0;padding:12px 14px;border:1px solid #E8B4B0;background:#FDF5F4;border-radius:10px}
 .cvconfirm form{margin:0}
 .cvg{font-size:12.5px;color:var(--muted);font-weight:600;margin:12px 4px 2px}
 .cvi{display:flex;flex-direction:column;gap:2px;padding:10px 12px;border-radius:10px;text-decoration:none;color:var(--ink);min-height:44px}
 .cvi:hover{background:#F7F5F1}.cvi.on{background:#E2E8EE}.cvt{font-size:14.5px;font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.cvmain{display:flex;flex-direction:column;min-height:calc(100vh - 140px);padding:0;overflow:hidden}.cvmain>.row,.cvmain>.cvmanage{padding:16px 20px 0}.cvmain>.row{flex-wrap:wrap}
-.cvmsgs{flex:1;max-height:none;min-height:320px;border-top:1px solid var(--line);margin-top:12px}
+.cvmain{display:flex;flex-direction:column;height:calc(100vh - 140px);min-height:520px;padding:0;overflow:hidden}.cvhead{display:flex;align-items:flex-start;gap:12px;padding:16px 20px 0}.cvhead-t{flex:1;min-width:0}.cvhead .sub{margin:2px 0 0}
+.cvmenu{position:relative;flex:none}.cvmenu>summary{list-style:none;cursor:pointer;width:40px;height:40px;display:flex;align-items:center;justify-content:center;border-radius:10px;color:var(--muted)}
+.cvmenu>summary::-webkit-details-marker{display:none}.cvmenu>summary:hover,.cvmenu[open]>summary{background:#F1EEE8;color:var(--ink)}
+.cvmenu>summary:focus-visible{outline:2px solid var(--navy);outline-offset:2px}
+.cvmenu-box{position:absolute;inset-inline-end:0;top:44px;z-index:5;width:min(300px,calc(100vw - 48px));background:#fff;border:1px solid var(--line);border-radius:12px;box-shadow:0 10px 28px rgba(19,34,46,.16);padding:14px;display:flex;flex-direction:column;gap:10px}
+.cvmenu-box form{display:flex;flex-direction:column;gap:8px;margin:0}.cvmenu-box label{display:flex;flex-direction:column;gap:4px;font-size:13px}
+.cvmenu-box .btn{justify-content:center;display:inline-flex;align-items:center;gap:6px}.cvmenu-box p{margin:0}
+.cvmsgs{flex:1 1 auto;max-height:none;min-height:0;overflow-y:auto;border-top:1px solid var(--line);margin-top:12px}
 .cm.bot.fail>div{border-color:#E8B4B0;background:#FDF5F4}
-@media (max-width:860px){.cvwrap{grid-template-columns:1fr}.cvlist{position:static;max-height:none}.cvscroll{max-height:45vh}.cvmain{min-height:70vh;order:-1}}
+/* Answer actions: project link, 👍/👎, retry, follow-up questions, «جارٍ التفكير…» */
+.cact{display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px;margin-top:8px;white-space:normal}
+.crate{display:inline-flex;align-items:center;gap:2px;margin:0;margin-inline-start:auto}
+.crate button{border:none;background:none;color:var(--muted);width:32px;height:32px;border-radius:8px;display:inline-flex;align-items:center;justify-content:center;cursor:pointer}
+.crate button:hover{background:#F1EEE8;color:var(--ink)}.crate button[aria-pressed="true"]{color:var(--navy);background:#E2E8EE}
+.crate button:focus-visible,.cretry button:focus-visible,.cfollow button:focus-visible{outline:2px solid var(--navy);outline-offset:2px}
+.crate .small{margin-inline-start:4px}
+.cretry{margin:8px 0 0}.cretry button{border:1px solid #D9A9A4;background:#fff;color:#A3261F;border-radius:8px;padding:6px 12px;font:inherit;font-size:13px;min-height:36px;cursor:pointer}
+.cfollow{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0 0;padding-top:10px;border-top:1px dashed var(--line);white-space:normal}
+.cfollow button{border:1px solid #CFC9BA;background:#F7F5F1;border-radius:999px;padding:5px 12px;font:inherit;font-size:13px;color:var(--navy);cursor:pointer;min-height:34px;text-align:start}
+.cfollow button:hover,.csugg button:hover{background:#E2E8EE}
+.cm.typing>div{color:var(--muted)}.cm.typing .dots{display:inline-flex;gap:4px;margin-inline-start:6px;vertical-align:middle}
+.cm.typing .dots i{width:6px;height:6px;border-radius:50%;background:currentColor;animation:cdot 1.2s infinite ease-in-out}
+.cm.typing .dots i:nth-child(2){animation-delay:.15s}.cm.typing .dots i:nth-child(3){animation-delay:.3s}
+@keyframes cdot{0%,80%,100%{opacity:.25;transform:translateY(0)}40%{opacity:1;transform:translateY(-3px)}}
+@media (prefers-reduced-motion:reduce){.cm.typing .dots i{animation:none;opacity:.6}}
+.busy button,.busy input{pointer-events:none}.busy .cform button{opacity:.6}
+@media (max-width:860px){.cvwrap{grid-template-columns:1fr}.cvlist{position:static;max-height:none}.cvscroll{max-height:45vh}.cvmain{height:auto;min-height:70vh;order:-1}.cvmsgs{max-height:60vh}}
 /* Request kind help */
 .khelp{margin-top:10px;font-size:13.5px;color:#424242}.khelp>summary{cursor:pointer;color:var(--navy);font-weight:500;min-height:32px;display:flex;align-items:center}
 .khelp dl{margin:6px 0 0;display:grid;gap:4px}.khelp dt{font-weight:600;color:var(--ink)}.khelp dd{margin:0 0 6px}.khelp p{margin:4px 0 0}
@@ -447,7 +503,7 @@ tr.off td{color:var(--muted)}
   .tbl{max-height:none}
   table.cards td{display:block;border:none;padding:2px 4px}table.cards td[data-l]::before{content:attr(data-l) ": ";color:var(--muted);font-size:12.5px}
 }
-</style></head><body><div class="shell">${nav}<main>${body}</main></div>${VIEW === 'chat' ? '' : chatPanel()}</body></html>`;
+</style></head><body><div class="shell">${nav}<main>${body}</main></div>${VIEW === 'chat' ? '' : chatPanel()}<script>${CHAT_SCRIPT}</script></body></html>`;
 
 // ---------- Landing page (لوحة المتابعة) ----------
 function mainView() {

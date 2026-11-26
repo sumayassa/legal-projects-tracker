@@ -407,6 +407,11 @@ model ChatMessage {
   answer         String
   /// The assistant did not answer in time; kept so the question is not lost, left out of the model's context.
   failed         Boolean          @default(false)
+  /// 👍 (1) or 👎 (-1) from the person who asked; feeds the agent quality tracker. Null: not rated.
+  rating         Int?             @db.SmallInt
+  ratedAt        DateTime?
+  /// Up to three follow-up questions the assistant suggested with this answer.
+  suggestions    Json?
   createdAt      DateTime         @default(now())
 
   @@index([conversationId, id])

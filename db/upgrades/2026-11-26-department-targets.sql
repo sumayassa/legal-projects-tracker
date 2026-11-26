@@ -148,6 +148,10 @@ DO $$ BEGIN
     ALTER TABLE "ChatMessage" ADD CONSTRAINT "ChatMessage_conversationId_fkey" FOREIGN KEY ("conversationId") REFERENCES "ChatConversation"("id") ON DELETE CASCADE ON UPDATE CASCADE;
   END IF;
 END $$;
+-- Chat answers: 👍/👎 rating (agent quality tracker) and suggested follow-up questions.
+ALTER TABLE "ChatMessage" ADD COLUMN IF NOT EXISTS "rating" SMALLINT;
+ALTER TABLE "ChatMessage" ADD COLUMN IF NOT EXISTS "ratedAt" TIMESTAMP(3);
+ALTER TABLE "ChatMessage" ADD COLUMN IF NOT EXISTS "suggestions" JSONB;
 -- The request kind is now about what is asked (study vs opinion / documents): old wording rules out, new ones in.
 
 DELETE FROM "ClassificationRule" WHERE target = 'NATURE' AND phrase IN ('تشكيل مجلس إدارة', 'إعادة تشكيل مجلس إدارة', 'تشكيل مجلس أمناء', 'تشكيل مجلس الأمناء', 'إعادة تشكيل مجلس أمناء', 'إعادة تشكيل مجلس الأمناء', 'تشكيل لجنة', 'تعيين', 'بتعيين', 'إعفاء', 'ندب', 'تسمية ممثل', 'ترقية', 'اعتماد دليل', 'تنظيم إجراءات', 'اعتماد لائحة', 'اعتماد سياسة', 'اعتماد إجراءات', 'الرسوم', 'احتساب', 'تحصيل', 'تفويض الصلاحيات', 'تفويض صلاحيات', 'تعديل بعض أحكام', 'بشأن تنظيم');
@@ -197,7 +201,7 @@ DO $$ BEGIN
   IF to_regclass('"_prisma_migrations"') IS NOT NULL THEN
     INSERT INTO "_prisma_migrations" (id, checksum, finished_at, migration_name, started_at, applied_steps_count)
     SELECT gen_random_uuid()::text, 'n8n-upgrade-2026-11-26', now(), m, now(), 1
-    FROM unnest(ARRAY['20261126060000_department_targets', '20261126080000_chat_history', '20261126100000_chat_owner']) m
+    FROM unnest(ARRAY['20261126060000_department_targets', '20261126080000_chat_history', '20261126100000_chat_owner', '20261126120000_chat_feedback']) m
     WHERE NOT EXISTS (SELECT 1 FROM "_prisma_migrations" WHERE migration_name = m);
   END IF;
 END $$;
@@ -901,6 +905,9 @@ DECLARE
   v_action text := COALESCE(p->>'action', 'view');
   v_conv int; v_title text := NULLIF(left(btrim(regexp_replace(COALESCE(p->>'title', ''), '\s+', ' ', 'g')), 80), '');
   v_q text := NULLIF(btrim(COALESCE(p->>'question', '')), '');
+  v_msg int := CASE WHEN COALESCE(p->>'message', '') ~ '^\d{1,9}$' THEN (p->>'message')::int END;
+  v_retry int := CASE WHEN COALESCE(p->>'retry', '') ~ '^\d{1,9}$' THEN (p->>'retry')::int END;
+  v_sugg jsonb;
 BEGIN
   DELETE FROM "ChatConversation" WHERE "updatedAt" < now() - interval '30 days';
   IF v_owner IS NULL THEN RETURN jsonb_build_object('retentionDays', 30, 'current', NULL, 'conversations', '[]'::jsonb); END IF;
@@ -915,11 +922,21 @@ BEGIN
       -- A conversation still named after its first question gets the assistant's title once one comes.
       UPDATE "ChatConversation" SET title = v_title, "titleSource" = 'MODEL' WHERE id = v_conv AND "titleSource" = 'QUESTION';
     END IF;
-    INSERT INTO "ChatMessage" ("conversationId", question, answer, failed)
-    VALUES (v_conv, left(v_q, 500), left(COALESCE(p->>'answer', ''), 8000), COALESCE((p->>'failed')::boolean, false));
+    -- «إعادة المحاولة»: the failed answer being retried is replaced by this one.
+    IF v_retry IS NOT NULL THEN DELETE FROM "ChatMessage" WHERE id = v_retry AND "conversationId" = v_conv AND failed; END IF;
+    -- Up to three suggested follow-up questions, each 3 to 120 characters.
+    SELECT jsonb_agg(x) INTO v_sugg FROM (
+      SELECT left(btrim(x), 120) AS x FROM jsonb_array_elements_text(CASE WHEN jsonb_typeof(p->'suggestions') = 'array' THEN p->'suggestions' ELSE '[]'::jsonb END) x
+      WHERE length(btrim(x)) >= 3 LIMIT 3) s;
+    INSERT INTO "ChatMessage" ("conversationId", question, answer, failed, suggestions)
+    VALUES (v_conv, left(v_q, 500), left(COALESCE(p->>'answer', ''), 8000), COALESCE((p->>'failed')::boolean, false), v_sugg);
     UPDATE "ChatConversation" SET "updatedAt" = now() WHERE id = v_conv;
   ELSIF v_action = 'rename' AND v_conv IS NOT NULL AND v_title IS NOT NULL THEN
     UPDATE "ChatConversation" SET title = v_title, "titleSource" = 'USER' WHERE id = v_conv;
+  ELSIF v_action = 'rate' AND v_conv IS NOT NULL AND v_msg IS NOT NULL THEN
+    -- 👍 1, 👎 -1, 0 clears; only answers that were given (not failed ones) can be rated.
+    UPDATE "ChatMessage" SET rating = NULLIF(CASE WHEN p->>'rating' IN ('1', '-1') THEN (p->>'rating')::int ELSE 0 END, 0), "ratedAt" = now()
+     WHERE id = v_msg AND "conversationId" = v_conv AND NOT failed;
   ELSIF v_action = 'delete' AND v_conv IS NOT NULL THEN
     DELETE FROM "ChatConversation" WHERE id = v_conv;
     v_conv := NULL;
@@ -930,7 +947,7 @@ BEGIN
   RETURN jsonb_build_object(
     'retentionDays', 30,
     'current', (SELECT jsonb_build_object('id', c.id, 'title', c.title, 'titleSource', c."titleSource", 'updatedAt', c."updatedAt" AT TIME ZONE current_setting('TimeZone'),
-                  'messages', COALESCE((SELECT jsonb_agg(jsonb_build_object('q', m.question, 'a', m.answer, 'failed', m.failed, 'at', m."createdAt" AT TIME ZONE current_setting('TimeZone')) ORDER BY m.id)
+                  'messages', COALESCE((SELECT jsonb_agg(jsonb_build_object('id', m.id, 'q', m.question, 'a', m.answer, 'failed', m.failed, 'rating', m.rating, 'suggestions', COALESCE(m.suggestions, '[]'::jsonb), 'at', m."createdAt" AT TIME ZONE current_setting('TimeZone')) ORDER BY m.id)
                                         FROM "ChatMessage" m WHERE m."conversationId" = c.id), '[]'::jsonb))
                 FROM "ChatConversation" c WHERE c.id = v_conv),
     'conversations', COALESCE((SELECT jsonb_agg(jsonb_build_object('id', c.id, 'title', c.title, 'updatedAt', c."updatedAt" AT TIME ZONE current_setting('TimeZone'),

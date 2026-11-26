@@ -65,6 +65,10 @@ DO $$ BEGIN
     ALTER TABLE "ChatMessage" ADD CONSTRAINT "ChatMessage_conversationId_fkey" FOREIGN KEY ("conversationId") REFERENCES "ChatConversation"("id") ON DELETE CASCADE ON UPDATE CASCADE;
   END IF;
 END $$;
+-- Chat answers: 👍/👎 rating (agent quality tracker) and suggested follow-up questions.
+ALTER TABLE "ChatMessage" ADD COLUMN IF NOT EXISTS "rating" SMALLINT;
+ALTER TABLE "ChatMessage" ADD COLUMN IF NOT EXISTS "ratedAt" TIMESTAMP(3);
+ALTER TABLE "ChatMessage" ADD COLUMN IF NOT EXISTS "suggestions" JSONB;
 -- The request kind is now about what is asked (study vs opinion / documents): old wording rules out, new ones in.
 """, old_nature]
 for r in rules:
@@ -74,7 +78,7 @@ sql.append("""DO $$ BEGIN
   IF to_regclass('"_prisma_migrations"') IS NOT NULL THEN
     INSERT INTO "_prisma_migrations" (id, checksum, finished_at, migration_name, started_at, applied_steps_count)
     SELECT gen_random_uuid()::text, 'n8n-upgrade-2026-11-26', now(), m, now(), 1
-    FROM unnest(ARRAY['20261126060000_department_targets', '20261126080000_chat_history', '20261126100000_chat_owner']) m
+    FROM unnest(ARRAY['20261126060000_department_targets', '20261126080000_chat_history', '20261126100000_chat_owner', '20261126120000_chat_feedback']) m
     WHERE NOT EXISTS (SELECT 1 FROM "_prisma_migrations" WHERE migration_name = m);
   END IF;
 END $$;

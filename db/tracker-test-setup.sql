@@ -236,7 +236,10 @@ CREATE TABLE public."ChatMessage" (
     question text NOT NULL,
     answer text NOT NULL,
     failed boolean DEFAULT false NOT NULL,
-    "createdAt" timestamp(3) without time zone DEFAULT CURRENT_TIMESTAMP NOT NULL
+    "createdAt" timestamp(3) without time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
+    rating smallint,
+    "ratedAt" timestamp(3) without time zone,
+    suggestions jsonb
 );
 
 
@@ -1279,23 +1282,24 @@ INSERT INTO public."Status" VALUES (8, 'FINISHED', 'انتهى', 'CLOSED', 8);
 -- Data for Name: User; Type: TABLE DATA; Schema: public; Owner: -
 --
 
-INSERT INTO public."User" VALUES (1, NULL, 'agent@system.local', 'المساعد الذكي', 'ASSISTANT', true, '2026-11-26 06:27:09.616');
+INSERT INTO public."User" VALUES (1, NULL, 'agent@system.local', 'المساعد الذكي', 'ASSISTANT', true, '2026-11-26 11:24:16.866');
 
 
 --
 -- Data for Name: _prisma_migrations; Type: TABLE DATA; Schema: public; Owner: -
 --
 
-INSERT INTO public._prisma_migrations VALUES ('63ecbf06-15d0-4328-83b9-e7ba11741d79', 'efe475cfd673b24c69c372f6ccaea4ff334cbee95d11583eef807117b56381cc', '2026-11-26 06:27:08.27029+00', '20261105095210_init', NULL, NULL, '2026-11-26 06:27:08.236714+00', 1);
-INSERT INTO public._prisma_migrations VALUES ('93b8aecc-d3fd-42e5-9980-46f0316cfd8f', 'e4406aa0fa3f7b5003327dfd00dd3cccb91a0e55844532d102220f235ae0a427', '2026-11-26 06:27:08.275037+00', '20261106053011_inbound_email', NULL, NULL, '2026-11-26 06:27:08.27073+00', 1);
-INSERT INTO public._prisma_migrations VALUES ('8109ab95-37e0-4887-98f0-ae2476408687', 'fa8744cee8124c093c830d879de39870931f2e5fca34b263ba5a00e52796ee5b', '2026-11-26 06:27:08.27978+00', '20261109094455_org_units', NULL, NULL, '2026-11-26 06:27:08.275516+00', 1);
-INSERT INTO public._prisma_migrations VALUES ('3991219f-649c-4a27-9f4d-3bb69ae5ce52', '3988e535b49fec62544fc4e265c9ca8a94061fbcd892f18f1b7971ea53161075', '2026-11-26 06:27:08.282374+00', '20261109100343_sector_tree', NULL, NULL, '2026-11-26 06:27:08.280058+00', 1);
-INSERT INTO public._prisma_migrations VALUES ('c52135a8-ddcd-4dd4-ba31-d925451f5ed1', 'ff9ba4a610709ceb62608db675e5dc545cc7e0bff30fa099aff0141be48c1260', '2026-11-26 06:27:08.284163+00', '20261110080000_email_outlook_link', NULL, NULL, '2026-11-26 06:27:08.282826+00', 1);
-INSERT INTO public._prisma_migrations VALUES ('4f87ad98-0d73-4ef5-808f-627b0878c659', '02132717dd480fe48c5400f6c9ed972d4d1dd8ad576bd3b67b723793193d102b', '2026-11-26 06:27:08.286354+00', '20261111060000_team_assignment', NULL, NULL, '2026-11-26 06:27:08.284561+00', 1);
-INSERT INTO public._prisma_migrations VALUES ('9ce64b57-a20a-483e-a70c-7fed3e1fcd14', '7c21c04b98d9f97e6526c9367500d1c6e383bfa10b051869de7d23e9c20f5389', '2026-11-26 06:27:08.294103+00', '20261124060000_email_reading', NULL, NULL, '2026-11-26 06:27:08.286675+00', 1);
-INSERT INTO public._prisma_migrations VALUES ('bf3cdabe-a94d-4f6f-b3c9-f8ee6176b412', 'c8db814c784aa772de5e47502c808c15a293c7504c8ffbafe41bdc64b0d466a2', '2026-11-26 06:27:08.298492+00', '20261126060000_department_targets', NULL, NULL, '2026-11-26 06:27:08.294394+00', 1);
-INSERT INTO public._prisma_migrations VALUES ('8fa7fac1-5dc3-40b9-974d-75ccea7e7a9a', '04a15c2b99cebf1816f7edb208b5f226ca65e379690b182291a91940630ca378', '2026-11-26 06:27:08.303966+00', '20261126080000_chat_history', NULL, NULL, '2026-11-26 06:27:08.298775+00', 1);
-INSERT INTO public._prisma_migrations VALUES ('6db7e417-470f-44ca-9d53-15a85e066b15', '15da7fe968572b3a85b444a1bc811180584d9a9c6634e4f6be1ba2e992d87e5f', '2026-11-26 06:27:08.306668+00', '20261126100000_chat_owner', NULL, NULL, '2026-11-26 06:27:08.304301+00', 1);
+INSERT INTO public._prisma_migrations VALUES ('d1d756d6-9ae2-425e-bd8f-334b399a1297', 'efe475cfd673b24c69c372f6ccaea4ff334cbee95d11583eef807117b56381cc', '2026-11-26 11:24:15.238098+00', '20261105095210_init', NULL, NULL, '2026-11-26 11:24:15.155259+00', 1);
+INSERT INTO public._prisma_migrations VALUES ('9a668b8e-84cd-4ab7-9aa7-880b6bcfe12a', 'e4406aa0fa3f7b5003327dfd00dd3cccb91a0e55844532d102220f235ae0a427', '2026-11-26 11:24:15.248449+00', '20261106053011_inbound_email', NULL, NULL, '2026-11-26 11:24:15.239144+00', 1);
+INSERT INTO public._prisma_migrations VALUES ('edd04f0e-0299-4f4b-bd35-05c324547f22', 'fa8744cee8124c093c830d879de39870931f2e5fca34b263ba5a00e52796ee5b', '2026-11-26 11:24:15.261343+00', '20261109094455_org_units', NULL, NULL, '2026-11-26 11:24:15.249108+00', 1);
+INSERT INTO public._prisma_migrations VALUES ('7afbde52-2ca6-434c-a716-e6f4a205b21e', '3988e535b49fec62544fc4e265c9ca8a94061fbcd892f18f1b7971ea53161075', '2026-11-26 11:24:15.280007+00', '20261109100343_sector_tree', NULL, NULL, '2026-11-26 11:24:15.264321+00', 1);
+INSERT INTO public._prisma_migrations VALUES ('95ebe586-7217-4f3a-94d9-5e9df39971d2', 'ff9ba4a610709ceb62608db675e5dc545cc7e0bff30fa099aff0141be48c1260', '2026-11-26 11:24:15.285432+00', '20261110080000_email_outlook_link', NULL, NULL, '2026-11-26 11:24:15.282022+00', 1);
+INSERT INTO public._prisma_migrations VALUES ('1a622397-b52a-4f5d-8fa8-0ab099eca80d', '02132717dd480fe48c5400f6c9ed972d4d1dd8ad576bd3b67b723793193d102b', '2026-11-26 11:24:15.291987+00', '20261111060000_team_assignment', NULL, NULL, '2026-11-26 11:24:15.286697+00', 1);
+INSERT INTO public._prisma_migrations VALUES ('caaba14f-26ea-44d6-bc0c-0002cdd527dd', '7c21c04b98d9f97e6526c9367500d1c6e383bfa10b051869de7d23e9c20f5389', '2026-11-26 11:24:15.306533+00', '20261124060000_email_reading', NULL, NULL, '2026-11-26 11:24:15.293273+00', 1);
+INSERT INTO public._prisma_migrations VALUES ('64abf630-48e6-4d37-a451-8286042b45da', 'c8db814c784aa772de5e47502c808c15a293c7504c8ffbafe41bdc64b0d466a2', '2026-11-26 11:24:15.31773+00', '20261126060000_department_targets', NULL, NULL, '2026-11-26 11:24:15.307456+00', 1);
+INSERT INTO public._prisma_migrations VALUES ('6cb3300d-6588-4fe8-8c0e-fbb7a4ae03c1', '04a15c2b99cebf1816f7edb208b5f226ca65e379690b182291a91940630ca378', '2026-11-26 11:24:15.333217+00', '20261126080000_chat_history', NULL, NULL, '2026-11-26 11:24:15.318624+00', 1);
+INSERT INTO public._prisma_migrations VALUES ('cd9fc9cb-a30d-4bc8-bad3-7e6145e94ce2', '15da7fe968572b3a85b444a1bc811180584d9a9c6634e4f6be1ba2e992d87e5f', '2026-11-26 11:24:15.340417+00', '20261126100000_chat_owner', NULL, NULL, '2026-11-26 11:24:15.334802+00', 1);
+INSERT INTO public._prisma_migrations VALUES ('b58bf820-cd7b-49d7-ba95-08f616088a11', '50d86b1a732dd37fbb5b7a34a611677c252ed8f63603658d1a666a7f9f5b9fe2', '2026-11-26 11:24:15.343982+00', '20261126120000_chat_feedback', NULL, NULL, '2026-11-26 11:24:15.341314+00', 1);
 
 
 --
@@ -2730,6 +2734,9 @@ DECLARE
   v_action text := COALESCE(p->>'action', 'view');
   v_conv int; v_title text := NULLIF(left(btrim(regexp_replace(COALESCE(p->>'title', ''), '\s+', ' ', 'g')), 80), '');
   v_q text := NULLIF(btrim(COALESCE(p->>'question', '')), '');
+  v_msg int := CASE WHEN COALESCE(p->>'message', '') ~ '^\d{1,9}$' THEN (p->>'message')::int END;
+  v_retry int := CASE WHEN COALESCE(p->>'retry', '') ~ '^\d{1,9}$' THEN (p->>'retry')::int END;
+  v_sugg jsonb;
 BEGIN
   DELETE FROM "ChatConversation" WHERE "updatedAt" < now() - interval '30 days';
   IF v_owner IS NULL THEN RETURN jsonb_build_object('retentionDays', 30, 'current', NULL, 'conversations', '[]'::jsonb); END IF;
@@ -2744,11 +2751,21 @@ BEGIN
       -- A conversation still named after its first question gets the assistant's title once one comes.
       UPDATE "ChatConversation" SET title = v_title, "titleSource" = 'MODEL' WHERE id = v_conv AND "titleSource" = 'QUESTION';
     END IF;
-    INSERT INTO "ChatMessage" ("conversationId", question, answer, failed)
-    VALUES (v_conv, left(v_q, 500), left(COALESCE(p->>'answer', ''), 8000), COALESCE((p->>'failed')::boolean, false));
+    -- «إعادة المحاولة»: the failed answer being retried is replaced by this one.
+    IF v_retry IS NOT NULL THEN DELETE FROM "ChatMessage" WHERE id = v_retry AND "conversationId" = v_conv AND failed; END IF;
+    -- Up to three suggested follow-up questions, each 3 to 120 characters.
+    SELECT jsonb_agg(x) INTO v_sugg FROM (
+      SELECT left(btrim(x), 120) AS x FROM jsonb_array_elements_text(CASE WHEN jsonb_typeof(p->'suggestions') = 'array' THEN p->'suggestions' ELSE '[]'::jsonb END) x
+      WHERE length(btrim(x)) >= 3 LIMIT 3) s;
+    INSERT INTO "ChatMessage" ("conversationId", question, answer, failed, suggestions)
+    VALUES (v_conv, left(v_q, 500), left(COALESCE(p->>'answer', ''), 8000), COALESCE((p->>'failed')::boolean, false), v_sugg);
     UPDATE "ChatConversation" SET "updatedAt" = now() WHERE id = v_conv;
   ELSIF v_action = 'rename' AND v_conv IS NOT NULL AND v_title IS NOT NULL THEN
     UPDATE "ChatConversation" SET title = v_title, "titleSource" = 'USER' WHERE id = v_conv;
+  ELSIF v_action = 'rate' AND v_conv IS NOT NULL AND v_msg IS NOT NULL THEN
+    -- 👍 1, 👎 -1, 0 clears; only answers that were given (not failed ones) can be rated.
+    UPDATE "ChatMessage" SET rating = NULLIF(CASE WHEN p->>'rating' IN ('1', '-1') THEN (p->>'rating')::int ELSE 0 END, 0), "ratedAt" = now()
+     WHERE id = v_msg AND "conversationId" = v_conv AND NOT failed;
   ELSIF v_action = 'delete' AND v_conv IS NOT NULL THEN
     DELETE FROM "ChatConversation" WHERE id = v_conv;
     v_conv := NULL;
@@ -2759,7 +2776,7 @@ BEGIN
   RETURN jsonb_build_object(
     'retentionDays', 30,
     'current', (SELECT jsonb_build_object('id', c.id, 'title', c.title, 'titleSource', c."titleSource", 'updatedAt', c."updatedAt" AT TIME ZONE current_setting('TimeZone'),
-                  'messages', COALESCE((SELECT jsonb_agg(jsonb_build_object('q', m.question, 'a', m.answer, 'failed', m.failed, 'at', m."createdAt" AT TIME ZONE current_setting('TimeZone')) ORDER BY m.id)
+                  'messages', COALESCE((SELECT jsonb_agg(jsonb_build_object('id', m.id, 'q', m.question, 'a', m.answer, 'failed', m.failed, 'rating', m.rating, 'suggestions', COALESCE(m.suggestions, '[]'::jsonb), 'at', m."createdAt" AT TIME ZONE current_setting('TimeZone')) ORDER BY m.id)
                                         FROM "ChatMessage" m WHERE m."conversationId" = c.id), '[]'::jsonb))
                 FROM "ChatConversation" c WHERE c.id = v_conv),
     'conversations', COALESCE((SELECT jsonb_agg(jsonb_build_object('id', c.id, 'title', c.title, 'updatedAt', c."updatedAt" AT TIME ZONE current_setting('TimeZone'),
