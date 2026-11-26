@@ -17,6 +17,7 @@ sql = ["""-- Upgrade (26 Nov 2026): response-time targets per department and req
 -- * تشريعي = دراسة التشريعات (20 working days); غير تشريعي = طلب آراء تشريعية أو موافاتهم بقوانين أو مستندات (5 days).
 --   For every project type. Only إدارة التشريعات المحلية has targets for now; other departments: no target yet.
 -- * Who works on what is read from the email chain (Project.workers, ProjectMember.task).
+-- * Saved chat conversations for the dashboard's «المحادثات» page (ChatConversation, ChatMessage), kept 30 days.
 -- Includes the 24 Nov upgrade (and the 10/11 Nov changes it carries), so it works even if those were skipped.
 -- Safe to run more than once.
 """, prev, """
@@ -41,15 +42,33 @@ ON CONFLICT DO NOTHING;
 -- Who works on what, read from the emails.
 ALTER TABLE "Project" ADD COLUMN IF NOT EXISTS "workers" JSONB;
 ALTER TABLE "ProjectMember" ADD COLUMN IF NOT EXISTS "task" TEXT;
+-- Saved chat conversations («المحادثات»), kept 30 days after their last message.
+CREATE TABLE IF NOT EXISTS "ChatConversation" (
+    "id" SERIAL NOT NULL, "owner" TEXT NOT NULL, "title" TEXT NOT NULL, "titleSource" TEXT NOT NULL DEFAULT 'QUESTION',
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP, "updatedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT "ChatConversation_pkey" PRIMARY KEY ("id"));
+CREATE TABLE IF NOT EXISTS "ChatMessage" (
+    "id" SERIAL NOT NULL, "conversationId" INTEGER NOT NULL, "question" TEXT NOT NULL, "answer" TEXT NOT NULL,
+    "failed" BOOLEAN NOT NULL DEFAULT false, "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT "ChatMessage_pkey" PRIMARY KEY ("id"));
+CREATE INDEX IF NOT EXISTS "ChatConversation_owner_updatedAt_idx" ON "ChatConversation"("owner", "updatedAt");
+CREATE INDEX IF NOT EXISTS "ChatMessage_conversationId_id_idx" ON "ChatMessage"("conversationId", "id");
+DO $$ BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'ChatMessage_conversationId_fkey') THEN
+    ALTER TABLE "ChatMessage" ADD CONSTRAINT "ChatMessage_conversationId_fkey" FOREIGN KEY ("conversationId") REFERENCES "ChatConversation"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+  END IF;
+END $$;
 -- The request kind is now about what is asked (study vs opinion / documents): old wording rules out, new ones in.
 """, old_nature]
 for r in rules:
     if r["target"] == "NATURE":
         sql.append(f"INSERT INTO \"ClassificationRule\" (phrase, target, value, weight, scope, note) VALUES ({q(r['phrase'])}, {q(r['target'])}, {q(r['value'])}, {int(r['weight'])}, {q(r['scope'])}, {q(r['note'] or None)}) ON CONFLICT DO NOTHING;")
 sql.append("""DO $$ BEGIN
-  IF to_regclass('"_prisma_migrations"') IS NOT NULL AND NOT EXISTS (SELECT 1 FROM "_prisma_migrations" WHERE migration_name = '20261126060000_department_targets') THEN
+  IF to_regclass('"_prisma_migrations"') IS NOT NULL THEN
     INSERT INTO "_prisma_migrations" (id, checksum, finished_at, migration_name, started_at, applied_steps_count)
-    VALUES (gen_random_uuid()::text, 'n8n-upgrade-2026-11-26', now(), '20261126060000_department_targets', now(), 1);
+    SELECT gen_random_uuid()::text, 'n8n-upgrade-2026-11-26', now(), m, now(), 1
+    FROM unnest(ARRAY['20261126060000_department_targets', '20261126080000_chat_history']) m
+    WHERE NOT EXISTS (SELECT 1 FROM "_prisma_migrations" WHERE migration_name = m);
   END IF;
 END $$;
 """)
@@ -65,7 +84,7 @@ wf = {"name": "Legal tracker · database upgrade 26 Nov 2026 (department targets
      "type": "n8n-nodes-base.postgres", "typeVersion": 2.5, "position": [240, 300]},
     {"parameters": {"width": 560, "height": 320, "content": "## Database upgrade · 26 Nov 2026\n"
         "Response-time targets per department and request kind (إدارة التشريعات المحلية: دراسة التشريعات 20 يوم عمل، طلب رأي أو قوانين أو مستندات 5 أيام), "
-        "and who works on what, read from the emails.\n"
+        "who works on what, read from the emails, and saved chat conversations («المحادثات», kept 30 days).\n"
         "1. **Update database**: pick the tracker's Postgres credential.\n2. Click **Execute workflow** once (safe to run again).\n"
         "3. Then re-import `mailbox-test-postgres.workflow.json` and `dashboard.workflow.json`.\n\n"
         "Includes the 24 Nov upgrade (and the 10/11 Nov changes), so it works even if those were skipped. Needs a database from 9 Nov or later."},

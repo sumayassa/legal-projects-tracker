@@ -2,6 +2,7 @@
 -- * تشريعي = دراسة التشريعات (20 working days); غير تشريعي = طلب آراء تشريعية أو موافاتهم بقوانين أو مستندات (5 days).
 --   For every project type. Only إدارة التشريعات المحلية has targets for now; other departments: no target yet.
 -- * Who works on what is read from the email chain (Project.workers, ProjectMember.task).
+-- * Saved chat conversations for the dashboard's «المحادثات» page (ChatConversation, ChatMessage), kept 30 days.
 -- Includes the 24 Nov upgrade (and the 10/11 Nov changes it carries), so it works even if those were skipped.
 -- Safe to run more than once.
 
@@ -124,6 +125,22 @@ ON CONFLICT DO NOTHING;
 -- Who works on what, read from the emails.
 ALTER TABLE "Project" ADD COLUMN IF NOT EXISTS "workers" JSONB;
 ALTER TABLE "ProjectMember" ADD COLUMN IF NOT EXISTS "task" TEXT;
+-- Saved chat conversations («المحادثات»), kept 30 days after their last message.
+CREATE TABLE IF NOT EXISTS "ChatConversation" (
+    "id" SERIAL NOT NULL, "owner" TEXT NOT NULL, "title" TEXT NOT NULL, "titleSource" TEXT NOT NULL DEFAULT 'QUESTION',
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP, "updatedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT "ChatConversation_pkey" PRIMARY KEY ("id"));
+CREATE TABLE IF NOT EXISTS "ChatMessage" (
+    "id" SERIAL NOT NULL, "conversationId" INTEGER NOT NULL, "question" TEXT NOT NULL, "answer" TEXT NOT NULL,
+    "failed" BOOLEAN NOT NULL DEFAULT false, "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT "ChatMessage_pkey" PRIMARY KEY ("id"));
+CREATE INDEX IF NOT EXISTS "ChatConversation_owner_updatedAt_idx" ON "ChatConversation"("owner", "updatedAt");
+CREATE INDEX IF NOT EXISTS "ChatMessage_conversationId_id_idx" ON "ChatMessage"("conversationId", "id");
+DO $$ BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'ChatMessage_conversationId_fkey') THEN
+    ALTER TABLE "ChatMessage" ADD CONSTRAINT "ChatMessage_conversationId_fkey" FOREIGN KEY ("conversationId") REFERENCES "ChatConversation"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+  END IF;
+END $$;
 -- The request kind is now about what is asked (study vs opinion / documents): old wording rules out, new ones in.
 
 DELETE FROM "ClassificationRule" WHERE target = 'NATURE' AND phrase IN ('تشكيل مجلس إدارة', 'إعادة تشكيل مجلس إدارة', 'تشكيل مجلس أمناء', 'تشكيل مجلس الأمناء', 'إعادة تشكيل مجلس أمناء', 'إعادة تشكيل مجلس الأمناء', 'تشكيل لجنة', 'تعيين', 'بتعيين', 'إعفاء', 'ندب', 'تسمية ممثل', 'ترقية', 'اعتماد دليل', 'تنظيم إجراءات', 'اعتماد لائحة', 'اعتماد سياسة', 'اعتماد إجراءات', 'الرسوم', 'احتساب', 'تحصيل', 'تفويض الصلاحيات', 'تفويض صلاحيات', 'تعديل بعض أحكام', 'بشأن تنظيم');
@@ -170,9 +187,11 @@ INSERT INTO "ClassificationRule" (phrase, target, value, weight, scope, note) VA
 INSERT INTO "ClassificationRule" (phrase, target, value, weight, scope, note) VALUES ('المسودة المرفقة', 'NATURE', 'LEGISLATIVE', 3, 'ANY', '26 Nov 2026: request kind') ON CONFLICT DO NOTHING;
 INSERT INTO "ClassificationRule" (phrase, target, value, weight, scope, note) VALUES ('دراسة ومراجعة', 'NATURE', 'LEGISLATIVE', 3, 'ANY', '26 Nov 2026: request kind') ON CONFLICT DO NOTHING;
 DO $$ BEGIN
-  IF to_regclass('"_prisma_migrations"') IS NOT NULL AND NOT EXISTS (SELECT 1 FROM "_prisma_migrations" WHERE migration_name = '20261126060000_department_targets') THEN
+  IF to_regclass('"_prisma_migrations"') IS NOT NULL THEN
     INSERT INTO "_prisma_migrations" (id, checksum, finished_at, migration_name, started_at, applied_steps_count)
-    VALUES (gen_random_uuid()::text, 'n8n-upgrade-2026-11-26', now(), '20261126060000_department_targets', now(), 1);
+    SELECT gen_random_uuid()::text, 'n8n-upgrade-2026-11-26', now(), m, now(), 1
+    FROM unnest(ARRAY['20261126060000_department_targets', '20261126080000_chat_history']) m
+    WHERE NOT EXISTS (SELECT 1 FROM "_prisma_migrations" WHERE migration_name = m);
   END IF;
 END $$;
 
@@ -859,5 +878,53 @@ BEGIN
     v_depth := v_depth + 1;
   END LOOP;
   RETURN jsonb_build_object('days', NULL, 'note', 'NO_KPI');
+END;
+$$;
+
+-- Dashboard chat history («المحادثات»). One call per page: p = {owner, action: ask | rename | delete | view, conv,
+-- question, answer, failed, title, open}. «ask» saves the turn (a new conversation when conv is empty or not the
+-- owner's) and names a new conversation from the assistant's title, else from the question; «rename» names it by hand
+-- (never renamed automatically after that); «delete» removes it. Conversations are deleted 30 days after their last
+-- message. Returns {current: {id, title, titleSource, messages}, conversations: [{id, title, updatedAt, count}], retentionDays}.
+CREATE OR REPLACE FUNCTION tracker_chat(p jsonb) RETURNS jsonb LANGUAGE plpgsql AS $$
+DECLARE
+  v_owner text := COALESCE(NULLIF(btrim(p->>'owner'), ''), 'tracker');
+  v_action text := COALESCE(p->>'action', 'view');
+  v_conv int; v_title text := NULLIF(left(btrim(regexp_replace(COALESCE(p->>'title', ''), '\s+', ' ', 'g')), 80), '');
+  v_q text := NULLIF(btrim(COALESCE(p->>'question', '')), '');
+BEGIN
+  DELETE FROM "ChatConversation" WHERE "updatedAt" < now() - interval '30 days';
+  SELECT id INTO v_conv FROM "ChatConversation"
+   WHERE owner = v_owner AND id = CASE WHEN COALESCE(p->>'conv', '') ~ '^\d{1,9}$' THEN (p->>'conv')::int END;
+  IF v_action = 'ask' AND v_q IS NOT NULL THEN
+    IF v_conv IS NULL THEN
+      INSERT INTO "ChatConversation" (owner, title, "titleSource")
+      VALUES (v_owner, COALESCE(v_title, left(regexp_replace(v_q, '\s+', ' ', 'g'), 60)), CASE WHEN v_title IS NULL THEN 'QUESTION' ELSE 'MODEL' END)
+      RETURNING id INTO v_conv;
+    ELSIF v_title IS NOT NULL THEN
+      -- A conversation still named after its first question gets the assistant's title once one comes.
+      UPDATE "ChatConversation" SET title = v_title, "titleSource" = 'MODEL' WHERE id = v_conv AND "titleSource" = 'QUESTION';
+    END IF;
+    INSERT INTO "ChatMessage" ("conversationId", question, answer, failed)
+    VALUES (v_conv, left(v_q, 500), left(COALESCE(p->>'answer', ''), 8000), COALESCE((p->>'failed')::boolean, false));
+    UPDATE "ChatConversation" SET "updatedAt" = now() WHERE id = v_conv;
+  ELSIF v_action = 'rename' AND v_conv IS NOT NULL AND v_title IS NOT NULL THEN
+    UPDATE "ChatConversation" SET title = v_title, "titleSource" = 'USER' WHERE id = v_conv;
+  ELSIF v_action = 'delete' AND v_conv IS NOT NULL THEN
+    DELETE FROM "ChatConversation" WHERE id = v_conv;
+    v_conv := NULL;
+  ELSIF v_action = 'view' THEN
+    SELECT id INTO v_conv FROM "ChatConversation"
+     WHERE owner = v_owner AND id = CASE WHEN COALESCE(p->>'open', '') ~ '^\d{1,9}$' THEN (p->>'open')::int END;
+  END IF;
+  RETURN jsonb_build_object(
+    'retentionDays', 30,
+    'current', (SELECT jsonb_build_object('id', c.id, 'title', c.title, 'titleSource', c."titleSource", 'updatedAt', c."updatedAt" AT TIME ZONE current_setting('TimeZone'),
+                  'messages', COALESCE((SELECT jsonb_agg(jsonb_build_object('q', m.question, 'a', m.answer, 'failed', m.failed, 'at', m."createdAt" AT TIME ZONE current_setting('TimeZone')) ORDER BY m.id)
+                                        FROM "ChatMessage" m WHERE m."conversationId" = c.id), '[]'::jsonb))
+                FROM "ChatConversation" c WHERE c.id = v_conv),
+    'conversations', COALESCE((SELECT jsonb_agg(jsonb_build_object('id', c.id, 'title', c.title, 'updatedAt', c."updatedAt" AT TIME ZONE current_setting('TimeZone'),
+                                 'count', (SELECT count(*) FROM "ChatMessage" m WHERE m."conversationId" = c.id)) ORDER BY c."updatedAt" DESC)
+                               FROM (SELECT * FROM "ChatConversation" WHERE owner = v_owner ORDER BY "updatedAt" DESC LIMIT 100) c), '[]'::jsonb));
 END;
 $$;

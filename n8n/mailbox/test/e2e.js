@@ -225,6 +225,33 @@ test('Who works on what, and the target by department and request kind', async (
   assert.ok(dash().lists.slaRules.length === 2);
 });
 
+test('Dashboard chat: saved conversations, automatic title, rename, 30-day retention', async () => {
+  // «Chat record» turns the assistant's answer into a saved turn, taking the title line off the answer.
+  const code = fs.readFileSync(path.join(ROOT, 'n8n', 'dashboard', 'chat-record.js'), 'utf8');
+  const record = (nodes) => JSON.parse(new Function('$', code)((n) => ({ first: () => { if (!nodes[n]) throw new Error('no ' + n); return { json: nodes[n] }; } }))[0].json.payload);
+  const base = { 'Check login': { chatAction: '' }, 'Login settings': { username: 'tracker', body: {}, query: {} } };
+  const rec = record({ ...base, 'Prepare chat': { asked: true, question: 'ما المشاريع المتأخرة؟', conv: '' },
+    'Ask DeepSeek': { choices: [{ message: { content: 'لا توجد مشاريع متأخرة.\n\nالعنوان: المشاريع المتأخرة' } }] } });
+  assert.deepStrictEqual([rec.action, rec.answer, rec.title, rec.failed], ['ask', 'لا توجد مشاريع متأخرة.', 'المشاريع المتأخرة', false]);
+  const failed = record({ ...base, 'Prepare chat': { asked: true, question: 'سؤال', conv: '' }, 'Ask DeepSeek': { error: 'timeout' } });
+  assert.strictEqual(failed.failed, true);
+  const chat = (x) => one(`SELECT tracker_chat(${q(JSON.stringify(x))}::jsonb)`);
+  let r = chat(failed);
+  const id = r.current.id;
+  assert.deepStrictEqual([r.current.title, r.current.titleSource], ['سؤال', 'QUESTION']);
+  // A later answer with a title names a conversation still named after its question.
+  r = chat({ ...rec, conv: String(id) });
+  assert.deepStrictEqual([r.current.title, r.current.messages.length], ['المشاريع المتأخرة', 2]);
+  r = chat({ owner: 'tracker', action: 'rename', conv: String(id), title: 'متأخرات نوفمبر' });
+  r = chat({ ...rec, conv: String(id), title: 'عنوان آخر' });
+  assert.deepStrictEqual([r.current.title, r.current.titleSource], ['متأخرات نوفمبر', 'USER']);
+  assert.strictEqual(chat({ owner: 'someone else', action: 'view', open: String(id) }).current, null);
+  psql(`UPDATE "ChatConversation" SET "updatedAt" = now() - interval '31 days' WHERE id = ${id}`);
+  assert.ok(!chat({ owner: 'tracker' }).conversations.some((c) => c.id === id), 'deleted after 30 days');
+  r = chat({ ...rec });
+  assert.strictEqual(chat({ owner: 'tracker', action: 'delete', conv: String(r.current.id) }).conversations.length, 0);
+});
+
 (async () => {
   execFileSync('psql', [`${PGURL}/postgres`, '-qc', `DROP DATABASE IF EXISTS ${DB}`, '-c', `CREATE DATABASE ${DB}`]);
   // The test database as the user has it (setup + earlier upgrades), then this upgrade.

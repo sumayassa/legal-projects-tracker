@@ -20,7 +20,7 @@ const AR_MONTHS = ['يناير', 'فبراير', 'مارس', 'أبريل', 'ما
 const when = (v) => { if (!v) return '—'; const d = new Date(new Date(v).getTime() + 4 * 3600e3); const hh = String(d.getUTCHours()).padStart(2, '0'), mm = String(d.getUTCMinutes()).padStart(2, '0'); return `${d.getUTCDate()} ${AR_MONTHS[d.getUTCMonth()]} ${d.getUTCFullYear()}، ${hh}:${mm}`; };
 const href = (params) => '?' + Object.entries(params).filter(([, v]) => v !== undefined && v !== null && v !== '').map(([k, v]) => `${k}=${encodeURIComponent(v)}`).join('&');
 
-const VIEW = ['projects', 'review', 'project', 'team'].includes(Q.view) ? Q.view : 'main';
+const VIEW = ['projects', 'review', 'project', 'team', 'chat'].includes(Q.view) ? Q.view : 'main';
 // Result of a team change posted from this page (team page or project page), shown as a message.
 const teamFlash = () => {
   let r = null;
@@ -136,48 +136,89 @@ const actionFlash = () => {
 // ---------- Chat assistant (المساعد الذكي), on every page ----------
 // A floating button that opens the panel (a <details>, so it works without scripts). Each question is a
 // form post to the same page; «Ask DeepSeek» answers from the dashboard data only (no confidential projects).
-function chatPanel() {
-  let chat = null;
-  try { chat = $('Prepare chat').first().json; } catch (e) { chat = null; }
-  const turns = chat ? [...(chat.history || [])] : [];
-  let fresh = null;
-  if (chat && chat.asked) {
-    let answer = '', failed = false;
-    try {
-      const j = $('Ask DeepSeek').first().json || {};
-      const msg = j.message ?? j.choices?.[0]?.message ?? {};
-      answer = String(typeof msg.content === 'string' ? msg.content : '').replace(/<think>[\s\S]*?<\/think>/g, '').replace(/\*\*/g, '').trim();
-      if (!answer) failed = true;
-    } catch (e) { failed = true; }
-    fresh = { q: chat.question, a: failed ? 'تعذّر الحصول على إجابة في الوقت المتاح. جرّب سؤالاً أقصر أو أكثر تحديداً (مثل رقم المرجع)، أو حاول مرة أخرى بعد قليل.' : answer, failed };
-    turns.push(fresh);
-  }
-  const refs = new Set(projects.map((p) => p.ref));
-  const linkify = (text) => esc(text).replace(/[؀-ۿA-Za-z]{1,3}-\d{4}-\d{3,5}/g, (m) => (refs.has(m) ? `<a href="${href({ view: 'project', ref: m })}">${m}</a>` : m));
+// Saved conversations («المحادثات», tracker_chat): the current one and the list, kept 30 days after the last message.
+let CHAT = { conversations: [], current: null, retentionDays: 30 };
+try { CHAT = { ...CHAT, ...($('Chat history').first().json.chat || {}) }; } catch (e) { /* older workflow without saved chats */ }
+let CHAT_PREP = null;
+try { CHAT_PREP = $('Prepare chat').first().json; } catch (e) { CHAT_PREP = null; }
+const chatRefs = new Set(projects.map((p) => p.ref));
+const chatLink = (text) => esc(text).replace(/[؀-ۿA-Za-z]{1,3}-\d{4}-\d{3,5}/g, (m) => (chatRefs.has(m) ? `<a href="${href({ view: 'project', ref: m })}">${m}</a>` : m));
+const chatSrc = `<div class="csrc">المصدر: بيانات اللوحة حتى ${esc(when(D.generatedAt))} · المشاريع السرية غير مشمولة</div>`;
+// The bubbles of a conversation (newest last), each answer with its project link when it names exactly one project.
+function chatBubbles(messages) {
   const bubble = (who, html, extra) => `<div class="cm ${who}"><div>${html}${extra || ''}</div></div>`;
-  const src = `<div class="csrc">المصدر: بيانات اللوحة حتى ${esc(when(D.generatedAt))} · المشاريع السرية غير مشمولة</div>`;
-  const msgs = [bubble('bot', 'مرحباً، أنا المساعد الذكي لمتتبع المشاريع. اسألني عن حالة أي مشروع برقم المرجع أو بالعنوان أو بالجهة.')];
-  for (const t of turns) {
-    msgs.push(bubble('me', esc(t.q)));
-    const found = [...new Set((t.a.match(/[؀-ۿA-Za-z]{1,3}-\d{4}-\d{3,5}/g) || []).filter((r) => refs.has(r)))];
-    msgs.push(bubble('bot', linkify(t.a), t.failed ? '' : (found.length === 1 ? `<div style="margin-top:6px"><a class="cgo" href="${href({ view: 'project', ref: found[0] })}">فتح صفحة المشروع ‹</a></div>` : '') + src));
+  const out = [bubble('bot', 'مرحباً، أنا المساعد الذكي لمتتبع المشاريع. اسألني عن حالة أي مشروع برقم المرجع أو بالعنوان أو بالجهة.')];
+  for (const t of messages) {
+    out.push(bubble('me', esc(t.q)));
+    const found = [...new Set((String(t.a).match(/[؀-ۿA-Za-z]{1,3}-\d{4}-\d{3,5}/g) || []).filter((r) => chatRefs.has(r)))];
+    out.push(bubble(t.failed ? 'bot fail' : 'bot', chatLink(t.a), t.failed ? '' : (found.length === 1 ? `<div style="margin-top:6px"><a class="cgo" href="${href({ view: 'project', ref: found[0] })}">فتح صفحة المشروع ‹</a></div>` : '') + chatSrc));
   }
-  const keep = Object.fromEntries(Object.entries(Q).filter(([k]) => !['logout', 'ask'].includes(k)));
-  const action = href(keep);
-  const hist = esc(JSON.stringify(turns.filter((t) => !t.failed).slice(-3).map(({ q, a }) => ({ q, a }))));
-  const hidden = `<input type="hidden" name="csrf" value="${esc(CSRF)}"><input type="hidden" name="hist" value="${hist}">`;
+  return out;
+}
+// Hidden fields of a question: the conversation it continues and its last turns for the model's context.
+function chatHidden(cur) {
+  const turns = cur ? (cur.messages || []).filter((t) => !t.failed).slice(-3).map(({ q, a }) => ({ q, a })) : [];
+  return `<input type="hidden" name="csrf" value="${esc(CSRF)}"><input type="hidden" name="hist" value="${esc(JSON.stringify(turns))}">${cur ? `<input type="hidden" name="conv" value="${cur.id}">` : ''}`;
+}
+const chatSuggestions = () => {
   const openP = projects.filter((p) => p.holder !== 'CLOSED');
   const topEntity = Object.entries(openP.reduce((m, p) => { if (p.entity) m[p.entity] = (m[p.entity] || 0) + 1; return m; }, {})).sort((a, b) => b[1] - a[1])[0];
-  const sugg = [openP[0] ? `ما حالة ${openP[0].ref}؟` : null, 'ما المشاريع المتأخرة؟', 'كم مشروعاً مع الجهات؟', topEntity ? `مشاريع ${topEntity[0]}` : null].filter(Boolean);
-  const big = !!(chat && chat.big);
-  return `<details class="chat"${fresh ? ' open' : ''}><summary aria-label="المساعد الذكي"><span class="cbtn"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M4 5h16v11H9l-5 4z"/></svg>اسأل عن مشروع</span><span class="cx" aria-hidden="true">×</span></summary>
-  <section class="cpanel" aria-label="المساعد الذكي"><header><div class="ct">اسأل عن أي مشروع</div><div class="cs">يجيب من بيانات هذه اللوحة فقط، للاطلاع دون تعديل</div>
+  return { first: openP[0], list: [openP[0] ? `ما حالة ${openP[0].ref}؟` : null, 'ما المشاريع المتأخرة؟', 'كم مشروعاً مع الجهات؟', topEntity ? `مشاريع ${topEntity[0]}` : null].filter(Boolean) };
+};
+
+// ---------- Chat assistant (المساعد الذكي), on every page ----------
+// A floating button that opens the panel (a <details>, so it works without scripts). Each question is a form post to
+// the same page; «Ask DeepSeek» answers from the dashboard data only (no confidential projects). The panel continues
+// the conversation it started; every conversation is also on the «المحادثات» page.
+function chatPanel() {
+  const asked = !!(CHAT_PREP && CHAT_PREP.asked);
+  // The panel shows the conversation just continued; a page opened by a link starts a new one.
+  const cur = asked ? CHAT.current : null;
+  const msgs = chatBubbles(cur ? cur.messages || [] : []);
+  const keep = Object.fromEntries(Object.entries(Q).filter(([k]) => !['logout', 'ask'].includes(k)));
+  const action = href(keep);
+  const hidden = chatHidden(cur);
+  const { first, list: sugg } = chatSuggestions();
+  const big = !!(CHAT_PREP && CHAT_PREP.big);
+  return `<details class="chat"${asked ? ' open' : ''}><summary aria-label="المساعد الذكي"><span class="cbtn"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M4 5h16v11H9l-5 4z"/></svg>اسأل عن مشروع</span><span class="cx" aria-hidden="true">×</span></summary>
+  <section class="cpanel" aria-label="المساعد الذكي"><header><div class="ct">${esc(cur ? cur.title : 'اسأل عن أي مشروع')}</div><div class="cs">يجيب من بيانات هذه اللوحة فقط · <a href="${href({ view: 'chat', conv: cur ? cur.id : '' })}" style="color:#fff">كل المحادثات</a></div>
     <label for="cbig" class="cbig" title="تكبير المحادثة أو تصغيرها"><span class="on-small"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M14 4h6v6M10 20H4v-6M20 4l-7 7M4 20l7-7"/></svg><span class="sr">تكبير المحادثة</span></span><span class="on-big"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M20 10h-6V4M4 14h6v6M14 10l7-7M10 14l-7 7"/></svg><span class="sr">تصغير المحادثة</span></span></label></header>
     <div class="cmsgs">${msgs.reverse().join('')}</div>
     <form class="csugg" method="post" action="${action}">${hidden}${big ? '<input type="hidden" name="big" value="1">' : ''}${sugg.map((q) => `<button name="ask" value="${esc(q)}">${esc(q)}</button>`).join('')}</form>
-    <form class="cform" method="post" action="${action}">${hidden}<input type="checkbox" id="cbig" name="big" value="1" class="cbig-t"${big ? ' checked' : ''}><label><span class="sr">سؤالك</span><input name="ask" required maxlength="500" autocomplete="off" placeholder="مثال: ${esc(openP[0] ? `ما حالة ${openP[0].ref}؟` : 'ما المشاريع المتأخرة؟')}"${fresh ? ' autofocus' : ''}></label><button type="submit">إرسال</button></form>
-    ${turns.length ? `<form method="get" action="?" class="cnew">${Object.entries(keep).map(([k, v]) => `<input type="hidden" name="${esc(k)}" value="${esc(v)}">`).join('')}<button>محادثة جديدة</button></form>` : ''}
+    <form class="cform" method="post" action="${action}">${hidden}<input type="checkbox" id="cbig" name="big" value="1" class="cbig-t"${big ? ' checked' : ''}><label><span class="sr">سؤالك</span><input name="ask" required maxlength="500" autocomplete="off" placeholder="مثال: ${esc(first ? `ما حالة ${first.ref}؟` : 'ما المشاريع المتأخرة؟')}"${asked ? ' autofocus' : ''}></label><button type="submit">إرسال</button></form>
+    ${cur ? `<form method="get" action="?" class="cnew">${Object.entries(keep).map(([k, v]) => `<input type="hidden" name="${esc(k)}" value="${esc(v)}">`).join('')}<button>محادثة جديدة</button></form>` : ''}
   </section></details>`;
+}
+
+// ---------- المحادثات: saved conversations, a page of the side menu ----------
+function chatView() {
+  const list = CHAT.conversations || [];
+  const cur = CHAT.current;
+  const DAY = 864e5;
+  const now = Date.parse(D.generatedAt || new Date().toISOString());
+  const localDay = (v) => Math.floor(((typeof v === 'number' ? v : Date.parse(v)) + 4 * 3600e3) / DAY);
+  const groupOf = (c) => { const d = localDay(now) - localDay(c.updatedAt); return d <= 0 ? 'اليوم' : d === 1 ? 'أمس' : d < 7 ? 'آخر 7 أيام' : 'أقدم (تُحذف بعد 30 يوماً)'; };
+  const groups = new Map();
+  for (const c of list) { const g = groupOf(c); if (!groups.has(g)) groups.set(g, []); groups.get(g).push(c); }
+  const left = (c) => Math.max(0, (CHAT.retentionDays || 30) - Math.floor((now - Date.parse(c.updatedAt)) / DAY));
+  const items = [...groups.entries()].map(([g, cs]) => `<div class="cvg">${esc(g)}</div>${cs.map((c) => `<a class="cvi${cur && cur.id === c.id ? ' on' : ''}" href="${href({ view: 'chat', conv: c.id })}"${cur && cur.id === c.id ? ' aria-current="page"' : ''}><span class="cvt">${esc(c.title)}</span><span class="small">${c.count} ${c.count === 1 ? 'سؤال' : c.count === 2 ? 'سؤالان' : c.count <= 10 ? 'أسئلة' : 'سؤالاً'} · ${esc(when(c.updatedAt))}${left(c) <= 5 ? ` · تُحذف بعد ${left(c)} ${left(c) === 1 ? 'يوم' : 'أيام'}` : ''}</span></a>`).join('')}`).join('')
+    || '<p class="empty" style="padding:12px">لا توجد محادثات محفوظة بعد. اطرح سؤالاً لبدء محادثة.</p>';
+  const side = `<aside class="card cvlist" aria-label="المحادثات المحفوظة"><a class="btn primary" style="justify-content:center" href="${href({ view: 'chat' })}">+ محادثة جديدة</a>
+    <p class="small" style="margin:10px 0 4px">تُحفظ المحادثات ${CHAT.retentionDays || 30} يوماً من آخر رسالة، وتُسمّى تلقائياً من موضوعها.</p>${items}</aside>`;
+  const action = href({ view: 'chat', conv: cur ? cur.id : '' });
+  const hidden = chatHidden(cur);
+  const { first, list: sugg } = chatSuggestions();
+  const manage = cur ? `<details class="more cvmanage"><summary>إعادة التسمية أو الحذف</summary>
+      <form method="post" action="${action}" class="frow" style="margin-top:6px"><input type="hidden" name="csrf" value="${esc(CSRF)}"><input type="hidden" name="conv" value="${cur.id}"><input type="hidden" name="chat_action" value="rename">
+        <label style="flex:2 1 220px">الاسم<input name="title" maxlength="80" required value="${esc(cur.title)}"></label><div class="actions"><button class="btn primary">حفظ الاسم</button></div></form>
+      <form method="post" action="${href({ view: 'chat' })}" style="margin-top:8px"><input type="hidden" name="csrf" value="${esc(CSRF)}"><input type="hidden" name="conv" value="${cur.id}"><input type="hidden" name="chat_action" value="delete"><button class="btn danger">حذف المحادثة</button></form>
+      <p class="small" style="margin:6px 0 0">${cur.titleSource === 'USER' ? 'سمّيتها بنفسك، فلن يتغير الاسم تلقائياً.' : 'سُمّيت تلقائياً من موضوعها.'}</p></details>` : '';
+  const main = `<section class="card cvmain" aria-label="${esc(cur ? cur.title : 'محادثة جديدة')}"><div class="row" style="align-items:flex-start;gap:12px"><div><h2 class="h2">${esc(cur ? cur.title : 'محادثة جديدة')}</h2>
+      <p class="sub">يجيب من بيانات هذه اللوحة فقط، للاطلاع دون تعديل · المشاريع السرية غير مشمولة</p></div></div>${manage}
+    <div class="cmsgs cvmsgs">${chatBubbles(cur ? cur.messages || [] : []).reverse().join('')}</div>
+    ${cur ? '' : `<form class="csugg" method="post" action="${action}">${hidden}${sugg.map((q) => `<button name="ask" value="${esc(q)}">${esc(q)}</button>`).join('')}</form>`}
+    <form class="cform" method="post" action="${action}">${hidden}<label><span class="sr">سؤالك</span><input name="ask" required maxlength="500" autocomplete="off" placeholder="مثال: ${esc(first ? `ما حالة ${first.ref}؟` : 'ما المشاريع المتأخرة؟')}"${CHAT_PREP && CHAT_PREP.asked ? ' autofocus' : ''}></label><button type="submit">إرسال</button></form></section>`;
+  return page('المحادثات', `<div class="head"><div><h1>المحادثات</h1><p class="sub">أسئلتك للمساعد الذكي وإجاباته، محفوظة ${CHAT.retentionDays || 30} يوماً من آخر رسالة</p></div></div><div class="cvwrap">${side}${main}</div>`);
 }
 
 // ---------- Side menu and page frame ----------
@@ -185,13 +226,14 @@ const ICON = {
   main: '<rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/>',
   projects: '<path d="M4 6h16M4 12h16M4 18h10"/>',
   review: '<path d="M4 6l8 6 8-6"/><rect x="3" y="5" width="18" height="14" rx="2"/>',
+  chat: '<path d="M4 5h16v11H9l-5 4z"/><path d="M8 9.5h8M8 12.5h5"/>',
   team: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0M16 4.5a3.5 3.5 0 0 1 0 7M18 14a6.5 6.5 0 0 1 3.5 6"/>',
 };
 const navLink = (id, label, badge) => `<a class="${NAV_ON === id ? 'on' : ''}" href="${href({ view: id === 'main' ? '' : id })}"${VIEW === id ? ' aria-current="page"' : ''}><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">${ICON[id]}</svg><span>${label}</span>${badge ? `<span class="badge">${badge}</span>` : ''}</a>`;
 const nav = `<nav class="nav" aria-label="القائمة الرئيسية"><div class="stick">
   <div class="brand"><div class="bt">متتبع المشاريع القانونية</div><div class="bs">الشؤون القانونية والتشريعات</div></div>
   <input type="checkbox" id="menu" class="menu-t"><label for="menu" class="menu-b"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>القائمة${review.length ? `<span class="badge">${review.length}</span>` : ''}</label>
-  <div class="links">${navLink('main', 'لوحة المتابعة')}${navLink('projects', 'المشاريع')}${navLink('review', 'قائمة المراجعة', review.length || '')}${navLink('team', 'فريق العمل')}</div>
+  <div class="links">${navLink('main', 'لوحة المتابعة')}${navLink('projects', 'المشاريع')}${navLink('review', 'قائمة المراجعة', review.length || '')}${navLink('chat', 'المحادثات', (CHAT.conversations || []).length || '')}${navLink('team', 'فريق العمل')}</div>
   <div class="who"><div class="wn">${esc(USER)}</div><a href="?logout=1">تسجيل الخروج</a></div>
 </div></nav>`;
 
@@ -329,6 +371,16 @@ details.chat[open] .cx{display:flex;width:40px;height:40px;align-items:center;ju
 .cpanel:has(.cbig-t:checked) .cbig .on-big{display:inline}.cpanel:has(.cbig-t:checked) .cbig .on-small{display:none}
 .cpanel:has(.cbig-t:focus-visible) .cbig{outline:2px solid #fff;outline-offset:2px}
 @media (max-width:860px){.cpanel:has(.cbig-t:checked){width:calc(100vw - 32px);height:calc(100vh - 32px);max-height:calc(100dvh - 32px)}}
+/* المحادثات page */
+.cvwrap{display:grid;grid-template-columns:minmax(220px,300px) minmax(0,1fr);gap:16px;align-items:start}
+.cvlist{display:flex;flex-direction:column;gap:4px;max-height:calc(100vh - 140px);overflow-y:auto;position:sticky;top:16px}
+.cvg{font-size:12.5px;color:var(--muted);font-weight:600;margin:12px 4px 2px}
+.cvi{display:flex;flex-direction:column;gap:2px;padding:10px 12px;border-radius:10px;text-decoration:none;color:var(--ink);min-height:44px}
+.cvi:hover{background:#F7F5F1}.cvi.on{background:#E2E8EE}.cvt{font-size:14.5px;font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cvmain{display:flex;flex-direction:column;min-height:calc(100vh - 140px);padding:0;overflow:hidden}.cvmain>.row,.cvmain>.cvmanage{padding:16px 20px 0}
+.cvmsgs{flex:1;max-height:none;min-height:320px;border-top:1px solid var(--line);margin-top:12px}
+.cm.bot.fail>div{border-color:#E8B4B0;background:#FDF5F4}
+@media (max-width:860px){.cvwrap{grid-template-columns:1fr}.cvlist{position:static;max-height:50vh}.cvmain{min-height:70vh;order:-1}}
 /* Request kind help */
 .khelp{margin-top:10px;font-size:13.5px;color:#424242}.khelp>summary{cursor:pointer;color:var(--navy);font-weight:500;min-height:32px;display:flex;align-items:center}
 .khelp dl{margin:6px 0 0;display:grid;gap:4px}.khelp dt{font-weight:600;color:var(--ink)}.khelp dd{margin:0 0 6px}.khelp p{margin:4px 0 0}
@@ -383,7 +435,7 @@ tr.off td{color:var(--muted)}
   .tbl{max-height:none}
   table.cards td{display:block;border:none;padding:2px 4px}table.cards td[data-l]::before{content:attr(data-l) ": ";color:var(--muted);font-size:12.5px}
 }
-</style></head><body><div class="shell">${nav}<main>${body}</main></div>${chatPanel()}</body></html>`;
+</style></head><body><div class="shell">${nav}<main>${body}</main></div>${VIEW === 'chat' ? '' : chatPanel()}</body></html>`;
 
 // ---------- Landing page (لوحة المتابعة) ----------
 function mainView() {
@@ -892,5 +944,5 @@ function teamView() {
     <p class="note">يُضاف العضو إلى المشروع تلقائياً من البريد إذا كان مرسل الرسالة أو مستلمها أو في نسخة منها (حسب بريده)، أو ذُكر اسمه أو أحد أسمائه الأخرى في الموضوع أو النص. إن لم يكن أي عضو في الرسالة يُسند المشروع إلى رئيس الإدارة المختصة. لا يُزال أحد تلقائياً.</p>`);
 }
 
-const html = VIEW === 'projects' ? projectsView() : VIEW === 'project' ? projectView() : VIEW === 'review' ? reviewView() : VIEW === 'team' ? teamView() : mainView();
+const html = VIEW === 'chat' ? chatView() : VIEW === 'projects' ? projectsView() : VIEW === 'project' ? projectView() : VIEW === 'review' ? reviewView() : VIEW === 'team' ? teamView() : mainView();
 return [{ json: { html } }];

@@ -378,3 +378,31 @@ model ClassificationRule {
 
   @@unique([phrase, target, value, scope])
 }
+
+/// Chat assistant conversations of the dashboard (المحادثات). Kept for 30 days after the last message.
+/// owner = the dashboard sign-in name. titleSource: QUESTION (from the first question), MODEL (named by the
+/// assistant), USER (renamed by hand, never changed automatically).
+model ChatConversation {
+  id          Int           @id @default(autoincrement())
+  owner       String
+  title       String
+  titleSource String        @default("QUESTION")
+  createdAt   DateTime      @default(now())
+  updatedAt   DateTime      @default(now())
+  messages    ChatMessage[]
+
+  @@index([owner, updatedAt])
+}
+
+model ChatMessage {
+  id             Int              @id @default(autoincrement())
+  conversationId Int
+  conversation   ChatConversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  question       String
+  answer         String
+  /// The assistant did not answer in time; kept so the question is not lost, left out of the model's context.
+  failed         Boolean          @default(false)
+  createdAt      DateTime         @default(now())
+
+  @@index([conversationId, id])
+}

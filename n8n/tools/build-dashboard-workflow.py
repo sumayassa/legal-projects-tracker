@@ -11,6 +11,7 @@ login_js = (root / 'dashboard/login.js').read_text()
 prep_js = (root / 'dashboard/prepare-review.js').read_text()
 review_sql = (root / 'dashboard/save-review.sql').read_text()
 chat_js = (root / 'dashboard/prepare-chat.js').read_text()
+chat_rec_js = (root / 'dashboard/chat-record.js').read_text()
 def respond(name, pos, body, cookie):
     return {"parameters": {"respondWith": "text", "responseBody": body,
                            "options": {"responseHeaders": {"entries": [
@@ -62,14 +63,19 @@ nodes = [
                     "options": {"timeout": 40000}},
      "id": nid('chat-llm'), "name": "Ask DeepSeek", "type": "n8n-nodes-base.httpRequest", "typeVersion": 4.2,
      "onError": "continueRegularOutput", "position": [2400, 200]},
-    {"parameters": {"jsCode": js}, "id": nid('code'), "name": "Build page", "type": "n8n-nodes-base.code", "typeVersion": 2, "position": [2640, 300]},
-    respond("Send page", [2880, 300], "={{ $json.html }}", "={{ $('Check login').first().json.setCookie }}"),
+    # Saved conversations («المحادثات»): the turn just asked, a rename or delete, or the conversation to open.
+    {"parameters": {"jsCode": chat_rec_js}, "id": nid('chat-rec'), "name": "Chat record", "type": "n8n-nodes-base.code", "typeVersion": 2, "position": [2640, 300]},
+    {"parameters": {"operation": "executeQuery", "query": "SELECT tracker_chat($1::jsonb) AS chat;",
+                    "options": {"queryReplacement": "={{ [$json.payload] }}"}},
+     "id": nid('pg-chat'), "name": "Chat history", "type": "n8n-nodes-base.postgres", "typeVersion": 2.5, "position": [2880, 300]},
+    {"parameters": {"jsCode": js}, "id": nid('code'), "name": "Build page", "type": "n8n-nodes-base.code", "typeVersion": 2, "position": [3120, 300]},
+    respond("Send page", [3360, 300], "={{ $json.html }}", "={{ $('Check login').first().json.setCookie }}"),
     {"parameters": {"jsCode": login_js}, "id": nid('login'), "name": "Login page", "type": "n8n-nodes-base.code", "typeVersion": 2, "position": [960, 520]},
     respond("Send login page", [1200, 520], "={{ $json.html }}", "={{ $('Check login').first().json.setCookie }}"),
     {"parameters": {"width": 660, "height": 330, "content":
         "## لوحة المتابعة · Tracker dashboard\n"
         "1. **Login settings**: set your own `username` and `password` (replace CHANGE-ME). Anyone who can edit this workflow can see them.\n"
-        "2. **Read tracker data** and **Save review**: pick the *Legal tracker DB* Postgres credential. **Ask DeepSeek** (chat assistant): pick your *LLM* OpenAI credential, and set `llmUrl` in Login settings to the same SGLang base URL as that credential (ending in /v1); the model id is `llmModel`.\n"
+        "2. **Read tracker data**, **Save review** and **Chat history**: pick the *Legal tracker DB* Postgres credential. **Ask DeepSeek** (chat assistant): pick your *LLM* OpenAI credential, and set `llmUrl` in Login settings to the same SGLang base URL as that credential (ending in /v1); the model id is `llmModel`.\n"
         "3. Save, then **Publish**. Signing in takes two requests, so use the **Production URL** of *Open dashboard*, not the Test URL.\n"
         "4. Open the Production URL in your browser and sign in. The session lasts `sessionHours`; «تسجيل الخروج» signs out.\n\n"
         "Confidential projects and emails about them are never shown. The only change it makes is approving or dismissing held emails (section «بانتظار المراجعة»)."},
@@ -85,8 +91,10 @@ conn = {"Open dashboard": {"main": [[to("Login settings")], [to("Login settings"
         "Save review": {"main": [[to("Read tracker data")]]},
         "Read tracker data": {"main": [[to("Prepare chat")]]},
         "Prepare chat": {"main": [[to("Question asked?")]]},
-        "Question asked?": {"main": [[to("Ask DeepSeek")], [to("Build page")]]},
-        "Ask DeepSeek": {"main": [[to("Build page")]]},
+        "Question asked?": {"main": [[to("Ask DeepSeek")], [to("Chat record")]]},
+        "Ask DeepSeek": {"main": [[to("Chat record")]]},
+        "Chat record": {"main": [[to("Chat history")]]},
+        "Chat history": {"main": [[to("Build page")]]},
         "Build page": {"main": [[to("Send page")]]},
         "Login page": {"main": [[to("Send login page")]]}}
 wf = {"name": "Legal tracker · dashboard (read-only)", "nodes": nodes, "connections": conn, "settings": {"executionOrder": "v1"}, "pinData": {}}

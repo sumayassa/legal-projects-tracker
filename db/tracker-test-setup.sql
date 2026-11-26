@@ -192,6 +192,74 @@ ALTER SEQUENCE public."Channel_id_seq" OWNED BY public."Channel".id;
 
 
 --
+-- Name: ChatConversation; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public."ChatConversation" (
+    id integer NOT NULL,
+    owner text NOT NULL,
+    title text NOT NULL,
+    "titleSource" text DEFAULT 'QUESTION'::text NOT NULL,
+    "createdAt" timestamp(3) without time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
+    "updatedAt" timestamp(3) without time zone DEFAULT CURRENT_TIMESTAMP NOT NULL
+);
+
+
+--
+-- Name: ChatConversation_id_seq; Type: SEQUENCE; Schema: public; Owner: -
+--
+
+CREATE SEQUENCE public."ChatConversation_id_seq"
+    AS integer
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1;
+
+
+--
+-- Name: ChatConversation_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: -
+--
+
+ALTER SEQUENCE public."ChatConversation_id_seq" OWNED BY public."ChatConversation".id;
+
+
+--
+-- Name: ChatMessage; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public."ChatMessage" (
+    id integer NOT NULL,
+    "conversationId" integer NOT NULL,
+    question text NOT NULL,
+    answer text NOT NULL,
+    failed boolean DEFAULT false NOT NULL,
+    "createdAt" timestamp(3) without time zone DEFAULT CURRENT_TIMESTAMP NOT NULL
+);
+
+
+--
+-- Name: ChatMessage_id_seq; Type: SEQUENCE; Schema: public; Owner: -
+--
+
+CREATE SEQUENCE public."ChatMessage_id_seq"
+    AS integer
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1;
+
+
+--
+-- Name: ChatMessage_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: -
+--
+
+ALTER SEQUENCE public."ChatMessage_id_seq" OWNED BY public."ChatMessage".id;
+
+
+--
 -- Name: ClassificationRule; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -782,6 +850,20 @@ ALTER TABLE ONLY public."Channel" ALTER COLUMN id SET DEFAULT nextval('public."C
 
 
 --
+-- Name: ChatConversation id; Type: DEFAULT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public."ChatConversation" ALTER COLUMN id SET DEFAULT nextval('public."ChatConversation_id_seq"'::regclass);
+
+
+--
+-- Name: ChatMessage id; Type: DEFAULT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public."ChatMessage" ALTER COLUMN id SET DEFAULT nextval('public."ChatMessage_id_seq"'::regclass);
+
+
+--
 -- Name: ClassificationRule id; Type: DEFAULT; Schema: public; Owner: -
 --
 
@@ -895,6 +977,18 @@ INSERT INTO public."Channel" VALUES (3, 'إعداد داخلي', true);
 INSERT INTO public."Channel" VALUES (4, 'كتاب رسمي', true);
 INSERT INTO public."Channel" VALUES (5, 'قرار لجنة فرعية', true);
 INSERT INTO public."Channel" VALUES (6, 'توجيه', true);
+
+
+--
+-- Data for Name: ChatConversation; Type: TABLE DATA; Schema: public; Owner: -
+--
+
+
+
+--
+-- Data for Name: ChatMessage; Type: TABLE DATA; Schema: public; Owner: -
+--
+
 
 
 --
@@ -1184,21 +1278,22 @@ INSERT INTO public."Status" VALUES (8, 'FINISHED', 'انتهى', 'CLOSED', 8);
 -- Data for Name: User; Type: TABLE DATA; Schema: public; Owner: -
 --
 
-INSERT INTO public."User" VALUES (1, NULL, 'agent@system.local', 'المساعد الذكي', 'ASSISTANT', true, '2026-11-26 04:04:44.108');
+INSERT INTO public."User" VALUES (1, NULL, 'agent@system.local', 'المساعد الذكي', 'ASSISTANT', true, '2026-11-26 04:15:36.724');
 
 
 --
 -- Data for Name: _prisma_migrations; Type: TABLE DATA; Schema: public; Owner: -
 --
 
-INSERT INTO public._prisma_migrations VALUES ('f08b8ded-2414-46e9-b294-14112b1ade8e', 'efe475cfd673b24c69c372f6ccaea4ff334cbee95d11583eef807117b56381cc', '2026-11-26 04:04:43.215378+00', '20261105095210_init', NULL, NULL, '2026-11-26 04:04:43.168323+00', 1);
-INSERT INTO public._prisma_migrations VALUES ('c779345a-5707-4772-8e7f-7167f020635d', 'e4406aa0fa3f7b5003327dfd00dd3cccb91a0e55844532d102220f235ae0a427', '2026-11-26 04:04:43.225326+00', '20261106053011_inbound_email', NULL, NULL, '2026-11-26 04:04:43.216289+00', 1);
-INSERT INTO public._prisma_migrations VALUES ('8062e786-aac0-4e3d-a39a-2fcec0b7710c', 'fa8744cee8124c093c830d879de39870931f2e5fca34b263ba5a00e52796ee5b', '2026-11-26 04:04:43.234375+00', '20261109094455_org_units', NULL, NULL, '2026-11-26 04:04:43.22618+00', 1);
-INSERT INTO public._prisma_migrations VALUES ('1fa05014-46f9-4ed2-93cf-e45d736a094b', '3988e535b49fec62544fc4e265c9ca8a94061fbcd892f18f1b7971ea53161075', '2026-11-26 04:04:43.238179+00', '20261109100343_sector_tree', NULL, NULL, '2026-11-26 04:04:43.234991+00', 1);
-INSERT INTO public._prisma_migrations VALUES ('fb7593a0-1e64-4304-b706-2a0a93284cbb', 'ff9ba4a610709ceb62608db675e5dc545cc7e0bff30fa099aff0141be48c1260', '2026-11-26 04:04:43.2411+00', '20261110080000_email_outlook_link', NULL, NULL, '2026-11-26 04:04:43.238886+00', 1);
-INSERT INTO public._prisma_migrations VALUES ('32ef4a05-da7e-4923-abff-cec447fedd7f', '02132717dd480fe48c5400f6c9ed972d4d1dd8ad576bd3b67b723793193d102b', '2026-11-26 04:04:43.245333+00', '20261111060000_team_assignment', NULL, NULL, '2026-11-26 04:04:43.241533+00', 1);
-INSERT INTO public._prisma_migrations VALUES ('71224f92-e62b-40ca-beb1-a795d91e62b6', '7c21c04b98d9f97e6526c9367500d1c6e383bfa10b051869de7d23e9c20f5389', '2026-11-26 04:04:43.255442+00', '20261124060000_email_reading', NULL, NULL, '2026-11-26 04:04:43.245987+00', 1);
-INSERT INTO public._prisma_migrations VALUES ('44c733dc-b375-4afd-9c35-7c1b39e1ab06', 'c8db814c784aa772de5e47502c808c15a293c7504c8ffbafe41bdc64b0d466a2', '2026-11-26 04:04:43.263419+00', '20261126060000_department_targets', NULL, NULL, '2026-11-26 04:04:43.256188+00', 1);
+INSERT INTO public._prisma_migrations VALUES ('858284e0-72dc-4053-8d7f-5fd032c6ec51', 'efe475cfd673b24c69c372f6ccaea4ff334cbee95d11583eef807117b56381cc', '2026-11-26 04:15:35.753104+00', '20261105095210_init', NULL, NULL, '2026-11-26 04:15:35.669069+00', 1);
+INSERT INTO public._prisma_migrations VALUES ('32298419-ee63-4045-8523-02eafe1bd028', 'e4406aa0fa3f7b5003327dfd00dd3cccb91a0e55844532d102220f235ae0a427', '2026-11-26 04:15:35.764118+00', '20261106053011_inbound_email', NULL, NULL, '2026-11-26 04:15:35.753691+00', 1);
+INSERT INTO public._prisma_migrations VALUES ('41eeff86-800b-4fb9-8679-ce13bef35e66', 'fa8744cee8124c093c830d879de39870931f2e5fca34b263ba5a00e52796ee5b', '2026-11-26 04:15:35.77403+00', '20261109094455_org_units', NULL, NULL, '2026-11-26 04:15:35.764636+00', 1);
+INSERT INTO public._prisma_migrations VALUES ('662e17ae-7628-4a42-9308-8eccb5662746', '3988e535b49fec62544fc4e265c9ca8a94061fbcd892f18f1b7971ea53161075', '2026-11-26 04:15:35.778169+00', '20261109100343_sector_tree', NULL, NULL, '2026-11-26 04:15:35.774832+00', 1);
+INSERT INTO public._prisma_migrations VALUES ('7ec7c678-7cf7-4512-95dd-54d2917ef974', 'ff9ba4a610709ceb62608db675e5dc545cc7e0bff30fa099aff0141be48c1260', '2026-11-26 04:15:35.781294+00', '20261110080000_email_outlook_link', NULL, NULL, '2026-11-26 04:15:35.778869+00', 1);
+INSERT INTO public._prisma_migrations VALUES ('7ec3b954-9a1b-4aab-87c3-2dc46c55d937', '02132717dd480fe48c5400f6c9ed972d4d1dd8ad576bd3b67b723793193d102b', '2026-11-26 04:15:35.785422+00', '20261111060000_team_assignment', NULL, NULL, '2026-11-26 04:15:35.781901+00', 1);
+INSERT INTO public._prisma_migrations VALUES ('58d1b460-7e51-4150-9f52-1f498806ff1c', '7c21c04b98d9f97e6526c9367500d1c6e383bfa10b051869de7d23e9c20f5389', '2026-11-26 04:15:35.795454+00', '20261124060000_email_reading', NULL, NULL, '2026-11-26 04:15:35.786107+00', 1);
+INSERT INTO public._prisma_migrations VALUES ('9fa9d36a-9d42-4605-8eda-908c8b318dcd', 'c8db814c784aa772de5e47502c808c15a293c7504c8ffbafe41bdc64b0d466a2', '2026-11-26 04:15:35.803321+00', '20261126060000_department_targets', NULL, NULL, '2026-11-26 04:15:35.796121+00', 1);
+INSERT INTO public._prisma_migrations VALUES ('5a4705ff-f106-4c69-a300-faf9e13f9de2', '04a15c2b99cebf1816f7edb208b5f226ca65e379690b182291a91940630ca378', '2026-11-26 04:15:35.81332+00', '20261126080000_chat_history', NULL, NULL, '2026-11-26 04:15:35.803993+00', 1);
 
 
 --
@@ -1213,6 +1308,20 @@ SELECT pg_catalog.setval('public."AuditLog_id_seq"', 1, false);
 --
 
 SELECT pg_catalog.setval('public."Channel_id_seq"', 6, true);
+
+
+--
+-- Name: ChatConversation_id_seq; Type: SEQUENCE SET; Schema: public; Owner: -
+--
+
+SELECT pg_catalog.setval('public."ChatConversation_id_seq"', 1, false);
+
+
+--
+-- Name: ChatMessage_id_seq; Type: SEQUENCE SET; Schema: public; Owner: -
+--
+
+SELECT pg_catalog.setval('public."ChatMessage_id_seq"', 1, false);
 
 
 --
@@ -1327,6 +1436,22 @@ ALTER TABLE ONLY public."AuditLog"
 
 ALTER TABLE ONLY public."Channel"
     ADD CONSTRAINT "Channel_pkey" PRIMARY KEY (id);
+
+
+--
+-- Name: ChatConversation ChatConversation_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public."ChatConversation"
+    ADD CONSTRAINT "ChatConversation_pkey" PRIMARY KEY (id);
+
+
+--
+-- Name: ChatMessage ChatMessage_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public."ChatMessage"
+    ADD CONSTRAINT "ChatMessage_pkey" PRIMARY KEY (id);
 
 
 --
@@ -1493,6 +1618,20 @@ CREATE INDEX "AuditLog_entity_entityId_idx" ON public."AuditLog" USING btree (en
 --
 
 CREATE UNIQUE INDEX "Channel_nameAr_key" ON public."Channel" USING btree ("nameAr");
+
+
+--
+-- Name: ChatConversation_owner_updatedAt_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX "ChatConversation_owner_updatedAt_idx" ON public."ChatConversation" USING btree (owner, "updatedAt");
+
+
+--
+-- Name: ChatMessage_conversationId_id_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX "ChatMessage_conversationId_id_idx" ON public."ChatMessage" USING btree ("conversationId", id);
 
 
 --
@@ -1683,6 +1822,14 @@ CREATE UNIQUE INDEX "User_entraOid_key" ON public."User" USING btree ("entraOid"
 
 ALTER TABLE ONLY public."AuditLog"
     ADD CONSTRAINT "AuditLog_userId_fkey" FOREIGN KEY ("userId") REFERENCES public."User"(id) ON UPDATE CASCADE ON DELETE SET NULL;
+
+
+--
+-- Name: ChatMessage ChatMessage_conversationId_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public."ChatMessage"
+    ADD CONSTRAINT "ChatMessage_conversationId_fkey" FOREIGN KEY ("conversationId") REFERENCES public."ChatConversation"(id) ON UPDATE CASCADE ON DELETE CASCADE;
 
 
 --
@@ -2550,5 +2697,53 @@ BEGIN
     v_depth := v_depth + 1;
   END LOOP;
   RETURN jsonb_build_object('days', NULL, 'note', 'NO_KPI');
+END;
+$$;
+
+-- Dashboard chat history («المحادثات»). One call per page: p = {owner, action: ask | rename | delete | view, conv,
+-- question, answer, failed, title, open}. «ask» saves the turn (a new conversation when conv is empty or not the
+-- owner's) and names a new conversation from the assistant's title, else from the question; «rename» names it by hand
+-- (never renamed automatically after that); «delete» removes it. Conversations are deleted 30 days after their last
+-- message. Returns {current: {id, title, titleSource, messages}, conversations: [{id, title, updatedAt, count}], retentionDays}.
+CREATE OR REPLACE FUNCTION tracker_chat(p jsonb) RETURNS jsonb LANGUAGE plpgsql AS $$
+DECLARE
+  v_owner text := COALESCE(NULLIF(btrim(p->>'owner'), ''), 'tracker');
+  v_action text := COALESCE(p->>'action', 'view');
+  v_conv int; v_title text := NULLIF(left(btrim(regexp_replace(COALESCE(p->>'title', ''), '\s+', ' ', 'g')), 80), '');
+  v_q text := NULLIF(btrim(COALESCE(p->>'question', '')), '');
+BEGIN
+  DELETE FROM "ChatConversation" WHERE "updatedAt" < now() - interval '30 days';
+  SELECT id INTO v_conv FROM "ChatConversation"
+   WHERE owner = v_owner AND id = CASE WHEN COALESCE(p->>'conv', '') ~ '^\d{1,9}$' THEN (p->>'conv')::int END;
+  IF v_action = 'ask' AND v_q IS NOT NULL THEN
+    IF v_conv IS NULL THEN
+      INSERT INTO "ChatConversation" (owner, title, "titleSource")
+      VALUES (v_owner, COALESCE(v_title, left(regexp_replace(v_q, '\s+', ' ', 'g'), 60)), CASE WHEN v_title IS NULL THEN 'QUESTION' ELSE 'MODEL' END)
+      RETURNING id INTO v_conv;
+    ELSIF v_title IS NOT NULL THEN
+      -- A conversation still named after its first question gets the assistant's title once one comes.
+      UPDATE "ChatConversation" SET title = v_title, "titleSource" = 'MODEL' WHERE id = v_conv AND "titleSource" = 'QUESTION';
+    END IF;
+    INSERT INTO "ChatMessage" ("conversationId", question, answer, failed)
+    VALUES (v_conv, left(v_q, 500), left(COALESCE(p->>'answer', ''), 8000), COALESCE((p->>'failed')::boolean, false));
+    UPDATE "ChatConversation" SET "updatedAt" = now() WHERE id = v_conv;
+  ELSIF v_action = 'rename' AND v_conv IS NOT NULL AND v_title IS NOT NULL THEN
+    UPDATE "ChatConversation" SET title = v_title, "titleSource" = 'USER' WHERE id = v_conv;
+  ELSIF v_action = 'delete' AND v_conv IS NOT NULL THEN
+    DELETE FROM "ChatConversation" WHERE id = v_conv;
+    v_conv := NULL;
+  ELSIF v_action = 'view' THEN
+    SELECT id INTO v_conv FROM "ChatConversation"
+     WHERE owner = v_owner AND id = CASE WHEN COALESCE(p->>'open', '') ~ '^\d{1,9}$' THEN (p->>'open')::int END;
+  END IF;
+  RETURN jsonb_build_object(
+    'retentionDays', 30,
+    'current', (SELECT jsonb_build_object('id', c.id, 'title', c.title, 'titleSource', c."titleSource", 'updatedAt', c."updatedAt" AT TIME ZONE current_setting('TimeZone'),
+                  'messages', COALESCE((SELECT jsonb_agg(jsonb_build_object('q', m.question, 'a', m.answer, 'failed', m.failed, 'at', m."createdAt" AT TIME ZONE current_setting('TimeZone')) ORDER BY m.id)
+                                        FROM "ChatMessage" m WHERE m."conversationId" = c.id), '[]'::jsonb))
+                FROM "ChatConversation" c WHERE c.id = v_conv),
+    'conversations', COALESCE((SELECT jsonb_agg(jsonb_build_object('id', c.id, 'title', c.title, 'updatedAt', c."updatedAt" AT TIME ZONE current_setting('TimeZone'),
+                                 'count', (SELECT count(*) FROM "ChatMessage" m WHERE m."conversationId" = c.id)) ORDER BY c."updatedAt" DESC)
+                               FROM (SELECT * FROM "ChatConversation" WHERE owner = v_owner ORDER BY "updatedAt" DESC LIMIT 100) c), '[]'::jsonb));
 END;
 $$;

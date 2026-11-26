@@ -57,5 +57,8 @@ const onProject = q.view === 'project' ? projects.find((p) => p.ref === String(q
 const where = onProject ? `(المستخدم يسأل من صفحة المشروع ${onProject.ref}: ${onProject.title})\n` : q.view === 'review' ? '(المستخدم يسأل من قائمة المراجعة)\n' : '';
 // The earlier turns of this conversation go with the question, so follow-ups like «وما آخر إجراء فيه؟» work.
 const user = (history.length ? 'المحادثة السابقة:\n' + history.map((t) => `سؤال: ${t.q}\nجواب: ${t.a}`).join('\n\n') + '\n\nالسؤال الجديد:\n' : '') + where + question;
+// A new conversation: the assistant also names it (last line «العنوان: …»), so the saved list has readable titles.
+const conv = /^\d{1,9}$/.test(String(b.conv || '')) ? String(b.conv) : '';
+const titled = conv ? system : system + '\n\nهذه أول رسالة في محادثة جديدة: بعد إجابتك أضف سطراً أخيراً بالصيغة «العنوان: …» فيه عنوان قصير للمحادثة من 2 إلى 6 كلمات يصف موضوع السؤال (مثل: العنوان: المشاريع المتأخرة لدى الجهات).';
 // big: the chat was enlarged; it stays enlarged after the answer.
-return [{ json: { question, history, system, user, asked: question.length > 0, big: String(b.big || '') === '1' } }];
+return [{ json: { question, history, system: titled, user, asked: question.length > 0, big: String(b.big || '') === '1', conv } }];
