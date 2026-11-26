@@ -126,11 +126,18 @@ nodes = [
       "messages": {"values": [{"role": "system", "content": "={{ $json.system }}"}, {"content": "={{ $json.user }}"}]},
       "simplify": False, "jsonOutput": True, "options": {"temperature": 0, "maxTokens": 16384}},
      # Version 1.8 calls /chat/completions, which SGLang serves; version 2 uses the Responses API.
-     "id": nid("Ask DeepSeek"), "name": "Ask DeepSeek", "type": "@n8n/n8n-nodes-langchain.openAi", "typeVersion": 1.8, "retryOnFail": True, "maxTries": 3, "waitBetweenTries": 5000, "position": [2800, 420]},
+     "id": nid("Ask DeepSeek"), "name": "Ask DeepSeek", "type": "@n8n/n8n-nodes-langchain.openAi", "typeVersion": 1.8, "retryOnFail": True, "maxTries": 3, "waitBetweenTries": 5000, "onError": "continueRegularOutput", "position": [2800, 420]},
     code("Prepare record", [3000, 420], node_js("prepare-record.js")),
     pg("Save to tracker database", [3200, 420], "SELECT tracker_ingest_email($1::jsonb, $2::numeric) AS result;",
        "={{ [$json.payload, $json.threshold] }}"),
-    http("Mark email as read", [3400, 420], "PATCH",
+    # A model that could not be reached: the email stays unread for the next run (it was saved as failed, which the
+    # next run replaces), and the loop goes on with the other emails.
+    {"parameters": {"conditions": {"options": {"caseSensitive": True, "leftValue": "", "typeValidation": "loose"},
+                                   "conditions": [{"id": nid("cond-retry"), "leftValue": "={{ $('Prepare record').item.json.retryLater }}", "rightValue": "",
+                                                   "operator": {"type": "boolean", "operation": "true", "singleValue": True}}],
+                                   "combinator": "and"}, "options": {}},
+     "id": nid("Try again next run?"), "name": "Try again next run?", "type": "n8n-nodes-base.if", "typeVersion": 2.2, "position": [3300, 420]},
+    http("Mark email as read", [3500, 420], "PATCH",
          "={{ " + CFG + ".graphUrl }}/{{ " + CFG + ".mailbox }}/messages/{{ $('Prepare record').item.json.messageId }}",
          {**GRAPH_AUTH, "sendBody": True, "specifyBody": "json", "jsonBody": "{\"isRead\": true}"}),
     {"parameters": {"width": 860, "height": 700, "content": """## TEST MODE · متتبع المشاريع: البريد ← قاعدة البيانات مباشرة
@@ -167,7 +174,8 @@ connections.update({
     "Build model request": {"main": [[to("Ask DeepSeek")]]},
     "Ask DeepSeek": {"main": [[to("Prepare record")]]},
     "Prepare record": {"main": [[to("Save to tracker database")]]},
-    "Save to tracker database": {"main": [[to("Mark email as read")]]},
+    "Save to tracker database": {"main": [[to("Try again next run?")]]},
+    "Try again next run?": {"main": [[to("Loop over emails")], [to("Mark email as read")]]},
     "Mark email as read": {"main": [[to("Loop over emails")]]},
 })
 wf = {"name": "Legal tracker · mailbox TEST (direct to Postgres)", "nodes": nodes, "connections": connections,

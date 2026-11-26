@@ -50,7 +50,7 @@ function email({ subject, body, from = person('Legal Operations', 'LegalOperatio
 }
 
 /** Runs one email through the workflow. `answer(user, req)` plays the model and returns its JSON. */
-async function ingest(msg, answer, { fullRead = false, usage } = {}) {
+async function ingest(msg, answer, { fullRead = false, usage, llmError } = {}) {
   const ctx = one('SELECT tracker_agent_context()');
   const loop = { ...msg, _fullRead: fullRead };
   const nodes = { Config: [{ json: cfg }], 'Load lists': [{ json: { ctx } }], 'Loop over emails': [{ json: loop }],
@@ -60,12 +60,13 @@ async function ingest(msg, answer, { fullRead = false, usage } = {}) {
   nodes['Build model request'] = (await runCode('Build model request', nodes, pdf, null)).map((x) => ({ json: x.json }));
   const req = nodes['Build model request'][0].json;
   const ans = answer(req.user, req);
-  const llm = { message: { content: JSON.stringify(ans) }, finish_reason: 'stop', usage: usage || { prompt_tokens: Math.round(req.sentChars / 3), completion_tokens: 900 } };
+  const llm = llmError ? { error: { message: llmError } }
+    : { message: { content: JSON.stringify(ans) }, finish_reason: 'stop', usage: usage || { prompt_tokens: Math.round(req.sentChars / 3), completion_tokens: 900 } };
   const rec = (await runCode('Prepare record', nodes, [{ json: llm }], llm))[0].json;
   const tmp = path.join(require('os').tmpdir(), `e2e-${seq}.json`);
   fs.writeFileSync(tmp, rec.payload);
   const result = JSON.parse(execFileSync('psql', [`${PGURL}/${DB}`, '-qAt', '-v', 'ON_ERROR_STOP=1', '-f', '-'], { encoding: 'utf8', input: `\\set p \`cat ${tmp}\`\nSELECT tracker_ingest_email(:'p'::jsonb, ${rec.threshold});\n` }).trim());
-  return { result, req, payload: JSON.parse(rec.payload) };
+  return { result, req, payload: JSON.parse(rec.payload), rec };
 }
 /** A model answer: what DeepSeek should say for these emails, with the end code echoed. */
 const model = (o) => (user, req) => ({
@@ -146,6 +147,17 @@ test('منجز: an entity saying "done" is held; a team note to LegalOperations 
   const r = one(`SELECT tracker_set_project_status(${id}, 'IN_PROGRESS', 'tracker', 'أُعيد فتحه لطلب الجهة')`);
   assert.strictEqual(r.changed, true);
   assert.match(project(ref).events.pop(), /تغيّرت الحالة يدوياً من «انتهى» إلى «قيد الإجراء» \(tracker\): أُعيد فتحه لطلب الجهة/);
+});
+
+test('Model unreachable: the email is saved as failed and left unread for the next run, which reads it normally', async () => {
+  const msg = email({ subject: 'مشروع قرار بشأن تنظيم المواقف', body: 'نرفق مشروع القرار للمراجعة.\n\nFrom: Finance <legal@dof.gov.ae>\nSent: 10/11/2026 09:00\nTo: Legal Operations <LegalOperations@ECOUNCIL.AE>\nSubject: مشروع قرار بشأن تنظيم المواقف\n\nنرفق مشروع القرار.' });
+  const down = await ingest(msg, model({}), { llmError: 'connect ECONNREFUSED 10.0.0.5:4000' });
+  assert.strictEqual(down.rec.retryLater, true);
+  assert.strictEqual(down.result.status, 'FAILED', JSON.stringify(down.result));
+  const up = await ingest(msg, model({ messages: roles('REQUEST', 'INTERNAL'), project: { title: 'تنظيم المواقف', typeCode: 'COUNCIL_DECISIONS', nature: 'LEGISLATIVE' } }));
+  assert.strictEqual(up.rec.retryLater, false);
+  assert.notStrictEqual(up.result.duplicate, true, JSON.stringify(up.result));
+  assert.ok(['APPLIED', 'PENDING_REVIEW'].includes(up.result.status), JSON.stringify(up.result));
 });
 
 test('Long email (governance framework, 60,000 characters) is sent whole; a missing end code holds it as not fully read', async () => {

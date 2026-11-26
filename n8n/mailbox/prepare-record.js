@@ -6,6 +6,9 @@ const cfg = $('Config').first().json;
 const ctx = $('Load lists').first().json.ctx;
 const read = JSON.parse(JSON.stringify(req.readCheck));
 let extraction = null, error = null, diag = '';
+// «Ask DeepSeek» carries on when the model cannot be reached: the email is saved as failed and stays unread, so the
+// next run tries it again, and the other emails of this run are still read.
+const callError = $json.error ? (typeof $json.error === 'string' ? $json.error : [$json.error.message, $json.error.description].filter(Boolean).join(' — ')) : '';
 const msg = $json.message ?? $json.choices?.[0]?.message ?? {};
 const finish = $json.finish_reason ?? $json.choices?.[0]?.finish_reason ?? '';
 const usage = $json.usage ?? {};
@@ -29,7 +32,8 @@ try {
   if (fc && typeof fc === 'object') for (const [k, n] of Object.entries(fc)) if (typeof n === 'number' && n >= 0 && n <= 1) kept[k] = n;
   if (Object.keys(kept).length) extraction.fieldConfidence = kept; else delete extraction.fieldConfidence;
 } catch (e) {
-  error = 'Model answer is not valid JSON: ' + String(e.message ?? e).slice(0, 300)
+  if (callError) error = 'The model could not be reached (will try again next run): ' + String(callError).slice(0, 300);
+  else error = 'Model answer is not valid JSON: ' + String(e.message ?? e).slice(0, 300)
     + (finish === 'length' ? ' (the model hit the maxTokens limit in «Ask DeepSeek»)' : '') + diag;
 }
 
@@ -103,4 +107,4 @@ const payload = {
   holdIncompleteReads: String(cfg.holdIncompleteReads ?? 'true') !== 'false',
 };
 if (extraction) payload.extraction = extraction; else payload.error = error;
-return { json: { messageId: m.id, payload: JSON.stringify(payload), threshold: Number(cfg.autoApplyConfidence) || 0.85 } };
+return { json: { messageId: m.id, payload: JSON.stringify(payload), threshold: Number(cfg.autoApplyConfidence) || 0.85, retryLater: !!callError } };
