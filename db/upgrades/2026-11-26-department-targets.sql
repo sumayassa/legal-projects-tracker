@@ -136,7 +136,14 @@ CREATE TABLE IF NOT EXISTS "ChatMessage" (
     CONSTRAINT "ChatMessage_pkey" PRIMARY KEY ("id"));
 CREATE INDEX IF NOT EXISTS "ChatConversation_owner_updatedAt_idx" ON "ChatConversation"("owner", "updatedAt");
 CREATE INDEX IF NOT EXISTS "ChatMessage_conversationId_id_idx" ON "ChatMessage"("conversationId", "id");
+ALTER TABLE "ChatConversation" ADD COLUMN IF NOT EXISTS "userId" INTEGER;
+CREATE INDEX IF NOT EXISTS "ChatConversation_userId_updatedAt_idx" ON "ChatConversation"("userId", "updatedAt");
+-- Each person has their own conversations, linked to the tracker user with the same email when there is one.
+UPDATE "ChatConversation" c SET "userId" = u.id FROM "User" u WHERE c."userId" IS NULL AND lower(u.email) = lower(c.owner);
 DO $$ BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'ChatConversation_userId_fkey') THEN
+    ALTER TABLE "ChatConversation" ADD CONSTRAINT "ChatConversation_userId_fkey" FOREIGN KEY ("userId") REFERENCES "User"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+  END IF;
   IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'ChatMessage_conversationId_fkey') THEN
     ALTER TABLE "ChatMessage" ADD CONSTRAINT "ChatMessage_conversationId_fkey" FOREIGN KEY ("conversationId") REFERENCES "ChatConversation"("id") ON DELETE CASCADE ON UPDATE CASCADE;
   END IF;
@@ -190,7 +197,7 @@ DO $$ BEGIN
   IF to_regclass('"_prisma_migrations"') IS NOT NULL THEN
     INSERT INTO "_prisma_migrations" (id, checksum, finished_at, migration_name, started_at, applied_steps_count)
     SELECT gen_random_uuid()::text, 'n8n-upgrade-2026-11-26', now(), m, now(), 1
-    FROM unnest(ARRAY['20261126060000_department_targets', '20261126080000_chat_history']) m
+    FROM unnest(ARRAY['20261126060000_department_targets', '20261126080000_chat_history', '20261126100000_chat_owner']) m
     WHERE NOT EXISTS (SELECT 1 FROM "_prisma_migrations" WHERE migration_name = m);
   END IF;
 END $$;
@@ -881,25 +888,28 @@ BEGIN
 END;
 $$;
 
--- Dashboard chat history («المحادثات»). One call per page: p = {owner, action: ask | rename | delete | view, conv,
+-- Dashboard chat history («المحادثات»). Each person has their own conversations: owner is the signed-in name
+-- (lower case), linked to the tracker user with that email when there is one; nobody sees another's conversations.
+-- One call per page: p = {owner, action: ask | rename | delete | view, conv,
 -- question, answer, failed, title, open}. «ask» saves the turn (a new conversation when conv is empty or not the
 -- owner's) and names a new conversation from the assistant's title, else from the question; «rename» names it by hand
 -- (never renamed automatically after that); «delete» removes it. Conversations are deleted 30 days after their last
 -- message. Returns {current: {id, title, titleSource, messages}, conversations: [{id, title, updatedAt, count}], retentionDays}.
 CREATE OR REPLACE FUNCTION tracker_chat(p jsonb) RETURNS jsonb LANGUAGE plpgsql AS $$
 DECLARE
-  v_owner text := COALESCE(NULLIF(btrim(p->>'owner'), ''), 'tracker');
+  v_owner text := lower(NULLIF(btrim(p->>'owner'), ''));
   v_action text := COALESCE(p->>'action', 'view');
   v_conv int; v_title text := NULLIF(left(btrim(regexp_replace(COALESCE(p->>'title', ''), '\s+', ' ', 'g')), 80), '');
   v_q text := NULLIF(btrim(COALESCE(p->>'question', '')), '');
 BEGIN
   DELETE FROM "ChatConversation" WHERE "updatedAt" < now() - interval '30 days';
+  IF v_owner IS NULL THEN RETURN jsonb_build_object('retentionDays', 30, 'current', NULL, 'conversations', '[]'::jsonb); END IF;
   SELECT id INTO v_conv FROM "ChatConversation"
    WHERE owner = v_owner AND id = CASE WHEN COALESCE(p->>'conv', '') ~ '^\d{1,9}$' THEN (p->>'conv')::int END;
   IF v_action = 'ask' AND v_q IS NOT NULL THEN
     IF v_conv IS NULL THEN
-      INSERT INTO "ChatConversation" (owner, title, "titleSource")
-      VALUES (v_owner, COALESCE(v_title, left(regexp_replace(v_q, '\s+', ' ', 'g'), 60)), CASE WHEN v_title IS NULL THEN 'QUESTION' ELSE 'MODEL' END)
+      INSERT INTO "ChatConversation" (owner, "userId", title, "titleSource")
+      VALUES (v_owner, (SELECT id FROM "User" WHERE lower(email) = v_owner), COALESCE(v_title, left(regexp_replace(v_q, '\s+', ' ', 'g'), 60)), CASE WHEN v_title IS NULL THEN 'QUESTION' ELSE 'MODEL' END)
       RETURNING id INTO v_conv;
     ELSIF v_title IS NOT NULL THEN
       -- A conversation still named after its first question gets the assistant's title once one comes.

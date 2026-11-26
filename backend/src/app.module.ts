@@ -5,6 +5,8 @@ import { AgentController, ReviewController } from './agent/agent.controller';
 import { AgentService } from './agent/agent.service';
 import { AuditService } from './audit/audit.service';
 import { AuthGuard } from './auth/auth.guard';
+import { ChatController } from './chat/chat.controller';
+import { ChatService } from './chat/chat.service';
 import { CalendarService } from './common/calendar.service';
 import { APP_CONFIG, loadConfig } from './config';
 import { DashboardController } from './dashboard/dashboard.controller';
@@ -15,7 +17,7 @@ import { ProjectsController } from './projects/projects.controller';
 import { ProjectsService } from './projects/projects.service';
 
 @Module({
-  controllers: [ProjectsController, DashboardController, LookupsController, AdminController, AgentController, ReviewController],
+  controllers: [ProjectsController, DashboardController, LookupsController, AdminController, AgentController, ReviewController, ChatController],
   providers: [
     { provide: APP_CONFIG, useFactory: () => loadConfig() },
     PrismaService,
@@ -24,6 +26,7 @@ import { ProjectsService } from './projects/projects.service';
     ProjectsService,
     DashboardService,
     AgentService,
+    ChatService,
     { provide: APP_GUARD, useClass: AuthGuard },
   ],
 })

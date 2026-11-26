@@ -5,7 +5,7 @@ BEGIN
   SELECT string_agg(x, ', ') INTO missing FROM (
     SELECT format('%s.%s', t, c) AS x FROM (VALUES ('InboundEmail', 'recipients'), ('InboundEmail', 'webLink'), ('InboundEmail', 'attachments'),
       ('InboundEmail', 'chain'), ('InboundEmail', 'readCheck'), ('InboundEmail', 'attachmentText'), ('InboundEmail', 'pdfReview'), ('TeamMember', 'aliases'),
-      ('SlaRule', 'orgUnitId'), ('Project', 'workers'), ('ProjectMember', 'task'), ('ChatConversation', 'titleSource')) v(t, c)
+      ('SlaRule', 'orgUnitId'), ('Project', 'workers'), ('ProjectMember', 'task'), ('ChatConversation', 'titleSource'), ('ChatConversation', 'userId')) v(t, c)
     WHERE NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = current_schema() AND table_name = t AND column_name = c)
     UNION ALL
     SELECT f || '()' FROM unnest(ARRAY['tracker_full_read_requests', 'tracker_merge_rounds', 'tracker_pdf_decision', 'tracker_set_project_status', 'tracker_sla_target', 'tracker_match_member', 'tracker_chat']) f

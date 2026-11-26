@@ -28,6 +28,7 @@ describe.skipIf(!DB)('API', () => {
       post: (url: string) => agent.post(url).set('x-dev-user', email),
       patch: (url: string) => agent.patch(url).set('x-dev-user', email),
       put: (url: string) => agent.put(url).set('x-dev-user', email),
+      delete: (url: string) => agent.delete(url).set('x-dev-user', email),
     };
   };
 
@@ -245,6 +246,36 @@ describe.skipIf(!DB)('API', () => {
       expect.objectContaining({ orgUnitCode: 'DEPT_LOCAL_LEGISLATION', nature: 'NON_LEGISLATIVE', workingDays: 5 }),
       expect.objectContaining({ orgUnitCode: 'DEPT_FEDERAL_LEGISLATION', nature: 'LEGISLATIVE', workingDays: 20 }),
     ]));
+  });
+
+  it('keeps each user\'s chat conversations to that user only, named automatically, for 30 days', async () => {
+    const mine = await as('exec').post('/api/chat/turns').send({ question: 'ما المشاريع المتأخرة؟', answer: 'لا يوجد.', title: 'المشاريع المتأخرة' }).expect(201);
+    expect(mine.body).toMatchObject({ title: 'المشاريع المتأخرة', titleSource: 'MODEL', messages: [{ q: 'ما المشاريع المتأخرة؟', a: 'لا يوجد.', failed: false }] });
+    const id = mine.body.id;
+    // Named after the question until the assistant gives a title; a name set by hand is kept.
+    const theirs = await as('assistant').post('/api/chat/turns').send({ question: 'سؤال المساعد', answer: '', failed: true }).expect(201);
+    expect(theirs.body).toMatchObject({ title: 'سؤال المساعد', titleSource: 'QUESTION' });
+    const named = await as('assistant').post('/api/chat/turns').send({ conversationId: theirs.body.id, question: 'مرة أخرى', answer: 'نعم', title: 'موضوع المساعد' }).expect(201);
+    expect(named.body.title).toBe('موضوع المساعد');
+    await as('exec').patch(`/api/chat/conversations/${id}`).send({ title: 'اسمي' }).expect(200);
+    const again = await as('exec').post('/api/chat/turns').send({ conversationId: id, question: 'والجهات؟', answer: '3', title: 'آخر' }).expect(201);
+    expect(again.body).toMatchObject({ title: 'اسمي', titleSource: 'USER' });
+    expect(again.body.messages).toHaveLength(2);
+
+    // Nobody else sees, continues, renames or deletes it, admins included.
+    expect((await as('exec').get('/api/chat/conversations').expect(200)).body.items.map((c: { id: number }) => c.id)).toEqual([id]);
+    expect((await as('admin').get('/api/chat/conversations').expect(200)).body.items).toEqual([]);
+    await as('admin').get(`/api/chat/conversations/${id}`).expect(404);
+    await as('assistant').post('/api/chat/turns').send({ conversationId: id, question: 'x', answer: 'y' }).expect(404);
+    await as('assistant').patch(`/api/chat/conversations/${id}`).send({ title: 'z' }).expect(404);
+    await as('assistant').delete(`/api/chat/conversations/${id}`).expect(404);
+    expect((await as('exec').get(`/api/chat/conversations/${id}`).expect(200)).body.title).toBe('اسمي');
+
+    // Deleted 30 days after the last message; deleting by hand works for the owner.
+    await prisma.chatConversation.update({ where: { id }, data: { updatedAt: new Date(Date.now() - 31 * 86400e3) } });
+    expect((await as('exec').get('/api/chat/conversations').expect(200)).body).toEqual({ retentionDays: 30, items: [] });
+    await as('assistant').delete(`/api/chat/conversations/${theirs.body.id}`).expect(204);
+    await as('assistant').get(`/api/chat/conversations/${theirs.body.id}`).expect(404);
   });
 
   it('records every change in the audit log', async () => {

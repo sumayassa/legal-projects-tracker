@@ -201,7 +201,8 @@ CREATE TABLE public."ChatConversation" (
     title text NOT NULL,
     "titleSource" text DEFAULT 'QUESTION'::text NOT NULL,
     "createdAt" timestamp(3) without time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
-    "updatedAt" timestamp(3) without time zone DEFAULT CURRENT_TIMESTAMP NOT NULL
+    "updatedAt" timestamp(3) without time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
+    "userId" integer
 );
 
 
@@ -1278,22 +1279,23 @@ INSERT INTO public."Status" VALUES (8, 'FINISHED', 'انتهى', 'CLOSED', 8);
 -- Data for Name: User; Type: TABLE DATA; Schema: public; Owner: -
 --
 
-INSERT INTO public."User" VALUES (1, NULL, 'agent@system.local', 'المساعد الذكي', 'ASSISTANT', true, '2026-11-26 04:15:36.724');
+INSERT INTO public."User" VALUES (1, NULL, 'agent@system.local', 'المساعد الذكي', 'ASSISTANT', true, '2026-11-26 06:27:09.616');
 
 
 --
 -- Data for Name: _prisma_migrations; Type: TABLE DATA; Schema: public; Owner: -
 --
 
-INSERT INTO public._prisma_migrations VALUES ('858284e0-72dc-4053-8d7f-5fd032c6ec51', 'efe475cfd673b24c69c372f6ccaea4ff334cbee95d11583eef807117b56381cc', '2026-11-26 04:15:35.753104+00', '20261105095210_init', NULL, NULL, '2026-11-26 04:15:35.669069+00', 1);
-INSERT INTO public._prisma_migrations VALUES ('32298419-ee63-4045-8523-02eafe1bd028', 'e4406aa0fa3f7b5003327dfd00dd3cccb91a0e55844532d102220f235ae0a427', '2026-11-26 04:15:35.764118+00', '20261106053011_inbound_email', NULL, NULL, '2026-11-26 04:15:35.753691+00', 1);
-INSERT INTO public._prisma_migrations VALUES ('41eeff86-800b-4fb9-8679-ce13bef35e66', 'fa8744cee8124c093c830d879de39870931f2e5fca34b263ba5a00e52796ee5b', '2026-11-26 04:15:35.77403+00', '20261109094455_org_units', NULL, NULL, '2026-11-26 04:15:35.764636+00', 1);
-INSERT INTO public._prisma_migrations VALUES ('662e17ae-7628-4a42-9308-8eccb5662746', '3988e535b49fec62544fc4e265c9ca8a94061fbcd892f18f1b7971ea53161075', '2026-11-26 04:15:35.778169+00', '20261109100343_sector_tree', NULL, NULL, '2026-11-26 04:15:35.774832+00', 1);
-INSERT INTO public._prisma_migrations VALUES ('7ec7c678-7cf7-4512-95dd-54d2917ef974', 'ff9ba4a610709ceb62608db675e5dc545cc7e0bff30fa099aff0141be48c1260', '2026-11-26 04:15:35.781294+00', '20261110080000_email_outlook_link', NULL, NULL, '2026-11-26 04:15:35.778869+00', 1);
-INSERT INTO public._prisma_migrations VALUES ('7ec3b954-9a1b-4aab-87c3-2dc46c55d937', '02132717dd480fe48c5400f6c9ed972d4d1dd8ad576bd3b67b723793193d102b', '2026-11-26 04:15:35.785422+00', '20261111060000_team_assignment', NULL, NULL, '2026-11-26 04:15:35.781901+00', 1);
-INSERT INTO public._prisma_migrations VALUES ('58d1b460-7e51-4150-9f52-1f498806ff1c', '7c21c04b98d9f97e6526c9367500d1c6e383bfa10b051869de7d23e9c20f5389', '2026-11-26 04:15:35.795454+00', '20261124060000_email_reading', NULL, NULL, '2026-11-26 04:15:35.786107+00', 1);
-INSERT INTO public._prisma_migrations VALUES ('9fa9d36a-9d42-4605-8eda-908c8b318dcd', 'c8db814c784aa772de5e47502c808c15a293c7504c8ffbafe41bdc64b0d466a2', '2026-11-26 04:15:35.803321+00', '20261126060000_department_targets', NULL, NULL, '2026-11-26 04:15:35.796121+00', 1);
-INSERT INTO public._prisma_migrations VALUES ('5a4705ff-f106-4c69-a300-faf9e13f9de2', '04a15c2b99cebf1816f7edb208b5f226ca65e379690b182291a91940630ca378', '2026-11-26 04:15:35.81332+00', '20261126080000_chat_history', NULL, NULL, '2026-11-26 04:15:35.803993+00', 1);
+INSERT INTO public._prisma_migrations VALUES ('63ecbf06-15d0-4328-83b9-e7ba11741d79', 'efe475cfd673b24c69c372f6ccaea4ff334cbee95d11583eef807117b56381cc', '2026-11-26 06:27:08.27029+00', '20261105095210_init', NULL, NULL, '2026-11-26 06:27:08.236714+00', 1);
+INSERT INTO public._prisma_migrations VALUES ('93b8aecc-d3fd-42e5-9980-46f0316cfd8f', 'e4406aa0fa3f7b5003327dfd00dd3cccb91a0e55844532d102220f235ae0a427', '2026-11-26 06:27:08.275037+00', '20261106053011_inbound_email', NULL, NULL, '2026-11-26 06:27:08.27073+00', 1);
+INSERT INTO public._prisma_migrations VALUES ('8109ab95-37e0-4887-98f0-ae2476408687', 'fa8744cee8124c093c830d879de39870931f2e5fca34b263ba5a00e52796ee5b', '2026-11-26 06:27:08.27978+00', '20261109094455_org_units', NULL, NULL, '2026-11-26 06:27:08.275516+00', 1);
+INSERT INTO public._prisma_migrations VALUES ('3991219f-649c-4a27-9f4d-3bb69ae5ce52', '3988e535b49fec62544fc4e265c9ca8a94061fbcd892f18f1b7971ea53161075', '2026-11-26 06:27:08.282374+00', '20261109100343_sector_tree', NULL, NULL, '2026-11-26 06:27:08.280058+00', 1);
+INSERT INTO public._prisma_migrations VALUES ('c52135a8-ddcd-4dd4-ba31-d925451f5ed1', 'ff9ba4a610709ceb62608db675e5dc545cc7e0bff30fa099aff0141be48c1260', '2026-11-26 06:27:08.284163+00', '20261110080000_email_outlook_link', NULL, NULL, '2026-11-26 06:27:08.282826+00', 1);
+INSERT INTO public._prisma_migrations VALUES ('4f87ad98-0d73-4ef5-808f-627b0878c659', '02132717dd480fe48c5400f6c9ed972d4d1dd8ad576bd3b67b723793193d102b', '2026-11-26 06:27:08.286354+00', '20261111060000_team_assignment', NULL, NULL, '2026-11-26 06:27:08.284561+00', 1);
+INSERT INTO public._prisma_migrations VALUES ('9ce64b57-a20a-483e-a70c-7fed3e1fcd14', '7c21c04b98d9f97e6526c9367500d1c6e383bfa10b051869de7d23e9c20f5389', '2026-11-26 06:27:08.294103+00', '20261124060000_email_reading', NULL, NULL, '2026-11-26 06:27:08.286675+00', 1);
+INSERT INTO public._prisma_migrations VALUES ('bf3cdabe-a94d-4f6f-b3c9-f8ee6176b412', 'c8db814c784aa772de5e47502c808c15a293c7504c8ffbafe41bdc64b0d466a2', '2026-11-26 06:27:08.298492+00', '20261126060000_department_targets', NULL, NULL, '2026-11-26 06:27:08.294394+00', 1);
+INSERT INTO public._prisma_migrations VALUES ('8fa7fac1-5dc3-40b9-974d-75ccea7e7a9a', '04a15c2b99cebf1816f7edb208b5f226ca65e379690b182291a91940630ca378', '2026-11-26 06:27:08.303966+00', '20261126080000_chat_history', NULL, NULL, '2026-11-26 06:27:08.298775+00', 1);
+INSERT INTO public._prisma_migrations VALUES ('6db7e417-470f-44ca-9d53-15a85e066b15', '15da7fe968572b3a85b444a1bc811180584d9a9c6634e4f6be1ba2e992d87e5f', '2026-11-26 06:27:08.306668+00', '20261126100000_chat_owner', NULL, NULL, '2026-11-26 06:27:08.304301+00', 1);
 
 
 --
@@ -1628,6 +1630,13 @@ CREATE INDEX "ChatConversation_owner_updatedAt_idx" ON public."ChatConversation"
 
 
 --
+-- Name: ChatConversation_userId_updatedAt_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX "ChatConversation_userId_updatedAt_idx" ON public."ChatConversation" USING btree ("userId", "updatedAt");
+
+
+--
 -- Name: ChatMessage_conversationId_id_idx; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -1822,6 +1831,14 @@ CREATE UNIQUE INDEX "User_entraOid_key" ON public."User" USING btree ("entraOid"
 
 ALTER TABLE ONLY public."AuditLog"
     ADD CONSTRAINT "AuditLog_userId_fkey" FOREIGN KEY ("userId") REFERENCES public."User"(id) ON UPDATE CASCADE ON DELETE SET NULL;
+
+
+--
+-- Name: ChatConversation ChatConversation_userId_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public."ChatConversation"
+    ADD CONSTRAINT "ChatConversation_userId_fkey" FOREIGN KEY ("userId") REFERENCES public."User"(id) ON UPDATE CASCADE ON DELETE CASCADE;
 
 
 --
@@ -2700,25 +2717,28 @@ BEGIN
 END;
 $$;
 
--- Dashboard chat history («المحادثات»). One call per page: p = {owner, action: ask | rename | delete | view, conv,
+-- Dashboard chat history («المحادثات»). Each person has their own conversations: owner is the signed-in name
+-- (lower case), linked to the tracker user with that email when there is one; nobody sees another's conversations.
+-- One call per page: p = {owner, action: ask | rename | delete | view, conv,
 -- question, answer, failed, title, open}. «ask» saves the turn (a new conversation when conv is empty or not the
 -- owner's) and names a new conversation from the assistant's title, else from the question; «rename» names it by hand
 -- (never renamed automatically after that); «delete» removes it. Conversations are deleted 30 days after their last
 -- message. Returns {current: {id, title, titleSource, messages}, conversations: [{id, title, updatedAt, count}], retentionDays}.
 CREATE OR REPLACE FUNCTION tracker_chat(p jsonb) RETURNS jsonb LANGUAGE plpgsql AS $$
 DECLARE
-  v_owner text := COALESCE(NULLIF(btrim(p->>'owner'), ''), 'tracker');
+  v_owner text := lower(NULLIF(btrim(p->>'owner'), ''));
   v_action text := COALESCE(p->>'action', 'view');
   v_conv int; v_title text := NULLIF(left(btrim(regexp_replace(COALESCE(p->>'title', ''), '\s+', ' ', 'g')), 80), '');
   v_q text := NULLIF(btrim(COALESCE(p->>'question', '')), '');
 BEGIN
   DELETE FROM "ChatConversation" WHERE "updatedAt" < now() - interval '30 days';
+  IF v_owner IS NULL THEN RETURN jsonb_build_object('retentionDays', 30, 'current', NULL, 'conversations', '[]'::jsonb); END IF;
   SELECT id INTO v_conv FROM "ChatConversation"
    WHERE owner = v_owner AND id = CASE WHEN COALESCE(p->>'conv', '') ~ '^\d{1,9}$' THEN (p->>'conv')::int END;
   IF v_action = 'ask' AND v_q IS NOT NULL THEN
     IF v_conv IS NULL THEN
-      INSERT INTO "ChatConversation" (owner, title, "titleSource")
-      VALUES (v_owner, COALESCE(v_title, left(regexp_replace(v_q, '\s+', ' ', 'g'), 60)), CASE WHEN v_title IS NULL THEN 'QUESTION' ELSE 'MODEL' END)
+      INSERT INTO "ChatConversation" (owner, "userId", title, "titleSource")
+      VALUES (v_owner, (SELECT id FROM "User" WHERE lower(email) = v_owner), COALESCE(v_title, left(regexp_replace(v_q, '\s+', ' ', 'g'), 60)), CASE WHEN v_title IS NULL THEN 'QUESTION' ELSE 'MODEL' END)
       RETURNING id INTO v_conv;
     ELSIF v_title IS NOT NULL THEN
       -- A conversation still named after its first question gets the assistant's title once one comes.

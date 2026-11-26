@@ -10,7 +10,7 @@ const emails = D.emails || [];
 const review = D.review || [];
 const LISTS = D.lists || {};
 const CSRF = $('Check login').first().json.csrf || '';
-const USER = String(req.username || '');
+const USER = String($('Check login').first().json.user || req.username || '');
 
 const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const day = (v) => (v ? String(v).slice(0, 10) : '—');

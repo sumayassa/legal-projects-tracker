@@ -27,6 +27,7 @@ nodes = [
      "webhookId": nid('webhook-id')},
     {"parameters": {"mode": "manual", "includeOtherFields": True, "assignments": {"assignments": [
         setting("username", "tracker"), setting("password", "CHANGE-ME"),
+        setting("users", "# One sign-in per line: name:password (the name can be the person's email). Each person has their own chat history.\n"),
         setting("sessionSecret", secrets.token_hex(24)), setting("sessionHours", 12, "number"),
         setting("llmModel", "deepseek-ai/DeepSeek-V4.1-Flash"), setting("llmUrl", "http://CHANGE-ME:30000/v1")]}, "options": {}},
      "id": nid('settings'), "name": "Login settings", "type": "n8n-nodes-base.set", "typeVersion": 3.4, "position": [240, 400]},
@@ -74,7 +75,7 @@ nodes = [
     respond("Send login page", [1200, 520], "={{ $json.html }}", "={{ $('Check login').first().json.setCookie }}"),
     {"parameters": {"width": 660, "height": 330, "content":
         "## لوحة المتابعة · Tracker dashboard\n"
-        "1. **Login settings**: set your own `username` and `password` (replace CHANGE-ME). Anyone who can edit this workflow can see them.\n"
+        "1. **Login settings**: set your own `username` and `password` (replace CHANGE-ME), and add one line per colleague in `users` (`name:password`, the name can be their email). Each person sees only their own chat conversations. Anyone who can edit this workflow can see the passwords.\n"
         "2. **Read tracker data**, **Save review** and **Chat history**: pick the *Legal tracker DB* Postgres credential. **Ask DeepSeek** (chat assistant): pick your *LLM* OpenAI credential, and set `llmUrl` in Login settings to the same SGLang base URL as that credential (ending in /v1); the model id is `llmModel`.\n"
         "3. Save, then **Publish**. Signing in takes two requests, so use the **Production URL** of *Open dashboard*, not the Test URL.\n"
         "4. Open the Production URL in your browser and sign in. The session lasts `sessionHours`; «تسجيل الخروج» signs out.\n\n"

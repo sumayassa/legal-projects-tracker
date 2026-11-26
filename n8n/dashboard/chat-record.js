@@ -1,12 +1,12 @@
 // Turns this request into one call to tracker_chat (saved conversations, «المحادثات»): the question just asked with
 // the assistant's answer and the title it gave a new conversation, a rename or delete from the chat page, or which
-// conversation to open (?conv=). Every signed-in visitor uses the dashboard's one sign-in name as owner.
+// conversation to open (?conv=). The owner is the person signed in: each person sees only their own conversations.
 const prep = $('Prepare chat').first().json;
 const auth = $('Check login').first().json;
 const req = $('Login settings').first().json;
 const b = typeof req.body === 'object' && req.body ? req.body : {};
 const q = req.query || {};
-const owner = String(req.username || 'tracker');
+const owner = String(auth.user || '').trim().toLowerCase();
 let rec = { owner, action: 'view', open: String(q.conv || '') };
 if (prep.asked) {
   let answer = '', failed = false;

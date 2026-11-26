@@ -229,9 +229,10 @@ test('Dashboard chat: saved conversations, automatic title, rename, 30-day reten
   // «Chat record» turns the assistant's answer into a saved turn, taking the title line off the answer.
   const code = fs.readFileSync(path.join(ROOT, 'n8n', 'dashboard', 'chat-record.js'), 'utf8');
   const record = (nodes) => JSON.parse(new Function('$', code)((n) => ({ first: () => { if (!nodes[n]) throw new Error('no ' + n); return { json: nodes[n] }; } }))[0].json.payload);
-  const base = { 'Check login': { chatAction: '' }, 'Login settings': { username: 'tracker', body: {}, query: {} } };
+  const base = { 'Check login': { chatAction: '', user: 'Tracker' }, 'Login settings': { username: 'tracker', body: {}, query: {} } };
   const rec = record({ ...base, 'Prepare chat': { asked: true, question: 'ما المشاريع المتأخرة؟', conv: '' },
     'Ask DeepSeek': { choices: [{ message: { content: 'لا توجد مشاريع متأخرة.\n\nالعنوان: المشاريع المتأخرة' } }] } });
+  assert.strictEqual(rec.owner, 'tracker', 'the signed-in person, in lower case');
   assert.deepStrictEqual([rec.action, rec.answer, rec.title, rec.failed], ['ask', 'لا توجد مشاريع متأخرة.', 'المشاريع المتأخرة', false]);
   const failed = record({ ...base, 'Prepare chat': { asked: true, question: 'سؤال', conv: '' }, 'Ask DeepSeek': { error: 'timeout' } });
   assert.strictEqual(failed.failed, true);
@@ -245,7 +246,21 @@ test('Dashboard chat: saved conversations, automatic title, rename, 30-day reten
   r = chat({ owner: 'tracker', action: 'rename', conv: String(id), title: 'متأخرات نوفمبر' });
   r = chat({ ...rec, conv: String(id), title: 'عنوان آخر' });
   assert.deepStrictEqual([r.current.title, r.current.titleSource], ['متأخرات نوفمبر', 'USER']);
-  assert.strictEqual(chat({ owner: 'someone else', action: 'view', open: String(id) }).current, null);
+  // Each person has their own conversations: another sign-in neither sees nor continues, renames or deletes it.
+  const other = { owner: 'Fatima@ecouncil.ae' };
+  assert.strictEqual(chat({ ...other, action: 'view', open: String(id) }).current, null);
+  assert.deepStrictEqual(chat(other).conversations, []);
+  const hers = chat({ ...other, action: 'ask', conv: String(id), question: 'سؤالها', answer: 'جواب' }).current;
+  assert.notStrictEqual(hers.id, id, 'a new conversation of her own, not his');
+  chat({ ...other, action: 'rename', conv: String(id), title: 'اختراق' });
+  chat({ ...other, action: 'delete', conv: String(id) });
+  assert.strictEqual(chat({ owner: 'tracker', action: 'view', open: String(id) }).current.title, 'متأخرات نوفمبر');
+  assert.deepStrictEqual(chat({ owner: 'tracker' }).conversations.map((c) => c.id), [id]);
+  // Linked to the tracker user with the same email.
+  psql(`INSERT INTO "User" (email, "displayName", role) VALUES ('fatima@ecouncil.ae', 'فاطمة', 'EXECUTIVE')`);
+  const linked = chat({ ...other, action: 'ask', question: 'ثانٍ', answer: 'ب' }).current.id;
+  assert.strictEqual(one(`SELECT to_jsonb("userId" IS NOT NULL) FROM "ChatConversation" WHERE id = ${linked}`), true);
+  chat({ ...other, action: 'delete', conv: String(hers.id) }); chat({ ...other, action: 'delete', conv: String(linked) });
   psql(`UPDATE "ChatConversation" SET "updatedAt" = now() - interval '31 days' WHERE id = ${id}`);
   assert.ok(!chat({ owner: 'tracker' }).conversations.some((c) => c.id === id), 'deleted after 30 days');
   r = chat({ ...rec });

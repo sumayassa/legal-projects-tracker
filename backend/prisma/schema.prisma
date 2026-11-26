@@ -60,11 +60,12 @@ model User {
   createdAt   DateTime @default(now())
 
   teamMember TeamMember?
-  access     ProjectAccess[] @relation("AccessUser")
-  grants     ProjectAccess[] @relation("AccessGrantedBy")
+  access     ProjectAccess[]    @relation("AccessUser")
+  grants     ProjectAccess[]    @relation("AccessGrantedBy")
   events     ProjectEvent[]
   audit      AuditLog[]
-  reviewed   InboundEmail[]  @relation("EmailReviewer")
+  reviewed   InboundEmail[]     @relation("EmailReviewer")
+  chats      ChatConversation[]
 }
 
 model ProjectType {
@@ -379,12 +380,15 @@ model ClassificationRule {
   @@unique([phrase, target, value, scope])
 }
 
-/// Chat assistant conversations of the dashboard (المحادثات). Kept for 30 days after the last message.
-/// owner = the dashboard sign-in name. titleSource: QUESTION (from the first question), MODEL (named by the
+/// Chat assistant conversations (المحادثات). Each belongs to one person and only they can see it (admins too):
+/// userId in the app; owner is their sign-in (email in the app, the sign-in name on the n8n test dashboard, linked
+/// to the user with that email when there is one). Kept for 30 days after the last message. titleSource: QUESTION (from the first question), MODEL (named by the
 /// assistant), USER (renamed by hand, never changed automatically).
 model ChatConversation {
   id          Int           @id @default(autoincrement())
   owner       String
+  userId      Int?
+  user        User?         @relation(fields: [userId], references: [id], onDelete: Cascade)
   title       String
   titleSource String        @default("QUESTION")
   createdAt   DateTime      @default(now())
@@ -392,6 +396,7 @@ model ChatConversation {
   messages    ChatMessage[]
 
   @@index([owner, updatedAt])
+  @@index([userId, updatedAt])
 }
 
 model ChatMessage {

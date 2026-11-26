@@ -53,7 +53,14 @@ CREATE TABLE IF NOT EXISTS "ChatMessage" (
     CONSTRAINT "ChatMessage_pkey" PRIMARY KEY ("id"));
 CREATE INDEX IF NOT EXISTS "ChatConversation_owner_updatedAt_idx" ON "ChatConversation"("owner", "updatedAt");
 CREATE INDEX IF NOT EXISTS "ChatMessage_conversationId_id_idx" ON "ChatMessage"("conversationId", "id");
+ALTER TABLE "ChatConversation" ADD COLUMN IF NOT EXISTS "userId" INTEGER;
+CREATE INDEX IF NOT EXISTS "ChatConversation_userId_updatedAt_idx" ON "ChatConversation"("userId", "updatedAt");
+-- Each person has their own conversations, linked to the tracker user with the same email when there is one.
+UPDATE "ChatConversation" c SET "userId" = u.id FROM "User" u WHERE c."userId" IS NULL AND lower(u.email) = lower(c.owner);
 DO $$ BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'ChatConversation_userId_fkey') THEN
+    ALTER TABLE "ChatConversation" ADD CONSTRAINT "ChatConversation_userId_fkey" FOREIGN KEY ("userId") REFERENCES "User"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+  END IF;
   IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'ChatMessage_conversationId_fkey') THEN
     ALTER TABLE "ChatMessage" ADD CONSTRAINT "ChatMessage_conversationId_fkey" FOREIGN KEY ("conversationId") REFERENCES "ChatConversation"("id") ON DELETE CASCADE ON UPDATE CASCADE;
   END IF;
@@ -67,7 +74,7 @@ sql.append("""DO $$ BEGIN
   IF to_regclass('"_prisma_migrations"') IS NOT NULL THEN
     INSERT INTO "_prisma_migrations" (id, checksum, finished_at, migration_name, started_at, applied_steps_count)
     SELECT gen_random_uuid()::text, 'n8n-upgrade-2026-11-26', now(), m, now(), 1
-    FROM unnest(ARRAY['20261126060000_department_targets', '20261126080000_chat_history']) m
+    FROM unnest(ARRAY['20261126060000_department_targets', '20261126080000_chat_history', '20261126100000_chat_owner']) m
     WHERE NOT EXISTS (SELECT 1 FROM "_prisma_migrations" WHERE migration_name = m);
   END IF;
 END $$;
