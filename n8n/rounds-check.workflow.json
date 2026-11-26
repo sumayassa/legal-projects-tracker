@@ -1,0 +1,63 @@
+{
+  "name": "Legal tracker · rounds check (read-only)",
+  "nodes": [
+    {
+      "parameters": {},
+      "id": "ee8a74ba-8356-5dfa-bf07-7639ee5f8667",
+      "name": "Start",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "-- Read-only: how each email's chain was read into rounds (one row per message of each chain), newest emails first.\n-- Shows the date and role the reader gave every message, the rounds read from that email, and the project's saved rounds.\nSELECT COALESCE(p.ref, '—') AS project, e.id AS email, left(e.subject, 70) AS subject, e.status::text AS status,\n       (m->>'n')::int AS msg, jsonb_array_length(e.chain) AS of_msgs, m->>'date' AS date, m->>'role' AS role,\n       (SELECT string_agg(COALESCE(NULLIF(x->>'address', ''), x->>'name'), ', ') FROM jsonb_array_elements(m->'from') x) AS \"from\",\n       left((SELECT string_agg(COALESCE(NULLIF(x->>'address', ''), x->>'name'), ', ') FROM jsonb_array_elements(m->'to') x), 80) AS \"to\",\n       CASE WHEN (m->>'n')::int = 1 THEN (SELECT string_agg(format('%s→%s', r->>'receivedAt', COALESCE(r->>'repliedAt', '…')), ' ; ')\n                                         FROM jsonb_array_elements(COALESCE(e.extraction->'update'->'rounds', '[]')) r) END AS rounds_read_from_email,\n       CASE WHEN (m->>'n')::int = 1 THEN (SELECT string_agg(format('%s: %s→%s', r.number, r.\"receivedAt\", COALESCE(r.\"repliedAt\"::text, '…')), ' ; ' ORDER BY r.number)\n                                         FROM \"Round\" r WHERE r.\"projectId\" = e.\"projectId\") END AS project_rounds_saved\nFROM \"InboundEmail\" e\nLEFT JOIN \"Project\" p ON p.id = e.\"projectId\"\nCROSS JOIN LATERAL jsonb_array_elements(CASE WHEN jsonb_typeof(e.chain) = 'array' THEN e.chain ELSE '[]'::jsonb END) m\nORDER BY e.\"receivedAt\" DESC, e.id, (m->>'n')::int\nLIMIT 300;\n",
+        "options": {}
+      },
+      "id": "f07fe4cb-4ff0-5be0-aaf0-a55734fd7bd7",
+      "name": "Read chains and rounds",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [
+        240,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "width": 520,
+        "height": 260,
+        "content": "## Rounds check (read-only, changes nothing)\nShows, for every email read, each message of its chain: date, sender, recipients and the role the reader gave it (REQUEST opens a round, REPLY closes it), the rounds read from that email and the rounds saved on the project.\n1. **Read chains and rounds**: pick the tracker's Postgres credential.\n2. Click **Execute workflow**, open the node output in **Table** view and send a screenshot (or download it)."
+      },
+      "id": "fc4609e8-6c53-59e0-964d-27611f02284c",
+      "name": "Notes",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ]
+    }
+  ],
+  "connections": {
+    "Start": {
+      "main": [
+        [
+          {
+            "node": "Read chains and rounds",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {}
+}
