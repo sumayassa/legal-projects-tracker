@@ -273,7 +273,10 @@ var q=b&&b.name==='ask'?b.value:(f.elements.ask&&f.elements.ask.value)||'';box.c
 if(!q.trim())return;var m=box.querySelector('.cmsgs');if(!m)return;
 var me=document.createElement('div');me.className='cm me';var d=document.createElement('div');d.textContent=q;me.appendChild(d);
 var t=document.createElement('div');t.className='cm bot typing';t.setAttribute('role','status');t.innerHTML='<div>جارٍ التفكير<span class="dots" aria-hidden="true"><i></i><i></i><i></i></span></div>';
-var s=box.querySelector('.csugg');if(s)s.remove();m.prepend(me);m.prepend(t);m.scrollTop=0;});
+var s=box.querySelector('.csugg');if(s)s.remove();m.prepend(me);m.prepend(t);m.scrollTop=0;
+setTimeout(function(){t.firstChild.firstChild.nodeValue='ما زال المساعد يعمل على الإجابة، قد يستغرق ذلك دقيقة';},30000);
+setTimeout(function(){t.className='cm bot fail';t.innerHTML='<div>تأخر الرد أكثر من المعتاد. إن وصلت الإجابة فستُحفظ في «المحادثات». <a class="cstop" href="#">إيقاف الانتظار</a></div>';
+var a=t.querySelector('.cstop');a.href=location.href;box.classList.remove('busy');},90000);});
 window.addEventListener('pageshow',function(){document.querySelectorAll('.busy').forEach(function(x){x.classList.remove('busy')});});})();`;
 const page = (title, body) => `<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${esc(title)} · لوحة متابعة المشاريع التشريعية</title>

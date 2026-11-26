@@ -61,7 +61,7 @@ nodes = [
     {"parameters": {"resource": "text", "operation": "message",
                     "modelId": {"__rl": True, "mode": "id", "value": "={{ $('Login settings').first().json.llmModel }}"},
                     "messages": {"values": [{"role": "system", "content": "={{ $json.system }}"}, {"content": "={{ $json.user }}"}]},
-                    "simplify": False, "options": {"maxTokens": 1500, "temperature": 0.2}},
+                    "simplify": False, "options": {"maxTokens": 900, "temperature": 0.2}},
      "id": nid('chat-llm'), "name": "Ask DeepSeek", "type": "@n8n/n8n-nodes-langchain.openAi", "typeVersion": 1.8,
      "onError": "continueRegularOutput", "position": [2400, 200]},
     # Saved conversations («المحادثات»): the turn just asked, a rename or delete, or the conversation to open.
