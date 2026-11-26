@@ -201,20 +201,24 @@ function chatView() {
   const groups = new Map();
   for (const c of list) { const g = groupOf(c); if (!groups.has(g)) groups.set(g, []); groups.get(g).push(c); }
   const left = (c) => Math.max(0, (CHAT.retentionDays || 30) - Math.floor((now - Date.parse(c.updatedAt)) / DAY));
-  const items = [...groups.entries()].map(([g, cs]) => `<div class="cvg">${esc(g)}</div>${cs.map((c) => `<a class="cvi${cur && cur.id === c.id ? ' on' : ''}" href="${href({ view: 'chat', conv: c.id })}"${cur && cur.id === c.id ? ' aria-current="page"' : ''}><span class="cvt">${esc(c.title)}</span><span class="small">${c.count} ${c.count === 1 ? 'سؤال' : c.count === 2 ? 'سؤالان' : c.count <= 10 ? 'أسئلة' : 'سؤالاً'} · ${esc(when(c.updatedAt))}${left(c) <= 5 ? ` · تُحذف بعد ${left(c)} ${left(c) === 1 ? 'يوم' : 'أيام'}` : ''}</span></a>`).join('')}`).join('')
+  const TRASH = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6"/></svg>';
+  const items = [...groups.entries()].map(([g, cs]) => `<div class="cvg">${esc(g)}</div>${cs.map((c) => `<div class="cvrow"><a class="cvi${cur && cur.id === c.id ? ' on' : ''}" href="${href({ view: 'chat', conv: c.id })}"${cur && cur.id === c.id ? ' aria-current="page"' : ''}><span class="cvt">${esc(c.title)}</span><span class="small">${c.count} ${c.count === 1 ? 'سؤال' : c.count === 2 ? 'سؤالان' : c.count <= 10 ? 'أسئلة' : 'سؤالاً'} · ${esc(when(c.updatedAt))}${left(c) <= 5 ? ` · تُحذف بعد ${left(c)} ${left(c) === 1 ? 'يوم' : 'أيام'}` : ''}</span></a><a class="cvdel" href="${href({ view: 'chat', conv: c.id, del: 1 })}" title="حذف المحادثة" aria-label="حذف «${esc(c.title)}»">${TRASH}</a></div>`).join('')}`).join('')
     || '<p class="empty" style="padding:12px">لا توجد محادثات محفوظة بعد. اطرح سؤالاً لبدء محادثة.</p>';
   const side = `<aside class="card cvlist" aria-label="المحادثات المحفوظة"><a class="btn primary" style="justify-content:center" href="${href({ view: 'chat' })}">+ محادثة جديدة</a>
-    <p class="small" style="margin:10px 0 4px">تُحفظ المحادثات ${CHAT.retentionDays || 30} يوماً من آخر رسالة، وتُسمّى تلقائياً من موضوعها.</p>${items}</aside>`;
+    <p class="small" style="margin:10px 0 4px">تُحفظ المحادثات ${CHAT.retentionDays || 30} يوماً من آخر رسالة، وتُسمّى تلقائياً من موضوعها.</p><div class="cvscroll">${items}</div></aside>`;
   const action = href({ view: 'chat', conv: cur ? cur.id : '' });
   const hidden = chatHidden(cur);
   const { first, list: sugg } = chatSuggestions();
-  const manage = cur ? `<details class="more cvmanage"><summary>إعادة التسمية أو الحذف</summary>
+  const asking = cur && String(Q.del || '') === '1';
+  const confirmDel = asking ? `<div class="cvconfirm" role="alert"><strong>حذف «${esc(cur.title)}» نهائياً؟</strong> <span class="small">لا يمكن التراجع عن الحذف.</span>
+      <form method="post" action="${href({ view: 'chat' })}"><input type="hidden" name="csrf" value="${esc(CSRF)}"><input type="hidden" name="conv" value="${cur.id}"><input type="hidden" name="chat_action" value="delete"><button class="btn danger" autofocus>نعم، احذف</button></form>
+      <a class="btn" href="${href({ view: 'chat', conv: cur.id })}">إلغاء</a></div>` : '';
+  const manage = cur ? `${confirmDel}<details class="more cvmanage"><summary>إعادة التسمية</summary>
       <form method="post" action="${action}" class="frow" style="margin-top:6px"><input type="hidden" name="csrf" value="${esc(CSRF)}"><input type="hidden" name="conv" value="${cur.id}"><input type="hidden" name="chat_action" value="rename">
         <label style="flex:2 1 220px">الاسم<input name="title" maxlength="80" required value="${esc(cur.title)}"></label><div class="actions"><button class="btn primary">حفظ الاسم</button></div></form>
-      <form method="post" action="${href({ view: 'chat' })}" style="margin-top:8px"><input type="hidden" name="csrf" value="${esc(CSRF)}"><input type="hidden" name="conv" value="${cur.id}"><input type="hidden" name="chat_action" value="delete"><button class="btn danger">حذف المحادثة</button></form>
       <p class="small" style="margin:6px 0 0">${cur.titleSource === 'USER' ? 'سمّيتها بنفسك، فلن يتغير الاسم تلقائياً.' : 'سُمّيت تلقائياً من موضوعها.'}</p></details>` : '';
   const main = `<section class="card cvmain" aria-label="${esc(cur ? cur.title : 'محادثة جديدة')}"><div class="row" style="align-items:flex-start;gap:12px"><div><h2 class="h2">${esc(cur ? cur.title : 'محادثة جديدة')}</h2>
-      <p class="sub">يجيب من بيانات هذه اللوحة فقط، للاطلاع دون تعديل · المشاريع السرية غير مشمولة</p></div></div>${manage}
+      <p class="sub">يجيب من بيانات هذه اللوحة فقط، للاطلاع دون تعديل · المشاريع السرية غير مشمولة</p></div>${cur && !asking ? `<a class="btn danger cvdelbtn" href="${href({ view: 'chat', conv: cur.id, del: 1 })}">${TRASH}<span>حذف المحادثة</span></a>` : ''}</div>${manage}
     <div class="cmsgs cvmsgs">${chatBubbles(cur ? cur.messages || [] : []).reverse().join('')}</div>
     ${cur ? '' : `<form class="csugg" method="post" action="${action}">${hidden}${sugg.map((q) => `<button name="ask" value="${esc(q)}">${esc(q)}</button>`).join('')}</form>`}
     <form class="cform" method="post" action="${action}">${hidden}<label><span class="sr">سؤالك</span><input name="ask" required maxlength="500" autocomplete="off" placeholder="مثال: ${esc(first ? `ما حالة ${first.ref}؟` : 'ما المشاريع المتأخرة؟')}"${CHAT_PREP && CHAT_PREP.asked ? ' autofocus' : ''}></label><button type="submit">إرسال</button></form></section>`;
@@ -373,14 +377,22 @@ details.chat[open] .cx{display:flex;width:40px;height:40px;align-items:center;ju
 @media (max-width:860px){.cpanel:has(.cbig-t:checked){width:calc(100vw - 32px);height:calc(100vh - 32px);max-height:calc(100dvh - 32px)}}
 /* المحادثات page */
 .cvwrap{display:grid;grid-template-columns:minmax(220px,300px) minmax(0,1fr);gap:16px;align-items:start}
-.cvlist{display:flex;flex-direction:column;gap:4px;max-height:calc(100vh - 140px);overflow-y:auto;position:sticky;top:16px}
+.cvlist{display:flex;flex-direction:column;gap:4px;max-height:calc(100vh - 140px);position:sticky;top:16px;overflow:hidden}
+.cvscroll{flex:1 1 auto;min-height:0;max-height:calc(100vh - 290px);overflow-y:scroll;padding-inline-end:4px;scrollbar-width:thin;scrollbar-color:#9AA8B5 #F1EEE8}
+.cvscroll::-webkit-scrollbar{width:8px}.cvscroll::-webkit-scrollbar-track{background:#F1EEE8;border-radius:8px}.cvscroll::-webkit-scrollbar-thumb{background:#9AA8B5;border-radius:8px}
+.cvrow{display:flex;align-items:stretch;gap:2px}.cvrow>.cvi{flex:1;min-width:0}
+.cvdel{display:flex;align-items:center;justify-content:center;width:36px;border-radius:10px;color:var(--muted);flex:none}
+.cvdel:hover,.cvdel:focus-visible{background:#FDF0EE;color:#B3261E}
+.cvdelbtn{margin-inline-start:auto;display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
+.cvconfirm{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin:14px 20px 0;padding:12px 14px;border:1px solid #E8B4B0;background:#FDF5F4;border-radius:10px}
+.cvconfirm form{margin:0}
 .cvg{font-size:12.5px;color:var(--muted);font-weight:600;margin:12px 4px 2px}
 .cvi{display:flex;flex-direction:column;gap:2px;padding:10px 12px;border-radius:10px;text-decoration:none;color:var(--ink);min-height:44px}
 .cvi:hover{background:#F7F5F1}.cvi.on{background:#E2E8EE}.cvt{font-size:14.5px;font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.cvmain{display:flex;flex-direction:column;min-height:calc(100vh - 140px);padding:0;overflow:hidden}.cvmain>.row,.cvmain>.cvmanage{padding:16px 20px 0}
+.cvmain{display:flex;flex-direction:column;min-height:calc(100vh - 140px);padding:0;overflow:hidden}.cvmain>.row,.cvmain>.cvmanage{padding:16px 20px 0}.cvmain>.row{flex-wrap:wrap}
 .cvmsgs{flex:1;max-height:none;min-height:320px;border-top:1px solid var(--line);margin-top:12px}
 .cm.bot.fail>div{border-color:#E8B4B0;background:#FDF5F4}
-@media (max-width:860px){.cvwrap{grid-template-columns:1fr}.cvlist{position:static;max-height:50vh}.cvmain{min-height:70vh;order:-1}}
+@media (max-width:860px){.cvwrap{grid-template-columns:1fr}.cvlist{position:static;max-height:none}.cvscroll{max-height:45vh}.cvmain{min-height:70vh;order:-1}}
 /* Request kind help */
 .khelp{margin-top:10px;font-size:13.5px;color:#424242}.khelp>summary{cursor:pointer;color:var(--navy);font-weight:500;min-height:32px;display:flex;align-items:center}
 .khelp dl{margin:6px 0 0;display:grid;gap:4px}.khelp dt{font-weight:600;color:var(--ink)}.khelp dd{margin:0 0 6px}.khelp p{margin:4px 0 0}
