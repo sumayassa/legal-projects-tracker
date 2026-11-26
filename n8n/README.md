@@ -102,6 +102,10 @@ If you ran an earlier `db/tracker-test-setup.sql`, run the matching upgrade once
 
 Then re-import `mailbox-test-postgres.workflow.json`, since its prompt now lists the departments.
 
+## Re-importing a workflow
+
+Replace a workflow by importing it into an EMPTY canvas (select all, delete, then Import from File). Pasting it next to the old nodes makes n8n rename the new ones («Login settings2», «Read tracker data2»…), and the Code nodes, which look up the original names, then fail. When a dashboard step fails, the page now says which step and why (for example the database upgrade it needs) instead of «Workflow execution failed».
+
 ## Testing with your own mailbox
 
 The workflow reads unread emails in one folder and marks them as read. Do not point it at your Inbox while testing: create a folder such as «Tracker test», run `find-mail-folders.workflow.json` to get its id, put that id in Config `folder`, and set `batchSize` to 1.

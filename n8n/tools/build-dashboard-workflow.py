@@ -12,6 +12,7 @@ prep_js = (root / 'dashboard/prepare-review.js').read_text()
 review_sql = (root / 'dashboard/save-review.sql').read_text()
 chat_js = (root / 'dashboard/prepare-chat.js').read_text()
 chat_rec_js = (root / 'dashboard/chat-record.js').read_text()
+err_js = (root / 'dashboard/error-page.js').read_text()
 def respond(name, pos, body, cookie):
     return {"parameters": {"respondWith": "text", "responseBody": body,
                            "options": {"responseHeaders": {"entries": [
@@ -71,6 +72,8 @@ nodes = [
      "id": nid('pg-chat'), "name": "Chat history", "type": "n8n-nodes-base.postgres", "typeVersion": 2.5, "position": [2880, 300]},
     {"parameters": {"jsCode": js}, "id": nid('code'), "name": "Build page", "type": "n8n-nodes-base.code", "typeVersion": 2, "position": [3120, 300]},
     respond("Send page", [3360, 300], "={{ $json.html }}", "={{ $('Check login').first().json.setCookie }}"),
+    # A failed step shows what failed and what to check, instead of n8n's bare "Workflow execution failed".
+    {"parameters": {"jsCode": err_js}, "id": nid('err'), "name": "Error page", "type": "n8n-nodes-base.code", "typeVersion": 2, "position": [3120, 560]},
     {"parameters": {"jsCode": login_js}, "id": nid('login'), "name": "Login page", "type": "n8n-nodes-base.code", "typeVersion": 2, "position": [960, 520]},
     respond("Send login page", [1200, 520], "={{ $json.html }}", "={{ $('Check login').first().json.setCookie }}"),
     {"parameters": {"width": 660, "height": 330, "content":
@@ -98,6 +101,12 @@ conn = {"Open dashboard": {"main": [[to("Login settings")], [to("Login settings"
         "Chat history": {"main": [[to("Build page")]]},
         "Build page": {"main": [[to("Send page")]]},
         "Login page": {"main": [[to("Send login page")]]}}
+# Steps that can fail on the user's setup (credential, database upgrade) send their error to «Error page».
+FAILS = ["Save review", "Read tracker data", "Chat history", "Build page"]
+for n in nodes:
+    if n["name"] in FAILS: n["onError"] = "continueErrorOutput"
+for name in FAILS: conn[name]["main"].append([to("Error page")])
+conn["Error page"] = {"main": [[to("Send page")]]}
 wf = {"name": "Legal tracker · dashboard (read-only)", "nodes": nodes, "connections": conn, "settings": {"executionOrder": "v1"}, "pinData": {}}
 (root / 'dashboard.workflow.json').write_text(json.dumps(wf, ensure_ascii=False, indent=2) + '\n')
 print('wrote dashboard.workflow.json')
