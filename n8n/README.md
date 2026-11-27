@@ -147,7 +147,7 @@ Regression cases from the 24 Nov demo: `node n8n/mailbox/test/run-tests.js` (hel
 
 ## Correcting project details (27 Nov 2026)
 
-Each project page has «تعديل البيانات» under «بيانات المشروع», next to «تغيير الحالة» and «تعديل الفريق». It corrects what the agent read: the title, project type, request kind (تشريعي / غير تشريعي), entity (from the list), external sector, department, and the date first received.
+Each project page has «تعديل البيانات» and «تغيير الحالة» as buttons in the header of «بيانات المشروع» (and «تعديل الفريق» in the team card): each opens its form in place of the details, with «إلغاء» to go back. «طابع المشروع» has a small ⓘ that explains تشريعي and غير تشريعي. It corrects what the agent read: the title, project type, request kind (تشريعي / غير تشريعي), entity (from the list), external sector, department, and the date first received.
 - Only the fields that differ are saved, in one step (`tracker_set_project_details`): if one field is wrong (an entity not in the list, a future date, a first date after the first round's reply), nothing changes and the page shows why, keeping what was typed.
 - Each change is logged on the project as «القيمة السابقة ← الجديدة» with who made it and the optional reason (FIELD_EDITED, source USER); a new department is logged as TRANSFERRED, like the agent's own transfers.
 - The reference number stays when the type changes. A new department or request kind changes the response-time target; a new first date also moves the start of the first round.
