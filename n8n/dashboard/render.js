@@ -145,6 +145,10 @@ const chatRefs = new Set(projects.map((p) => p.ref));
 const chatLink = (text) => esc(text).replace(/[؀-ۿA-Za-z]{1,3}-\d{4}-\d{3,5}/g, (m) => (chatRefs.has(m) ? `<a href="${href({ view: 'project', ref: m })}">${m}</a>` : m));
 // The data the assistant answers from, said once in the chat's header (not under every answer).
 const chatSrcText = `من بيانات اللوحة حتى ${when(D.generatedAt)} · المشاريع السرية غير مشمولة`;
+let ASK_REJECTED = false;
+try { ASK_REJECTED = !!$('Check login').first().json.askRejected; } catch (e) { ASK_REJECTED = false; }
+// Said in the conversation when a question arrived without the page's current csrf value (an old page or tab).
+const askRejectedBubble = () => (ASK_REJECTED ? '<div class="cm bot fail" role="alert"><div>لم يُرسل سؤالك لأن الصفحة قديمة. أعد تحميل الصفحة ثم اطرح السؤال مرة أخرى.</div></div>' : '');
 let CHAT_ACTION = '';
 try { CHAT_ACTION = String($('Check login').first().json.chatAction || ''); } catch (e) { CHAT_ACTION = ''; }
 const THUMB_UP = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M7 10v11H3V10zM7 10l4-8a3 3 0 0 1 3 3v4h6a2 2 0 0 1 2 2.3l-1.4 8A2 2 0 0 1 18.6 21H7"/></svg>';
@@ -191,7 +195,7 @@ const chatSuggestions = () => {
 function chatPanel() {
   const req0 = $('Login settings').first().json;
   const fromPanel = String((typeof req0.body === 'object' && req0.body && req0.body.from) || '') === 'panel';
-  const asked = !!(CHAT_PREP && CHAT_PREP.asked) || (CHAT_ACTION === 'rate' && fromPanel);
+  const asked = !!(CHAT_PREP && CHAT_PREP.asked) || (CHAT_ACTION === 'rate' && fromPanel) || (ASK_REJECTED && fromPanel);
   // The panel shows the conversation just continued (or rated); a page opened by a link starts a new one.
   const cur = asked ? CHAT.current : null;
   const keep = Object.fromEntries(Object.entries(Q).filter(([k]) => !['logout', 'ask'].includes(k)));
@@ -204,7 +208,7 @@ function chatPanel() {
   return `<details class="chat"${asked ? ' open' : ''}><summary aria-label="المساعد الذكي"><span class="cbtn"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M4 5h16v11H9l-5 4z"/></svg>اسأل عن مشروع</span><span class="cx" aria-hidden="true">×</span></summary>
   <section class="cpanel" aria-label="المساعد الذكي"><header><div class="ct">${esc(cur ? cur.title : 'اسأل عن أي مشروع')}</div><div class="cs" title="${esc(chatSrcText)}">من بيانات اللوحة فقط · <a href="${href({ view: 'chat', conv: cur ? cur.id : '' })}" style="color:#fff">كل المحادثات</a></div>
     <label for="cbig" class="cbig" title="تكبير المحادثة أو تصغيرها"><span class="on-small"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M14 4h6v6M10 20H4v-6M20 4l-7 7M4 20l7-7"/></svg><span class="sr">تكبير المحادثة</span></span><span class="on-big"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M20 10h-6V4M4 14h6v6M14 10l7-7M10 14l-7 7"/></svg><span class="sr">تصغير المحادثة</span></span></label></header>
-    <div class="cmsgs" aria-live="polite">${msgs.reverse().join('')}</div>
+    <div class="cmsgs" aria-live="polite">${askRejectedBubble()}${msgs.reverse().join('')}</div>
     ${cur ? '' : `<form class="csugg" method="post" action="${action}">${hidden}${extra}${sugg.map((q) => `<button name="ask" value="${esc(q)}">${esc(q)}</button>`).join('')}</form>`}
     <form class="cform" method="post" action="${action}">${hidden}<input type="hidden" name="from" value="panel"><input type="checkbox" id="cbig" name="big" value="1" class="cbig-t"${big ? ' checked' : ''}><label><span class="sr">سؤالك</span><input name="ask" required maxlength="500" autocomplete="off" placeholder="مثال: ${esc(first ? `ما حالة ${first.ref}؟` : 'ما المشاريع المتأخرة؟')}"${asked ? ' autofocus' : ''}></label><button type="submit">إرسال</button></form>
     ${cur ? `<form method="get" action="?" class="cnew">${Object.entries(keep).map(([k, v]) => `<input type="hidden" name="${esc(k)}" value="${esc(v)}">`).join('')}<button>محادثة جديدة</button></form>` : ''}
@@ -243,7 +247,7 @@ function chatView() {
       <a class="btn danger" href="${href({ view: 'chat', conv: cur.id, del: 1 })}">${TRASH}<span>حذف المحادثة</span></a></div></details>` : '';
   const main = `<section class="card cvmain" aria-label="${esc(cur ? cur.title : 'محادثة جديدة')}"><div class="cvhead"><div class="cvhead-t"><h2 class="h2">${esc(cur ? cur.title : 'محادثة جديدة')}</h2>
       <p class="sub">للاطلاع دون تعديل · ${esc(chatSrcText)}</p></div>${manage}</div>${confirmDel}
-    <div class="cmsgs cvmsgs" aria-live="polite">${msgs.reverse().join('')}</div>
+    <div class="cmsgs cvmsgs" aria-live="polite">${askRejectedBubble()}${msgs.reverse().join('')}</div>
     ${cur ? '' : `<form class="csugg" method="post" action="${action}">${hidden}${sugg.map((q) => `<button name="ask" value="${esc(q)}">${esc(q)}</button>`).join('')}</form>`}
     <form class="cform" method="post" action="${action}">${hidden}<label><span class="sr">سؤالك</span><input name="ask" required maxlength="500" autocomplete="off" placeholder="مثال: ${esc(first ? `ما حالة ${first.ref}؟` : 'ما المشاريع المتأخرة؟')}"${CHAT_PREP && CHAT_PREP.asked ? ' autofocus' : ''}></label><button type="submit">إرسال</button></form></section>`;
   return page('المحادثات', `<div class="head"><div><h1>المحادثات</h1><p class="sub">أسئلتك للمساعد الذكي وإجاباته، محفوظة ${CHAT.retentionDays || 30} يوماً من آخر رسالة</p></div></div><div class="cvwrap">${side}${main}</div>`);

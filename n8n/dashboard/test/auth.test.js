@@ -14,6 +14,8 @@ assert.notStrictEqual(va.csrf, visit(b).csrf, 'csrf per person');
 // Sara's page token does not work for Mariam's session.
 assert.strictEqual(visit(b, { csrf: va.csrf, ask: 'x' }).question, '');
 assert.strictEqual(visit(a, { csrf: va.csrf, ask: 'x' }).question, 'x');
+assert.strictEqual(visit(b, { csrf: va.csrf, ask: 'x' }).askRejected, true, 'a question with the wrong csrf is reported, not dropped silently');
+assert.strictEqual(visit(a, { csrf: va.csrf, ask: 'x' }).askRejected, false);
 // Tampered name in the cookie is refused; a removed sign-in stops working.
 const forged = cookie(a).replace(/\.([0-9a-f]+)\./, '.' + Buffer.from('mariam').toString('hex') + '.');
 assert.ok(!run({ ...cfg, headers: { cookie: forged }, body: {}, query: {} }).ok);
