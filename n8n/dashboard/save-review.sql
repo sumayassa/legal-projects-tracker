@@ -1,4 +1,4 @@
--- Saves a decision from the review page, a team or status change («فريق العمل» page and the project page), or a choice on a long PDF. 'restore' undoes a dismissal made in the last 15 minutes
+-- Saves a decision from the review page, a team, status or details change («فريق العمل» page and the project page), or a choice on a long PDF. 'restore' undoes a dismissal made in the last 15 minutes
 -- (a dismissal changes only the email row); 'none' is a form that was not complete, so nothing changes.
 WITH restored AS (
   UPDATE "InboundEmail" SET status = 'PENDING_REVIEW', "reviewedAt" = NULL, "finalExtraction" = NULL,
@@ -22,6 +22,8 @@ SELECT CASE
   WHEN $2::text = 'status' THEN CASE WHEN EXISTS (SELECT 1 FROM "Project" WHERE id = $1::int AND NOT confidential)
                                      THEN tracker_set_project_status($1::int, $3::jsonb->>'status', $5::text, $3::jsonb->>'note')
                                      ELSE jsonb_build_object('ok', false, 'error', 'المشروع غير موجود') END
+  -- Project page «تعديل البيانات»: corrected details, each change logged with who made it.
+  WHEN $2::text = 'details' THEN tracker_set_project_details($1::int, $3::jsonb, $5::text) || jsonb_build_object('form', 'details')
   -- A long PDF read in part: read it in full on the next mailbox run, keep the first pages, or undo that choice.
   WHEN $2::text = 'pdf' THEN tracker_pdf_decision($1::int, $3::jsonb->>'action', $5::text) || jsonb_build_object('pdfAction', $3::jsonb->>'action')
   WHEN $2::text = 'none' THEN jsonb_build_object('id', $1::int, 'status', 'INVALID', 'reason', COALESCE(NULLIF($6::text, ''), 'لم يُحدَّد الإجراء'))

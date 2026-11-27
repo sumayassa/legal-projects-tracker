@@ -247,6 +247,40 @@ test('Who works on what, and the target by department and request kind', async (
   assert.ok(dash().lists.slaRules.length === 2);
 });
 
+test('Project page «تعديل البيانات»: wrong type, request kind, entity, department and date corrected by hand, each change logged', async () => {
+  const body = 'نرفق مشروع اللائحة لإبداء الرأي.\n\nFrom: Health <legal@doh.gov.ae>\nSent: 4/11/2026 09:00\nTo: Legal Operations <LegalOperations@ECOUNCIL.AE>\nSubject: لائحة المنشآت الصحية\n\nنرفق مشروع اللائحة.';
+  const { result } = await ingest(email({ subject: 'لائحة المنشآت الصحية', body }),
+    model({ messages: roles('INTERNAL', 'REQUEST'), project: { title: 'لائحه المنشات', typeCode: 'LAWS', nature: 'LEGISLATIVE', departmentCode: 'DEPT_LOCAL_LEGISLATION' } }));
+  assert.strictEqual(result.status, 'APPLIED', JSON.stringify(result));
+  const id = one(`SELECT id FROM "Project" WHERE ref = ${q(result.projectRef)}`);
+  const entity = psql(`SELECT "nameAr" FROM "Entity" WHERE active ORDER BY id LIMIT 1`);
+  // The dashboard's own query, with the form's fields (the Postgres node passes them as $1..$6).
+  const save = (decision, x) => { const sql = fs.readFileSync(path.join(ROOT, 'n8n', 'dashboard', 'save-review.sql'), 'utf8').replace(/;\s*$/, '');
+    return JSON.parse(psql(`PREPARE s(int, text, jsonb, boolean, text, text) AS ${sql}; EXECUTE s(${id}, ${q(decision)}, ${q(JSON.stringify(x))}, false, 'tracker', '')`).split('\n').pop()); };
+  const form = { title: 'لائحة المنشآت الصحية', typeCode: 'LAWS', nature: 'LEGISLATIVE', entityName: '', sectorId: '', departmentCode: 'DEPT_LOCAL_LEGISLATION', firstReceivedAt: project(result.projectRef).first };
+  // Nothing changed: nothing logged. A wrong field changes nothing at all.
+  const before = project(result.projectRef).events.length;
+  assert.deepStrictEqual(save('details', { ...form, title: 'لائحه المنشات' }), { ok: true, changed: false, details: true, form: 'details' });
+  assert.match(save('details', { ...form, entityName: 'جهة غير موجودة' }).error, /الجهة غير موجودة في القائمة/);
+  assert.match(save('details', { ...form, firstReceivedAt: '2099-01-01' }).error, /في المستقبل/);
+  assert.strictEqual(project(result.projectRef).title, 'لائحه المنشات');
+  assert.strictEqual(project(result.projectRef).events.length, before);
+  // The correction: type, kind, entity, department and the first date; the reference stays.
+  const r = save('details', { ...form, typeCode: 'REGULATIONS', nature: 'NON_LEGISLATIVE', entityName: entity, departmentCode: 'DEPT_DECISIONS', firstReceivedAt: '2026-10-29', note: 'حسب كتاب الجهة' });
+  assert.deepStrictEqual([r.ok, r.changed, r.count], [true, true, 6], JSON.stringify(r));
+  const p = project(result.projectRef);
+  assert.deepStrictEqual([p.ref, p.title, p.type, p.nature, p.first, p.rounds[0][1]], [result.projectRef, 'لائحة المنشآت الصحية', 'REGULATIONS', 'NON_LEGISLATIVE', '2026-10-29', '2026-10-29']);
+  const ev = p.events.slice(before);
+  assert.match(ev[0], /^FIELD_EDITED: عُدّلت البيانات يدوياً \(tracker\): الموضوع: «لائحه المنشات» ← «لائحة المنشآت الصحية» · النوع: «.+» ← «.+» · نوع الطلب: تشريعي ← غير تشريعي · الجهة: «—» ← «.+» · تاريخ الورود أول مرة: 2026-10-30 ← 2026-10-29 · السبب: حسب كتاب الجهة$/);
+  assert.match(ev[1], /^TRANSFERRED: أُحيل المشروع من «إدارة التشريعات المحلية» إلى «.+» \(tracker\)$/);
+  // The dashboard shows the new values (and the department's target, which this department does not have yet).
+  const dp = one(fs.readFileSync(path.join(ROOT, 'n8n', 'dashboard', 'dashboard-data.sql'), 'utf8').replace(/;\s*$/, '')).projects.find((x) => x.ref === result.projectRef);
+  assert.deepStrictEqual([dp.typeCode, dp.officeCode, dp.entity, dp.targetNote], ['REGULATIONS', 'DEPT_DECISIONS', entity, 'NO_KPI']);
+  // A first date after the first reply is refused.
+  psql(`UPDATE "Round" SET "repliedAt" = '2026-11-05' WHERE "projectId" = ${id} AND number = 1`);
+  assert.match(save('details', { ...form, firstReceivedAt: '2026-11-12' }).error, /بعد تاريخ الرد على الجولة الأولى/);
+});
+
 test('Dashboard chat: saved conversations, automatic title, rename, 30-day retention', async () => {
   // «Chat record» turns the assistant's answer into a saved turn, taking the title line off the answer.
   const code = fs.readFileSync(path.join(ROOT, 'n8n', 'dashboard', 'chat-record.js'), 'utf8');

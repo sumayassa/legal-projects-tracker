@@ -2,7 +2,7 @@ import { BadRequestException, ConflictException, ForbiddenException, Injectable,
 import { EventKind, EventSource, Prisma } from '@prisma/client';
 import { AuditService } from '../audit/audit.service';
 import { AuthUser } from '../auth/auth.types';
-import { CalendarService, parseDay } from '../common/calendar.service';
+import { CalendarService, parseDay, todayInAbuDhabi } from '../common/calendar.service';
 import { roundSla, RoundSla, targetInfo } from '../common/sla';
 import { Calendar, calendarDaysBetween, toDay } from '../common/working-days';
 import { PrismaService } from '../prisma/prisma.service';
@@ -27,7 +27,7 @@ type Tx = Prisma.TransactionClient;
 
 /** Fields whose edits are recorded as FIELD_EDITED events, with their Arabic labels. */
 const FIELD_LABELS: Record<string, string> = {
-  title: 'الموضوع', entityId: 'الجهة', sectorId: 'القطاع', channelId: 'قناة الورود', nature: 'الطبيعة',
+  title: 'الموضوع', typeId: 'النوع', firstReceivedAt: 'تاريخ الورود أول مرة', entityId: 'الجهة', sectorId: 'القطاع', channelId: 'قناة الورود', nature: 'الطبيعة',
   targetDate: 'التاريخ المستهدف', confidential: 'السرية', extra: 'بيانات إضافية', leadMemberId: 'المسؤول', memberIds: 'الفريق',
 };
 
@@ -145,6 +145,19 @@ export class ProjectsService {
     if (dto.nature !== undefined && dto.nature !== before.nature) {
       data.nature = dto.nature; changed.push('nature');
     }
+    if (dto.typeCode !== undefined) {
+      const type = await this.prisma.projectType.findUnique({ where: { code: dto.typeCode } });
+      if (!type) throw new BadRequestException('نوع المشروع غير معروف');
+      if (type.id !== before.typeId) { data.typeId = type.id; changed.push('typeId'); }
+    }
+    let firstRound: { id: number; day: Date } | null = null;
+    if (dto.firstReceivedAt !== undefined && dto.firstReceivedAt !== (before.firstReceivedAt ? toDay(before.firstReceivedAt) : null)) {
+      if (dto.firstReceivedAt > todayInAbuDhabi()) throw new BadRequestException('تاريخ الورود في المستقبل');
+      const round1 = before.rounds.find((r) => r.number === 1);
+      if (round1?.repliedAt && dto.firstReceivedAt > toDay(round1.repliedAt)) throw new BadRequestException(`تاريخ الورود بعد تاريخ الرد على الجولة الأولى (${toDay(round1.repliedAt)})`);
+      data.firstReceivedAt = parseDay(dto.firstReceivedAt); changed.push('firstReceivedAt');
+      if (round1) firstRound = { id: round1.id, day: parseDay(dto.firstReceivedAt) };
+    }
     if (dto.targetDate !== undefined) {
       const next = dto.targetDate ? toDay(dto.targetDate) : null;
       if (next !== (before.targetDate ? toDay(before.targetDate) : null)) { data.targetDate = next ? parseDay(next) : null; changed.push('targetDate'); }
@@ -184,6 +197,8 @@ export class ProjectsService {
 
     await this.prisma.$transaction(async (tx) => {
       await tx.project.update({ where: { id: before.id }, data });
+      // The first round starts on the corrected date, so its response time is counted from it.
+      if (firstRound) await tx.round.update({ where: { id: firstRound.id }, data: { receivedAt: firstRound.day } });
       if (membersChanged) {
         await tx.projectMember.deleteMany({ where: { projectId: before.id } });
         await tx.projectMember.createMany({ data: memberIds.map((teamMemberId) => ({ projectId: before.id, teamMemberId, isLead: teamMemberId === lead })) });

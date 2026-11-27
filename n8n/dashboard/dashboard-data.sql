@@ -3,7 +3,7 @@
 WITH today AS (SELECT (now() AT TIME ZONE 'Asia/Dubai')::date AS d),
 proj AS (
   SELECT p.id, p.ref, p.title, p.nature, p."firstReceivedAt", p."targetDate", p."lastAction", p."updatedAt", p."typeId", ch."nameAr" AS channel,
-         p.workers, tracker_sla_target(p."orgUnitId", p.nature) AS sla,
+         p.workers, u.code AS office_code, p."sectorId", tracker_sla_target(p."orgUnitId", p.nature) AS sla,
          t."nameAr" AS type_name, t.code AS type_code, s."nameAr" AS status_name, s.holder::text AS holder,
          en."nameAr" AS entity,
          CASE WHEN u.level = 'DEPARTMENT' THEN u."nameAr" END AS office_dept,
@@ -34,7 +34,7 @@ SELECT jsonb_build_object(
   'projects', COALESCE((
     SELECT jsonb_agg(jsonb_build_object(
       'id', p.id, 'ref', p.ref, 'title', p.title, 'type', p.type_name, 'typeCode', p.type_code, 'status', p.status_name, 'holder', p.holder,
-      'entity', p.entity, 'officeSector', p.office_sector, 'officeDept', p.office_dept, 'extSector', p.ext_sector, 'extDept', p.ext_dept,
+      'entity', p.entity, 'officeCode', p.office_code, 'sectorId', p."sectorId", 'officeSector', p.office_sector, 'officeDept', p.office_dept, 'extSector', p.ext_sector, 'extDept', p.ext_dept,
       'firstReceivedAt', p."firstReceivedAt", 'ageDays', (SELECT d FROM today) - p."firstReceivedAt",
       'lastAction', p."lastAction", 'updatedAt', p."updatedAt", 'targetDate', p."targetDate", 'nature', p.nature, 'channel', p.channel,
       'closedAt', CASE WHEN p.holder = 'CLOSED' THEN COALESCE((SELECT max(ev."createdAt") FROM "ProjectEvent" ev
@@ -135,6 +135,10 @@ SELECT jsonb_build_object(
   'lists', jsonb_build_object(
     'types', (SELECT jsonb_agg(jsonb_build_object('code', code, 'name', "nameAr", 'hasNature', "hasNature") ORDER BY "sortOrder") FROM "ProjectType"),
     'statuses', (SELECT jsonb_agg(jsonb_build_object('code', code, 'name', "nameAr") ORDER BY "sortOrder") FROM "Status"),
+    -- External sectors and their departments («مع القطاع»), for the project page's «تعديل البيانات».
+    'sectors', COALESCE((SELECT jsonb_agg(jsonb_build_object('id', s.id, 'name', CASE WHEN sp.id IS NULL THEN s."nameAr" ELSE sp."nameAr" || ' ← ' || s."nameAr" END)
+                          ORDER BY COALESCE(sp."sortOrder", s."sortOrder"), COALESCE(sp.id, s.id), sp.id IS NOT NULL, s."sortOrder")
+                        FROM "Sector" s LEFT JOIN "Sector" sp ON sp.id = s."parentId" WHERE s.active), '[]'::jsonb),
     'entities', (SELECT jsonb_agg("nameAr" ORDER BY "nameAr") FROM "Entity" WHERE active),
     -- Team members with their department, whether they head it, and their open (non-confidential) projects.
     'team', COALESCE((SELECT jsonb_agg(jsonb_build_object('id', tm.id, 'name', tm."nameAr", 'email', tm.email, 'aliases', to_jsonb(COALESCE(tm.aliases, '{}')),

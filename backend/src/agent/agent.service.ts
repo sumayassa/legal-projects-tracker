@@ -1,5 +1,5 @@
 import { BadRequestException, Inject, Injectable, NotFoundException } from '@nestjs/common';
-import { EmailStatus, Prisma } from '@prisma/client';
+import { EmailStatus, EventKind, EventSource, Prisma } from '@prisma/client';
 import { AGENT_EMAIL } from '../common/constants';
 import { AuthUser } from '../auth/auth.types';
 import { todayInAbuDhabi } from '../common/calendar.service';
@@ -234,9 +234,24 @@ export class AgentService {
       averageConfidence: confidences.length ? Math.round((confidences.reduce((a, b) => a + b, 0) / confidences.length) * 100) / 100 : null,
       /** How many reviewed emails had each field corrected by an assistant. */
       correctionsByField: fieldErrors,
+      /** Project details corrected by a person after they were saved (project page «تعديل البيانات»), by field. */
+      projectEdits: await this.projectEdits(since),
       /** The chat assistant: answers given, failed, and how people rated them (👍/👎). */
       chat: await this.chatQuality(since),
     };
+  }
+
+  private async projectEdits(since?: Date) {
+    const events = await this.prisma.projectEvent.findMany({
+      where: { kind: EventKind.FIELD_EDITED, source: EventSource.USER, ...(since ? { createdAt: { gte: since } } : {}) },
+      select: { projectId: true, data: true },
+    });
+    const byField: Record<string, number> = {};
+    for (const e of events) {
+      const fields = (e.data as { fields?: unknown } | null)?.fields;
+      for (const f of Array.isArray(fields) ? fields : []) byField[String(f)] = (byField[String(f)] ?? 0) + 1;
+    }
+    return { edits: events.length, projects: new Set(events.map((e) => e.projectId)).size, byField };
   }
 
   private async chatQuality(since?: Date) {

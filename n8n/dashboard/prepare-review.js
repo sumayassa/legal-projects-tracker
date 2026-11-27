@@ -23,6 +23,12 @@ if (b.team_action === 'member' || b.team_action === 'team') {
 if (b.status_action === 'status') {
   return [{ json: { id: Number(b.project_id) || 0, decision: 'status', error: '', extraction: JSON.stringify({ status: v('status'), note: v('note') }), confidential: false, reviewer: String($('Check login').first().json.user || req.username || '') } }];
 }
+// Project page: details corrected by hand («تعديل البيانات»). Every field of the form is sent; the database changes the ones that differ.
+if (b.details_action === 'details') {
+  const data = { title: v('title'), typeCode: v('typeCode'), nature: v('nature'), entityName: v('entityName'), sectorId: v('sectorId'),
+    departmentCode: v('departmentCode'), firstReceivedAt: v('firstReceivedAt'), note: v('note') };
+  return [{ json: { id: Number(b.project_id) || 0, decision: 'details', error: '', extraction: JSON.stringify(data), confidential: false, reviewer: String($('Check login').first().json.user || req.username || '') } }];
+}
 if (['read', 'dismiss', 'reopen'].includes(b.pdf_action)) {
   return [{ json: { id: Number(b.email_id) || 0, decision: 'pdf', error: '', extraction: JSON.stringify({ action: b.pdf_action }), confidential: false, reviewer: String($('Check login').first().json.user || req.username || '') } }];
 }

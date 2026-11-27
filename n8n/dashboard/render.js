@@ -25,7 +25,7 @@ const VIEW = ['projects', 'review', 'project', 'team', 'chat'].includes(Q.view) 
 const teamFlash = () => {
   let r = null;
   try { r = $('Save review').first().json.result; } catch (e) { return ''; }
-  if (!r || r.ok === undefined) return '';
+  if (!r || r.ok === undefined || r.form === 'details') return '';
   if (!r.ok) return `<div class="flash err">لم يُحفظ: ${esc(r.error || 'خطأ غير معروف')}</div>`;
   return `<div class="flash ok">${r.changed === false ? 'لم يتغير شيء' : 'تم الحفظ'}</div>`;
 };
@@ -358,7 +358,7 @@ td{padding:10px;border-bottom:1px solid var(--line2);text-align:right;vertical-a
 td details summary{cursor:pointer}.detail{margin-top:6px;font-size:13px;color:#424242}.detail ul{margin:4px 0;padding-inline-start:18px}
 /* Projects list */
 .filters{display:flex;flex-direction:column;gap:12px}
-.frow{display:flex;flex-wrap:wrap;gap:14px;align-items:flex-end}
+.frow{display:flex;flex-wrap:wrap;gap:14px;align-items:flex-end}.dform{margin-top:8px;display:flex;flex-direction:column;gap:12px}
 .field{display:flex;flex-direction:column;gap:4px;font-size:13px;color:var(--muted);min-width:0}
 .field select,.field input{font:inherit;font-size:14px;color:var(--ink);border:1px solid #CFC9BA;border-radius:8px;padding:8px 10px;min-height:44px;background:#fff;min-width:180px;max-width:100%}
 .more>summary{cursor:pointer;color:var(--navy);font-size:14px;min-height:44px;display:flex;align-items:center;list-style:none}.more>summary::-webkit-details-marker{display:none}
@@ -929,7 +929,27 @@ function projectView() {
     <label style="flex:2 1 220px">السبب (اختياري)<input name="note" maxlength="300" placeholder="مثال: أكدت الإدارة الإنجاز هاتفياً"></label>
     <div class="actions"><button class="btn primary">حفظ الحالة</button></div></form>
     <p class="small" style="margin:6px 0 0">يُسجَّل كل تغيير في سجل الإجراءات باسمك. الوكيل لا يضع «منجز» إلا بعد صدور بريد من مكتب المدير العام أو العمليات القانونية إلى الجهة الطالبة أو إلى خارج الشؤون القانونية يفيد إنجاز العمل (رأي أو رد نهائي)، لا استيضاحاً.</p></details>`;
-  const statusFlash = (() => { try { const r = $('Save review').first().json.result; if (!r || r.changed === undefined && !(r.ok === false && !r.pdfAction)) return ''; return r.ok ? `<div class="flash ok">${r.changed ? `تم تغيير الحالة إلى «${esc(r.status)}»` : 'لم تتغير الحالة'}</div>` : ''; } catch (e) { return ''; } })();
+  const statusFlash = (() => { try { const r = $('Save review').first().json.result; if (!r || r.form === 'details' || r.changed === undefined && !(r.ok === false && !r.pdfAction)) return ''; return r.ok ? `<div class="flash ok">${r.changed ? `تم تغيير الحالة إلى «${esc(r.status)}»` : 'لم تتغير الحالة'}</div>` : ''; } catch (e) { return ''; } })();
+  // «تعديل البيانات»: correct what the agent read. Prefilled; on an error the person's own input is kept and shown again.
+  const saved = (() => { try { const r = $('Save review').first().json.result; return r && r.form === 'details' ? r : null; } catch (e) { return null; } })();
+  const sent = saved && !saved.ok && typeof req.body === 'object' && req.body ? req.body : null;
+  const cv = (k, v) => (sent ? String(sent[k] ?? '') : String(v ?? ''));
+  const opt = (value, label, current) => `<option value="${esc(value)}"${String(value) === String(current) ? ' selected' : ''}>${esc(label)}</option>`;
+  const pick = (name, label, items, current, blank) => `<label class="field" style="flex:1 1 220px">${label}<select name="${name}">${blank !== undefined ? opt('', blank, current) : ''}${items.map(([v, l]) => opt(v, l, current)).join('')}</select></label>`;
+  const detailsFlash = !saved ? '' : saved.ok ? `<div class="flash ok" role="status">${saved.changed ? 'تم حفظ التعديلات، وسُجّلت في سجل الإجراءات' : 'لم يتغير شيء'}</div>` : `<div class="flash err" role="alert">لم يُحفظ: ${esc(saved.error || 'خطأ غير معروف')}</div>`;
+  const detailsForm = `<details class="more"${saved && !saved.ok ? ' open' : ''}><summary>تعديل البيانات</summary>
+    <form method="post" action="${esc(selfHref)}" class="dform"><input type="hidden" name="details_action" value="details"><input type="hidden" name="project_id" value="${p.id}"><input type="hidden" name="csrf" value="${esc(CSRF)}">
+    <div class="frow"><label class="field" style="flex:1 1 100%">الموضوع<input name="title" required maxlength="500" value="${esc(cv('title', p.title))}"></label></div>
+    <div class="frow">${pick('typeCode', 'نوع المشروع', (LISTS.types || []).map((t) => [t.code, t.name]), cv('typeCode', p.typeCode))}
+    ${pick('nature', 'الطابع (نوع الطلب)', [['LEGISLATIVE', 'تشريعي · دراسة التشريعات'], ['NON_LEGISLATIVE', 'غير تشريعي · طلب رأي أو قوانين أو مستندات']], cv('nature', p.nature), 'غير محدد')}</div>
+    <div class="frow"><label class="field" style="flex:1 1 220px">الجهة المعنية<input name="entityName" list="pentities" autocomplete="off" value="${esc(cv('entityName', p.entity))}" placeholder="اختر من القائمة"></label>
+    ${pick('sectorId', 'القطاع المعني', (LISTS.sectors || []).map((s) => [s.id, s.name]), cv('sectorId', p.sectorId), '—')}</div>
+    <div class="frow">${pick('departmentCode', 'الإدارة المختصة', (LISTS.departments || []).map((d) => [d.code, d.name]), cv('departmentCode', p.officeCode), '—')}
+    <label class="field" style="flex:1 1 220px">تاريخ الورود لأول مرة<input type="date" name="firstReceivedAt" max="${TODAY}" value="${esc(cv('firstReceivedAt', String(p.firstReceivedAt || '').slice(0, 10)))}"></label></div>
+    <div class="frow"><label class="field" style="flex:1 1 100%">سبب التعديل (اختياري)<input name="note" maxlength="300" value="${esc(sent ? String(sent.note || '') : '')}" placeholder="مثال: النوع الصحيح قرار مجلس تنفيذي حسب كتاب الجهة"></label></div>
+    <datalist id="pentities">${(LISTS.entities || []).map((e) => `<option value="${esc(e)}">`).join('')}</datalist>
+    <div class="actions"><button class="btn primary">حفظ التعديلات</button><a class="btn" href="${esc(selfHref)}">إلغاء</a></div></form>
+    <p class="small" style="margin:6px 0 0">يُحفظ ما تغيّر فقط، ويُسجَّل كل تعديل في سجل الإجراءات باسمك مع القيمة السابقة. رقم المرجع لا يتغير بتغيير النوع. تغيير الإدارة أو نوع الطلب يغيّر مؤشر مدة الرد، وتغيير تاريخ الورود يغيّر بداية الجولة الأولى.</p></details>`;
   const cls = p.classification || {};
   const targetSub = p.targetDays != null ? `مؤشر مدة الرد ${daysWord(p.targetDays)}${p.targetNote === 'NATURE_ASSUMED' ? ' · ' + TARGET_NOTE.NATURE_ASSUMED : ''}` : (TARGET_NOTE[p.targetNote] || 'لا يوجد مؤشر بعد');
   const row = (k, v, sub) => `<div class="pkv"><span>${k}</span><b>${v}</b>${sub ? `<span>${sub}</span>` : ''}</div>`;
@@ -942,7 +962,7 @@ function projectView() {
     ${row('طريق الورود', esc(p.channel || '—'))}
     ${row('تاريخ الورود لأول مرة', esc(dAr(p.firstReceivedAt)), p.ageDays != null ? `عمر المشروع ${dayWord(p.ageDays)}` : '')}
   </div>${cls.typeReason || cls.natureReason ? `<div class="why">${cls.typeReason ? `<div><b>سبب النوع:</b> ${esc(cls.typeReason)}</div>` : ''}${cls.natureReason ? `<div><b>سبب الطابع:</b> ${esc(cls.natureReason)}</div>` : ''}</div>` : ''}
-  ${kindHelp(false)}${statusFlash}${statusForm}</section>`;
+  ${kindHelp(false)}${detailsFlash}${statusFlash}${detailsForm}${statusForm}</section>`;
   // Team: shown, and changed with plain form controls (tick members, pick the lead). Saved with tracker_set_project_team.
   const members = (LISTS.team || []).filter((m) => m.active || (p.team || []).some((t) => t.id === m.id));
   const inTeam = new Set((p.team || []).map((t) => t.id));

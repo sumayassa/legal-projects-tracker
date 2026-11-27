@@ -651,6 +651,95 @@ BEGIN
 END;
 $$;
 
+-- Project page «تعديل البيانات»: a person corrects what the agent read (title, type, request kind, entity, external sector,
+-- department, first received date). x holds every field of the form; only the ones that differ are changed, and each change
+-- is logged as «القيمة السابقة ← الجديدة» with who made it (FIELD_EDITED; a new department is TRANSFERRED, as elsewhere).
+-- The reference number does not change with the type. Returns ok/changed or ok=false with the error to show.
+CREATE OR REPLACE FUNCTION tracker_set_project_details(p_project_id int, x jsonb, p_actor text DEFAULT NULL) RETURNS jsonb
+LANGUAGE plpgsql AS $$
+DECLARE
+  p "Project"%ROWTYPE; v_type "ProjectType"%ROWTYPE; v_unit "OrgUnit"%ROWTYPE;
+  v_title text := NULLIF(btrim(regexp_replace(left(COALESCE(x->>'title', ''), 500), '\s+', ' ', 'g')), '');
+  v_entity_name text := NULLIF(btrim(regexp_replace(COALESCE(x->>'entityName', ''), '\s+', ' ', 'g')), '');
+  v_nature text := NULLIF(x->>'nature', '');
+  v_unit_code text := NULLIF(x->>'departmentCode', '');
+  v_sector_txt text := NULLIF(x->>'sectorId', '');
+  v_first_txt text := NULLIF(x->>'firstReceivedAt', '');
+  v_note text := NULLIF(btrim(left(COALESCE(x->>'note', ''), 300)), '');
+  v_entity int; v_sector int; v_first date; v_r1 "Round"%ROWTYPE;
+  v_changes text[] := '{}'; v_fields text[] := '{}'; v_old_unit "OrgUnit"%ROWTYPE;
+  kind_ar CONSTANT jsonb := '{"LEGISLATIVE": "تشريعي", "NON_LEGISLATIVE": "غير تشريعي"}';
+BEGIN
+  SELECT * INTO p FROM "Project" WHERE id = p_project_id AND NOT confidential FOR UPDATE;
+  IF NOT FOUND THEN RETURN jsonb_build_object('ok', false, 'error', 'المشروع غير موجود'); END IF;
+  -- Check everything first, so a form with one wrong field changes nothing.
+  IF v_title IS NULL THEN RETURN jsonb_build_object('ok', false, 'error', 'الموضوع مطلوب'); END IF;
+  SELECT * INTO v_type FROM "ProjectType" WHERE code = x->>'typeCode';
+  IF NOT FOUND THEN RETURN jsonb_build_object('ok', false, 'error', 'اختر نوع المشروع'); END IF;
+  IF v_nature IS NOT NULL AND v_nature NOT IN ('LEGISLATIVE', 'NON_LEGISLATIVE') THEN RETURN jsonb_build_object('ok', false, 'error', 'نوع الطلب غير معروف'); END IF;
+  IF v_entity_name IS NOT NULL THEN
+    SELECT id INTO v_entity FROM "Entity" WHERE "nameAr" = v_entity_name;
+    IF NOT FOUND THEN RETURN jsonb_build_object('ok', false, 'error', 'الجهة غير موجودة في القائمة: ' || v_entity_name || '. اخترها من القائمة.'); END IF;
+  END IF;
+  IF v_sector_txt IS NOT NULL THEN
+    SELECT id INTO v_sector FROM "Sector" WHERE id::text = v_sector_txt;
+    IF NOT FOUND THEN RETURN jsonb_build_object('ok', false, 'error', 'القطاع غير موجود في القائمة'); END IF;
+  END IF;
+  IF v_unit_code IS NOT NULL THEN
+    SELECT * INTO v_unit FROM "OrgUnit" WHERE code = v_unit_code;
+    IF NOT FOUND THEN RETURN jsonb_build_object('ok', false, 'error', 'الإدارة غير معروفة'); END IF;
+  END IF;
+  IF v_first_txt IS NOT NULL THEN
+    IF v_first_txt !~ '^\d{4}-\d{2}-\d{2}$' THEN RETURN jsonb_build_object('ok', false, 'error', 'تاريخ الورود غير صالح'); END IF;
+    v_first := v_first_txt::date;
+    IF v_first > (now() AT TIME ZONE 'Asia/Dubai')::date THEN RETURN jsonb_build_object('ok', false, 'error', 'تاريخ الورود في المستقبل'); END IF;
+    SELECT * INTO v_r1 FROM "Round" WHERE "projectId" = p.id AND number = 1;
+    IF v_r1.id IS NOT NULL AND v_r1."repliedAt" IS NOT NULL AND v_first > v_r1."repliedAt" THEN
+      RETURN jsonb_build_object('ok', false, 'error', format('تاريخ الورود بعد تاريخ الرد على الجولة الأولى (%s)', v_r1."repliedAt"));
+    END IF;
+  END IF;
+
+  IF v_title <> p.title THEN v_changes := v_changes || format('الموضوع: «%s» ← «%s»', p.title, v_title); v_fields := v_fields || 'title'::text; END IF;
+  IF v_type.id <> p."typeId" THEN
+    v_changes := v_changes || format('النوع: «%s» ← «%s»', (SELECT "nameAr" FROM "ProjectType" WHERE id = p."typeId"), v_type."nameAr"); v_fields := v_fields || 'typeId'::text;
+  END IF;
+  IF v_nature IS DISTINCT FROM p.nature::text THEN
+    v_changes := v_changes || format('نوع الطلب: %s ← %s', COALESCE(kind_ar->>p.nature::text, 'غير محدد'), COALESCE(kind_ar->>v_nature, 'غير محدد')); v_fields := v_fields || 'nature'::text;
+  END IF;
+  IF v_entity IS DISTINCT FROM p."entityId" THEN
+    v_changes := v_changes || format('الجهة: «%s» ← «%s»', COALESCE((SELECT "nameAr" FROM "Entity" WHERE id = p."entityId"), '—'), COALESCE(v_entity_name, '—')); v_fields := v_fields || 'entityId'::text;
+  END IF;
+  IF v_sector IS DISTINCT FROM p."sectorId" THEN
+    v_changes := v_changes || format('القطاع: «%s» ← «%s»', COALESCE((SELECT "nameAr" FROM "Sector" WHERE id = p."sectorId"), '—'), COALESCE((SELECT "nameAr" FROM "Sector" WHERE id = v_sector), '—')); v_fields := v_fields || 'sectorId'::text;
+  END IF;
+  IF v_first IS NOT NULL AND v_first IS DISTINCT FROM p."firstReceivedAt" THEN
+    v_changes := v_changes || format('تاريخ الورود أول مرة: %s ← %s', COALESCE(p."firstReceivedAt"::text, '—'), v_first); v_fields := v_fields || 'firstReceivedAt'::text;
+  END IF;
+  IF cardinality(v_changes) = 0 AND v_unit.id IS NOT DISTINCT FROM p."orgUnitId" THEN RETURN jsonb_build_object('ok', true, 'changed', false, 'details', true); END IF;
+
+  UPDATE "Project" SET title = v_title, "typeId" = v_type.id, nature = v_nature::"Nature", "entityId" = v_entity, "sectorId" = v_sector,
+    "firstReceivedAt" = COALESCE(v_first, "firstReceivedAt"), "orgUnitId" = v_unit.id, "updatedAt" = now()
+  WHERE id = p.id;
+  -- The first round starts on the corrected date, so its response time is counted from it.
+  IF 'firstReceivedAt' = ANY (v_fields) AND v_r1.id IS NOT NULL THEN UPDATE "Round" SET "receivedAt" = v_first WHERE id = v_r1.id; END IF;
+  IF cardinality(v_changes) > 0 THEN
+    INSERT INTO "ProjectEvent" ("projectId", kind, text, data, source)
+    VALUES (p.id, 'FIELD_EDITED', 'عُدّلت البيانات يدوياً' || COALESCE(' (' || NULLIF(p_actor, '') || ')', '') || ': ' || array_to_string(v_changes, ' · ') || COALESCE(' · السبب: ' || v_note, ''),
+            jsonb_build_object('fields', to_jsonb(v_fields), 'changes', to_jsonb(v_changes), 'manual', true, 'by', NULLIF(p_actor, ''), 'note', v_note), 'USER');
+  END IF;
+  IF v_unit.id IS DISTINCT FROM p."orgUnitId" THEN
+    SELECT * INTO v_old_unit FROM "OrgUnit" WHERE id = p."orgUnitId";
+    INSERT INTO "ProjectEvent" ("projectId", kind, text, data, source)
+    VALUES (p.id, 'TRANSFERRED',
+            CASE WHEN v_unit.id IS NULL THEN format('أُلغي إسناد المشروع إلى «%s»', v_old_unit."nameAr")
+                 WHEN v_old_unit.id IS NULL THEN format('أُسند المشروع إلى «%s»', v_unit."nameAr")
+                 ELSE format('أُحيل المشروع من «%s» إلى «%s»', v_old_unit."nameAr", v_unit."nameAr") END || COALESCE(' (' || NULLIF(p_actor, '') || ')', ''),
+            jsonb_build_object('from', v_old_unit.code, 'to', v_unit.code, 'manual', true, 'by', NULLIF(p_actor, '')), 'USER');
+  END IF;
+  RETURN jsonb_build_object('ok', true, 'changed', true, 'details', true, 'count', cardinality(v_changes) + CASE WHEN v_unit.id IS DISTINCT FROM p."orgUnitId" THEN 1 ELSE 0 END);
+END;
+$$;
+
 -- The user's choice on a long PDF that was read only in part: 'read' (read it in full on the next mailbox run),
 -- 'dismiss' (the first pages are enough) or 'reopen' (undo a dismissal). Logged on the project when there is one.
 CREATE OR REPLACE FUNCTION tracker_pdf_decision(p_email_id int, p_action text, p_actor text DEFAULT NULL) RETURNS jsonb

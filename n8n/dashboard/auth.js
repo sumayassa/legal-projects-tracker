@@ -98,6 +98,6 @@ if (exp && sig && user && accounts.some(([n]) => n === user) && Number(exp) > Da
   // A question sent from a page whose csrf value no longer matches is not dropped silently: the page says so.
   const askRejected = typeof body.ask === 'string' && body.ask.trim() !== '' && !csrfOk;
   const chatAction = csrfOk && ['rename', 'delete', 'rate'].includes(String(body.chat_action || '')) ? String(body.chat_action) : '';
-  return [{ json: { ok: true, setCookie: issue(user), csrf, user, reviewAllowed: (body.review !== undefined || body.team_action !== undefined || body.status_action !== undefined || body.pdf_action !== undefined) && csrfOk, question, askRejected, chatAction } }];
+  return [{ json: { ok: true, setCookie: issue(user), csrf, user, reviewAllowed: (body.review !== undefined || body.team_action !== undefined || body.status_action !== undefined || body.pdf_action !== undefined || body.details_action !== undefined) && csrfOk, question, askRejected, chatAction } }];
 }
 return [{ json: { ok: false, setCookie: clear, message: tok ? 'انتهت الجلسة، يرجى تسجيل الدخول مجدداً.' : '' } }];

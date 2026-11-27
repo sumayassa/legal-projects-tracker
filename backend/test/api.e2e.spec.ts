@@ -135,6 +135,24 @@ describe.skipIf(!DB)('API', () => {
     );
   });
 
+  it('corrects details read wrongly: type and first date, with the first round moved and the edit counted', async () => {
+    const created = await as('assistant').post('/api/projects')
+      .send({ title: 'لائحه المنشات', typeCode: 'LAWS', nature: 'LEGISLATIVE', firstReceivedAt: '2026-11-04' }).expect(201);
+    const ref = encodeURIComponent(created.body.ref);
+    await as('assistant').patch(`/api/projects/${ref}`).send({ typeCode: 'NOPE' }).expect(400);
+    await as('assistant').patch(`/api/projects/${ref}`).send({ firstReceivedAt: '2099-01-01' }).expect(400);
+    const fixed = await as('assistant').patch(`/api/projects/${ref}`)
+      .send({ title: 'لائحة المنشآت الصحية', typeCode: 'REGULATIONS', nature: 'NON_LEGISLATIVE', firstReceivedAt: '2026-11-03' }).expect(200);
+    expect(fixed.body.ref).toBe(created.body.ref);
+    expect(fixed.body.type.code).toBe('REGULATIONS');
+    expect(fixed.body.rounds[0].receivedAt.slice(0, 10)).toBe('2026-11-03');
+    expect(fixed.body.events[0]).toMatchObject({ kind: 'FIELD_EDITED', data: { fields: ['title', 'nature', 'typeId', 'firstReceivedAt'] } });
+    await as('assistant').patch(`/api/projects/${ref}/rounds/1`).send({ repliedAt: '2026-11-05' }).expect(200);
+    await as('assistant').patch(`/api/projects/${ref}`).send({ firstReceivedAt: '2026-11-06' }).expect(400);
+    const q = await as('assistant').get('/api/agent-quality').expect(200);
+    expect(q.body.projectEdits.byField).toMatchObject({ typeId: 1, firstReceivedAt: 1 });
+  });
+
   it('assigns projects to departments, records transfers and breaks the dashboard down by sector', async () => {
     const lookups = await as('exec').get('/api/lookups').expect(200);
     expect(lookups.body.orgUnits).toHaveLength(7);

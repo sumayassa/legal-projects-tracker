@@ -1282,24 +1282,24 @@ INSERT INTO public."Status" VALUES (8, 'FINISHED', 'انتهى', 'CLOSED', 8);
 -- Data for Name: User; Type: TABLE DATA; Schema: public; Owner: -
 --
 
-INSERT INTO public."User" VALUES (1, NULL, 'agent@system.local', 'المساعد الذكي', 'ASSISTANT', true, '2026-11-26 11:59:16.039');
+INSERT INTO public."User" VALUES (1, NULL, 'agent@system.local', 'المساعد الذكي', 'ASSISTANT', true, '2026-11-27 09:05:23.488');
 
 
 --
 -- Data for Name: _prisma_migrations; Type: TABLE DATA; Schema: public; Owner: -
 --
 
-INSERT INTO public._prisma_migrations VALUES ('a1969e66-59b6-4385-a082-470521208d5f', 'efe475cfd673b24c69c372f6ccaea4ff334cbee95d11583eef807117b56381cc', '2026-11-26 11:59:15.034414+00', '20261105095210_init', NULL, NULL, '2026-11-26 11:59:14.950901+00', 1);
-INSERT INTO public._prisma_migrations VALUES ('5ef2dc22-05c5-45a6-9a15-eadd57c42e32', 'e4406aa0fa3f7b5003327dfd00dd3cccb91a0e55844532d102220f235ae0a427', '2026-11-26 11:59:15.043696+00', '20261106053011_inbound_email', NULL, NULL, '2026-11-26 11:59:15.0353+00', 1);
-INSERT INTO public._prisma_migrations VALUES ('cb9754e4-d1ea-4526-ba66-90bad5c1f41c', 'fa8744cee8124c093c830d879de39870931f2e5fca34b263ba5a00e52796ee5b', '2026-11-26 11:59:15.055248+00', '20261109094455_org_units', NULL, NULL, '2026-11-26 11:59:15.044356+00', 1);
-INSERT INTO public._prisma_migrations VALUES ('eaf90044-346e-4904-a824-2a7afc5b1d6b', '3988e535b49fec62544fc4e265c9ca8a94061fbcd892f18f1b7971ea53161075', '2026-11-26 11:59:15.062334+00', '20261109100343_sector_tree', NULL, NULL, '2026-11-26 11:59:15.056369+00', 1);
-INSERT INTO public._prisma_migrations VALUES ('97ac3373-bd21-4e49-96ff-1c569069f6b8', 'ff9ba4a610709ceb62608db675e5dc545cc7e0bff30fa099aff0141be48c1260', '2026-11-26 11:59:15.066131+00', '20261110080000_email_outlook_link', NULL, NULL, '2026-11-26 11:59:15.063224+00', 1);
-INSERT INTO public._prisma_migrations VALUES ('d02c8b4f-e379-46d4-af6c-e5d37debf508', '02132717dd480fe48c5400f6c9ed972d4d1dd8ad576bd3b67b723793193d102b', '2026-11-26 11:59:15.070574+00', '20261111060000_team_assignment', NULL, NULL, '2026-11-26 11:59:15.066859+00', 1);
-INSERT INTO public._prisma_migrations VALUES ('d5ab76ac-cfc0-4ee7-bc09-117d86c7927c', '7c21c04b98d9f97e6526c9367500d1c6e383bfa10b051869de7d23e9c20f5389', '2026-11-26 11:59:15.082919+00', '20261124060000_email_reading', NULL, NULL, '2026-11-26 11:59:15.07169+00', 1);
-INSERT INTO public._prisma_migrations VALUES ('50f35ba4-66c2-4548-8608-7979149b01af', 'c8db814c784aa772de5e47502c808c15a293c7504c8ffbafe41bdc64b0d466a2', '2026-11-26 11:59:15.092938+00', '20261126060000_department_targets', NULL, NULL, '2026-11-26 11:59:15.083921+00', 1);
-INSERT INTO public._prisma_migrations VALUES ('3692d289-a2fd-4759-adbf-fd02c10ffd09', '04a15c2b99cebf1816f7edb208b5f226ca65e379690b182291a91940630ca378', '2026-11-26 11:59:15.108171+00', '20261126080000_chat_history', NULL, NULL, '2026-11-26 11:59:15.093804+00', 1);
-INSERT INTO public._prisma_migrations VALUES ('8dec854f-ded6-4d45-85ad-3e813b7bb4d6', '15da7fe968572b3a85b444a1bc811180584d9a9c6634e4f6be1ba2e992d87e5f', '2026-11-26 11:59:15.114918+00', '20261126100000_chat_owner', NULL, NULL, '2026-11-26 11:59:15.10917+00', 1);
-INSERT INTO public._prisma_migrations VALUES ('439e7372-ab33-4a7e-bd63-78460483aea0', '50d86b1a732dd37fbb5b7a34a611677c252ed8f63603658d1a666a7f9f5b9fe2', '2026-11-26 11:59:15.118864+00', '20261126120000_chat_feedback', NULL, NULL, '2026-11-26 11:59:15.115947+00', 1);
+INSERT INTO public._prisma_migrations VALUES ('85efcd2d-7f22-4716-98e8-b7867dd1c394', 'efe475cfd673b24c69c372f6ccaea4ff334cbee95d11583eef807117b56381cc', '2026-11-27 09:05:22.081781+00', '20261105095210_init', NULL, NULL, '2026-11-27 09:05:21.9881+00', 1);
+INSERT INTO public._prisma_migrations VALUES ('4742f983-1f1d-484e-b621-29cc37291e41', 'e4406aa0fa3f7b5003327dfd00dd3cccb91a0e55844532d102220f235ae0a427', '2026-11-27 09:05:22.095896+00', '20261106053011_inbound_email', NULL, NULL, '2026-11-27 09:05:22.083358+00', 1);
+INSERT INTO public._prisma_migrations VALUES ('3069918a-8138-4d86-87f7-ad9e542ab1c7', 'fa8744cee8124c093c830d879de39870931f2e5fca34b263ba5a00e52796ee5b', '2026-11-27 09:05:22.113294+00', '20261109094455_org_units', NULL, NULL, '2026-11-27 09:05:22.099369+00', 1);
+INSERT INTO public._prisma_migrations VALUES ('43131293-3b14-474b-8952-6e06f219b36d', '3988e535b49fec62544fc4e265c9ca8a94061fbcd892f18f1b7971ea53161075', '2026-11-27 09:05:22.117905+00', '20261109100343_sector_tree', NULL, NULL, '2026-11-27 09:05:22.114309+00', 1);
+INSERT INTO public._prisma_migrations VALUES ('074d236d-3899-4fbc-befa-f7250710871f', 'ff9ba4a610709ceb62608db675e5dc545cc7e0bff30fa099aff0141be48c1260', '2026-11-27 09:05:22.121938+00', '20261110080000_email_outlook_link', NULL, NULL, '2026-11-27 09:05:22.118545+00', 1);
+INSERT INTO public._prisma_migrations VALUES ('8d0ad89d-4647-441a-a09f-7fd8699d71ae', '02132717dd480fe48c5400f6c9ed972d4d1dd8ad576bd3b67b723793193d102b', '2026-11-27 09:05:22.126718+00', '20261111060000_team_assignment', NULL, NULL, '2026-11-27 09:05:22.122415+00', 1);
+INSERT INTO public._prisma_migrations VALUES ('c2213e1e-8787-4984-bb18-a1f85b4b84a4', '7c21c04b98d9f97e6526c9367500d1c6e383bfa10b051869de7d23e9c20f5389', '2026-11-27 09:05:22.136719+00', '20261124060000_email_reading', NULL, NULL, '2026-11-27 09:05:22.127411+00', 1);
+INSERT INTO public._prisma_migrations VALUES ('8aa50140-6e56-4ebd-a1c4-f4f60ad90b7e', 'c8db814c784aa772de5e47502c808c15a293c7504c8ffbafe41bdc64b0d466a2', '2026-11-27 09:05:22.145495+00', '20261126060000_department_targets', NULL, NULL, '2026-11-27 09:05:22.137597+00', 1);
+INSERT INTO public._prisma_migrations VALUES ('0ee8c217-ab99-4e3c-b340-3251c708654d', '04a15c2b99cebf1816f7edb208b5f226ca65e379690b182291a91940630ca378', '2026-11-27 09:05:22.155091+00', '20261126080000_chat_history', NULL, NULL, '2026-11-27 09:05:22.147182+00', 1);
+INSERT INTO public._prisma_migrations VALUES ('caf18689-4552-4775-aa72-f3bd679429bf', '15da7fe968572b3a85b444a1bc811180584d9a9c6634e4f6be1ba2e992d87e5f', '2026-11-27 09:05:22.160882+00', '20261126100000_chat_owner', NULL, NULL, '2026-11-27 09:05:22.155632+00', 1);
+INSERT INTO public._prisma_migrations VALUES ('b7a28ad5-1ccd-4c43-b865-9ad14a09051d', '50d86b1a732dd37fbb5b7a34a611677c252ed8f63603658d1a666a7f9f5b9fe2', '2026-11-27 09:05:22.163577+00', '20261126120000_chat_feedback', NULL, NULL, '2026-11-27 09:05:22.161588+00', 1);
 
 
 --
@@ -2477,6 +2477,95 @@ BEGIN
           format('تغيّرت الحالة يدوياً من «%s» إلى «%s»', v_old."nameAr", v_new."nameAr") || COALESCE(' (' || NULLIF(p_actor, '') || ')', '') || COALESCE(': ' || v_note, ''),
           jsonb_build_object('from', v_old.code, 'to', v_new.code, 'manual', true, 'by', NULLIF(p_actor, ''), 'note', v_note), 'USER');
   RETURN jsonb_build_object('ok', true, 'changed', true, 'status', v_new."nameAr");
+END;
+$$;
+
+-- Project page «تعديل البيانات»: a person corrects what the agent read (title, type, request kind, entity, external sector,
+-- department, first received date). x holds every field of the form; only the ones that differ are changed, and each change
+-- is logged as «القيمة السابقة ← الجديدة» with who made it (FIELD_EDITED; a new department is TRANSFERRED, as elsewhere).
+-- The reference number does not change with the type. Returns ok/changed or ok=false with the error to show.
+CREATE OR REPLACE FUNCTION tracker_set_project_details(p_project_id int, x jsonb, p_actor text DEFAULT NULL) RETURNS jsonb
+LANGUAGE plpgsql AS $$
+DECLARE
+  p "Project"%ROWTYPE; v_type "ProjectType"%ROWTYPE; v_unit "OrgUnit"%ROWTYPE;
+  v_title text := NULLIF(btrim(regexp_replace(left(COALESCE(x->>'title', ''), 500), '\s+', ' ', 'g')), '');
+  v_entity_name text := NULLIF(btrim(regexp_replace(COALESCE(x->>'entityName', ''), '\s+', ' ', 'g')), '');
+  v_nature text := NULLIF(x->>'nature', '');
+  v_unit_code text := NULLIF(x->>'departmentCode', '');
+  v_sector_txt text := NULLIF(x->>'sectorId', '');
+  v_first_txt text := NULLIF(x->>'firstReceivedAt', '');
+  v_note text := NULLIF(btrim(left(COALESCE(x->>'note', ''), 300)), '');
+  v_entity int; v_sector int; v_first date; v_r1 "Round"%ROWTYPE;
+  v_changes text[] := '{}'; v_fields text[] := '{}'; v_old_unit "OrgUnit"%ROWTYPE;
+  kind_ar CONSTANT jsonb := '{"LEGISLATIVE": "تشريعي", "NON_LEGISLATIVE": "غير تشريعي"}';
+BEGIN
+  SELECT * INTO p FROM "Project" WHERE id = p_project_id AND NOT confidential FOR UPDATE;
+  IF NOT FOUND THEN RETURN jsonb_build_object('ok', false, 'error', 'المشروع غير موجود'); END IF;
+  -- Check everything first, so a form with one wrong field changes nothing.
+  IF v_title IS NULL THEN RETURN jsonb_build_object('ok', false, 'error', 'الموضوع مطلوب'); END IF;
+  SELECT * INTO v_type FROM "ProjectType" WHERE code = x->>'typeCode';
+  IF NOT FOUND THEN RETURN jsonb_build_object('ok', false, 'error', 'اختر نوع المشروع'); END IF;
+  IF v_nature IS NOT NULL AND v_nature NOT IN ('LEGISLATIVE', 'NON_LEGISLATIVE') THEN RETURN jsonb_build_object('ok', false, 'error', 'نوع الطلب غير معروف'); END IF;
+  IF v_entity_name IS NOT NULL THEN
+    SELECT id INTO v_entity FROM "Entity" WHERE "nameAr" = v_entity_name;
+    IF NOT FOUND THEN RETURN jsonb_build_object('ok', false, 'error', 'الجهة غير موجودة في القائمة: ' || v_entity_name || '. اخترها من القائمة.'); END IF;
+  END IF;
+  IF v_sector_txt IS NOT NULL THEN
+    SELECT id INTO v_sector FROM "Sector" WHERE id::text = v_sector_txt;
+    IF NOT FOUND THEN RETURN jsonb_build_object('ok', false, 'error', 'القطاع غير موجود في القائمة'); END IF;
+  END IF;
+  IF v_unit_code IS NOT NULL THEN
+    SELECT * INTO v_unit FROM "OrgUnit" WHERE code = v_unit_code;
+    IF NOT FOUND THEN RETURN jsonb_build_object('ok', false, 'error', 'الإدارة غير معروفة'); END IF;
+  END IF;
+  IF v_first_txt IS NOT NULL THEN
+    IF v_first_txt !~ '^\d{4}-\d{2}-\d{2}$' THEN RETURN jsonb_build_object('ok', false, 'error', 'تاريخ الورود غير صالح'); END IF;
+    v_first := v_first_txt::date;
+    IF v_first > (now() AT TIME ZONE 'Asia/Dubai')::date THEN RETURN jsonb_build_object('ok', false, 'error', 'تاريخ الورود في المستقبل'); END IF;
+    SELECT * INTO v_r1 FROM "Round" WHERE "projectId" = p.id AND number = 1;
+    IF v_r1.id IS NOT NULL AND v_r1."repliedAt" IS NOT NULL AND v_first > v_r1."repliedAt" THEN
+      RETURN jsonb_build_object('ok', false, 'error', format('تاريخ الورود بعد تاريخ الرد على الجولة الأولى (%s)', v_r1."repliedAt"));
+    END IF;
+  END IF;
+
+  IF v_title <> p.title THEN v_changes := v_changes || format('الموضوع: «%s» ← «%s»', p.title, v_title); v_fields := v_fields || 'title'::text; END IF;
+  IF v_type.id <> p."typeId" THEN
+    v_changes := v_changes || format('النوع: «%s» ← «%s»', (SELECT "nameAr" FROM "ProjectType" WHERE id = p."typeId"), v_type."nameAr"); v_fields := v_fields || 'typeId'::text;
+  END IF;
+  IF v_nature IS DISTINCT FROM p.nature::text THEN
+    v_changes := v_changes || format('نوع الطلب: %s ← %s', COALESCE(kind_ar->>p.nature::text, 'غير محدد'), COALESCE(kind_ar->>v_nature, 'غير محدد')); v_fields := v_fields || 'nature'::text;
+  END IF;
+  IF v_entity IS DISTINCT FROM p."entityId" THEN
+    v_changes := v_changes || format('الجهة: «%s» ← «%s»', COALESCE((SELECT "nameAr" FROM "Entity" WHERE id = p."entityId"), '—'), COALESCE(v_entity_name, '—')); v_fields := v_fields || 'entityId'::text;
+  END IF;
+  IF v_sector IS DISTINCT FROM p."sectorId" THEN
+    v_changes := v_changes || format('القطاع: «%s» ← «%s»', COALESCE((SELECT "nameAr" FROM "Sector" WHERE id = p."sectorId"), '—'), COALESCE((SELECT "nameAr" FROM "Sector" WHERE id = v_sector), '—')); v_fields := v_fields || 'sectorId'::text;
+  END IF;
+  IF v_first IS NOT NULL AND v_first IS DISTINCT FROM p."firstReceivedAt" THEN
+    v_changes := v_changes || format('تاريخ الورود أول مرة: %s ← %s', COALESCE(p."firstReceivedAt"::text, '—'), v_first); v_fields := v_fields || 'firstReceivedAt'::text;
+  END IF;
+  IF cardinality(v_changes) = 0 AND v_unit.id IS NOT DISTINCT FROM p."orgUnitId" THEN RETURN jsonb_build_object('ok', true, 'changed', false, 'details', true); END IF;
+
+  UPDATE "Project" SET title = v_title, "typeId" = v_type.id, nature = v_nature::"Nature", "entityId" = v_entity, "sectorId" = v_sector,
+    "firstReceivedAt" = COALESCE(v_first, "firstReceivedAt"), "orgUnitId" = v_unit.id, "updatedAt" = now()
+  WHERE id = p.id;
+  -- The first round starts on the corrected date, so its response time is counted from it.
+  IF 'firstReceivedAt' = ANY (v_fields) AND v_r1.id IS NOT NULL THEN UPDATE "Round" SET "receivedAt" = v_first WHERE id = v_r1.id; END IF;
+  IF cardinality(v_changes) > 0 THEN
+    INSERT INTO "ProjectEvent" ("projectId", kind, text, data, source)
+    VALUES (p.id, 'FIELD_EDITED', 'عُدّلت البيانات يدوياً' || COALESCE(' (' || NULLIF(p_actor, '') || ')', '') || ': ' || array_to_string(v_changes, ' · ') || COALESCE(' · السبب: ' || v_note, ''),
+            jsonb_build_object('fields', to_jsonb(v_fields), 'changes', to_jsonb(v_changes), 'manual', true, 'by', NULLIF(p_actor, ''), 'note', v_note), 'USER');
+  END IF;
+  IF v_unit.id IS DISTINCT FROM p."orgUnitId" THEN
+    SELECT * INTO v_old_unit FROM "OrgUnit" WHERE id = p."orgUnitId";
+    INSERT INTO "ProjectEvent" ("projectId", kind, text, data, source)
+    VALUES (p.id, 'TRANSFERRED',
+            CASE WHEN v_unit.id IS NULL THEN format('أُلغي إسناد المشروع إلى «%s»', v_old_unit."nameAr")
+                 WHEN v_old_unit.id IS NULL THEN format('أُسند المشروع إلى «%s»', v_unit."nameAr")
+                 ELSE format('أُحيل المشروع من «%s» إلى «%s»', v_old_unit."nameAr", v_unit."nameAr") END || COALESCE(' (' || NULLIF(p_actor, '') || ')', ''),
+            jsonb_build_object('from', v_old_unit.code, 'to', v_unit.code, 'manual', true, 'by', NULLIF(p_actor, '')), 'USER');
+  END IF;
+  RETURN jsonb_build_object('ok', true, 'changed', true, 'details', true, 'count', cardinality(v_changes) + CASE WHEN v_unit.id IS DISTINCT FROM p."orgUnitId" THEN 1 ELSE 0 END);
 END;
 $$;
 
