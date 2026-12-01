@@ -212,6 +212,19 @@ test('Not read in full: too long goes to review at once and is read again in ful
   finally { cfg.readAgainTries = tries1; }
 });
 
+test('A file whose name arrived as «????» is named after its own title, in the mailbox and in the upgrade', async () => {
+  const msg = email({ subject: 'مشروع قرار مع مرفق', body: 'نرفق المشروع.', files: [file('????? ???? ?????????.docx', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', 'sample.docx')] });
+  const { result, req } = await ingest(msg, model({ messages: roles('REQUEST'), project: { title: 'مشروع قرار مع مرفق', typeCode: 'COUNCIL_DECISIONS', nature: 'LEGISLATIVE' } }));
+  const f = req.files[0];
+  assert.match(f.title, /مشروع قرار المجلس التنفيذي رقم/, f.title);
+  const saved = one(`SELECT attachments FROM "InboundEmail" WHERE id = ${result.id}`);
+  assert.strictEqual(saved[0].title, f.title);
+  // The upgrade gives the same title to files saved before (from the saved attachment text).
+  psql(`UPDATE "InboundEmail" SET attachments = jsonb_build_array((attachments->0) - 'title'::text) WHERE id = ${result.id}`);
+  psqlFile(path.join(ROOT, 'db', 'upgrades', '2026-11-26-department-targets.sql'));
+  assert.strictEqual(one(`SELECT attachments FROM "InboundEmail" WHERE id = ${result.id}`)[0].title, f.title);
+});
+
 test('Attachments: Word letterhead read; a 5-page PDF reads 2 pages and waits for the user; a scanned PDF is flagged; full read on request', async () => {
   const msg = email({ subject: 'مشروع قرار بشأن إطار حوكمة الوثائق', body: 'نرفق مشروع القرار والمرفقات.\n\nFrom: Finance <legal@dof.gov.ae>\nSent: 10/11/2026 09:00\nTo: Legal Operations <LegalOperations@ECOUNCIL.AE>\nSubject: مشروع قرار بشأن إطار حوكمة الوثائق\n\nللمراجعة.',
     files: [file('draft.docx', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', 'sample.docx'), file('framework.pdf', 'application/pdf', 'governance-5-pages.pdf'),

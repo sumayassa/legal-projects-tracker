@@ -1282,24 +1282,24 @@ INSERT INTO public."Status" VALUES (8, 'FINISHED', 'انتهى', 'CLOSED', 8);
 -- Data for Name: User; Type: TABLE DATA; Schema: public; Owner: -
 --
 
-INSERT INTO public."User" VALUES (1, NULL, 'agent@system.local', 'المساعد الذكي', 'ASSISTANT', true, '2026-12-01 13:39:05.937');
+INSERT INTO public."User" VALUES (1, NULL, 'agent@system.local', 'المساعد الذكي', 'ASSISTANT', true, '2026-12-01 13:50:41.08');
 
 
 --
 -- Data for Name: _prisma_migrations; Type: TABLE DATA; Schema: public; Owner: -
 --
 
-INSERT INTO public._prisma_migrations VALUES ('1768961c-5598-489c-a01f-034e6a255b5a', 'efe475cfd673b24c69c372f6ccaea4ff334cbee95d11583eef807117b56381cc', '2026-12-01 13:39:05.146885+00', '20261105095210_init', NULL, NULL, '2026-12-01 13:39:05.108474+00', 1);
-INSERT INTO public._prisma_migrations VALUES ('494fa6ad-c46f-4ae3-94d0-4cb7994cb37c', 'e4406aa0fa3f7b5003327dfd00dd3cccb91a0e55844532d102220f235ae0a427', '2026-12-01 13:39:05.153497+00', '20261106053011_inbound_email', NULL, NULL, '2026-12-01 13:39:05.14737+00', 1);
-INSERT INTO public._prisma_migrations VALUES ('ba9ae4e1-3633-4be9-9c4f-8fe01b2a1b42', 'fa8744cee8124c093c830d879de39870931f2e5fca34b263ba5a00e52796ee5b', '2026-12-01 13:39:05.159583+00', '20261109094455_org_units', NULL, NULL, '2026-12-01 13:39:05.153912+00', 1);
-INSERT INTO public._prisma_migrations VALUES ('905495cf-04de-47ec-afa4-47a9198046b5', '3988e535b49fec62544fc4e265c9ca8a94061fbcd892f18f1b7971ea53161075', '2026-12-01 13:39:05.162041+00', '20261109100343_sector_tree', NULL, NULL, '2026-12-01 13:39:05.159998+00', 1);
-INSERT INTO public._prisma_migrations VALUES ('bc17af44-afd9-4f57-80c7-e1f3dbb4f025', 'ff9ba4a610709ceb62608db675e5dc545cc7e0bff30fa099aff0141be48c1260', '2026-12-01 13:39:05.163948+00', '20261110080000_email_outlook_link', NULL, NULL, '2026-12-01 13:39:05.162375+00', 1);
-INSERT INTO public._prisma_migrations VALUES ('b960e374-1f7b-490e-b405-ecfcd0a4334c', '02132717dd480fe48c5400f6c9ed972d4d1dd8ad576bd3b67b723793193d102b', '2026-12-01 13:39:05.166749+00', '20261111060000_team_assignment', NULL, NULL, '2026-12-01 13:39:05.164291+00', 1);
-INSERT INTO public._prisma_migrations VALUES ('78dbe9d7-6fbd-43ef-935c-71a52ca0ea9f', '7c21c04b98d9f97e6526c9367500d1c6e383bfa10b051869de7d23e9c20f5389', '2026-12-01 13:39:05.173702+00', '20261124060000_email_reading', NULL, NULL, '2026-12-01 13:39:05.167178+00', 1);
-INSERT INTO public._prisma_migrations VALUES ('85fb5629-8028-486e-ab55-b61b149aed7c', 'c8db814c784aa772de5e47502c808c15a293c7504c8ffbafe41bdc64b0d466a2', '2026-12-01 13:39:05.178985+00', '20261126060000_department_targets', NULL, NULL, '2026-12-01 13:39:05.174127+00', 1);
-INSERT INTO public._prisma_migrations VALUES ('0002630f-5dcb-456a-9195-73650f85f398', '04a15c2b99cebf1816f7edb208b5f226ca65e379690b182291a91940630ca378', '2026-12-01 13:39:05.187284+00', '20261126080000_chat_history', NULL, NULL, '2026-12-01 13:39:05.179383+00', 1);
-INSERT INTO public._prisma_migrations VALUES ('85307f9d-613a-43f0-919a-50a65f499fe0', '15da7fe968572b3a85b444a1bc811180584d9a9c6634e4f6be1ba2e992d87e5f', '2026-12-01 13:39:05.197427+00', '20261126100000_chat_owner', NULL, NULL, '2026-12-01 13:39:05.187672+00', 1);
-INSERT INTO public._prisma_migrations VALUES ('a4285678-4715-4fff-85c9-a4c5b991a87e', '50d86b1a732dd37fbb5b7a34a611677c252ed8f63603658d1a666a7f9f5b9fe2', '2026-12-01 13:39:05.199558+00', '20261126120000_chat_feedback', NULL, NULL, '2026-12-01 13:39:05.197803+00', 1);
+INSERT INTO public._prisma_migrations VALUES ('c2b2ed61-fb88-41d2-963d-026580ad2977', 'efe475cfd673b24c69c372f6ccaea4ff334cbee95d11583eef807117b56381cc', '2026-12-01 13:50:40.380711+00', '20261105095210_init', NULL, NULL, '2026-12-01 13:50:40.346598+00', 1);
+INSERT INTO public._prisma_migrations VALUES ('6648137d-b2fc-4593-bbd9-afc9638742cd', 'e4406aa0fa3f7b5003327dfd00dd3cccb91a0e55844532d102220f235ae0a427', '2026-12-01 13:50:40.387703+00', '20261106053011_inbound_email', NULL, NULL, '2026-12-01 13:50:40.381088+00', 1);
+INSERT INTO public._prisma_migrations VALUES ('5cf4fc12-4bf7-4016-ae12-49ac25337302', 'fa8744cee8124c093c830d879de39870931f2e5fca34b263ba5a00e52796ee5b', '2026-12-01 13:50:40.393334+00', '20261109094455_org_units', NULL, NULL, '2026-12-01 13:50:40.388291+00', 1);
+INSERT INTO public._prisma_migrations VALUES ('bee4546a-a8c2-4f1e-a99b-b4fd0b6b85a1', '3988e535b49fec62544fc4e265c9ca8a94061fbcd892f18f1b7971ea53161075', '2026-12-01 13:50:40.396214+00', '20261109100343_sector_tree', NULL, NULL, '2026-12-01 13:50:40.393935+00', 1);
+INSERT INTO public._prisma_migrations VALUES ('f79ccabc-c832-40a4-9940-83dc70f39fc3', 'ff9ba4a610709ceb62608db675e5dc545cc7e0bff30fa099aff0141be48c1260', '2026-12-01 13:50:40.398083+00', '20261110080000_email_outlook_link', NULL, NULL, '2026-12-01 13:50:40.396575+00', 1);
+INSERT INTO public._prisma_migrations VALUES ('da3f52fb-3104-4251-b5a0-d0f831f7d2dc', '02132717dd480fe48c5400f6c9ed972d4d1dd8ad576bd3b67b723793193d102b', '2026-12-01 13:50:40.401335+00', '20261111060000_team_assignment', NULL, NULL, '2026-12-01 13:50:40.398648+00', 1);
+INSERT INTO public._prisma_migrations VALUES ('3a05cd8a-bfac-42c9-b487-d3bc4ced070d', '7c21c04b98d9f97e6526c9367500d1c6e383bfa10b051869de7d23e9c20f5389', '2026-12-01 13:50:40.408756+00', '20261124060000_email_reading', NULL, NULL, '2026-12-01 13:50:40.401743+00', 1);
+INSERT INTO public._prisma_migrations VALUES ('dfde893f-79d5-4af5-808a-d5f695ae2503', 'c8db814c784aa772de5e47502c808c15a293c7504c8ffbafe41bdc64b0d466a2', '2026-12-01 13:50:40.414116+00', '20261126060000_department_targets', NULL, NULL, '2026-12-01 13:50:40.409211+00', 1);
+INSERT INTO public._prisma_migrations VALUES ('29bb7435-48c2-42a1-adea-8afcdc3146e2', '04a15c2b99cebf1816f7edb208b5f226ca65e379690b182291a91940630ca378', '2026-12-01 13:50:40.419897+00', '20261126080000_chat_history', NULL, NULL, '2026-12-01 13:50:40.414562+00', 1);
+INSERT INTO public._prisma_migrations VALUES ('eaa0fbf5-49fb-4a49-8357-760d249a80f7', '15da7fe968572b3a85b444a1bc811180584d9a9c6634e4f6be1ba2e992d87e5f', '2026-12-01 13:50:40.422906+00', '20261126100000_chat_owner', NULL, NULL, '2026-12-01 13:50:40.420247+00', 1);
+INSERT INTO public._prisma_migrations VALUES ('3fb46195-986d-4f88-9be1-fbfa5a08d399', '50d86b1a732dd37fbb5b7a34a611677c252ed8f63603658d1a666a7f9f5b9fe2', '2026-12-01 13:50:40.424941+00', '20261126120000_chat_feedback', NULL, NULL, '2026-12-01 13:50:40.423304+00', 1);
 
 
 --
@@ -2042,6 +2042,16 @@ ALTER TABLE ONLY public."TeamMember"
 --   DROP FUNCTION tracker_review_email(int, text, jsonb, boolean, text); DROP FUNCTION tracker_ingest_email(jsonb, numeric);
 --   DROP FUNCTION tracker_apply_extraction(int, jsonb, numeric, boolean, boolean, text); DROP FUNCTION tracker_agent_context();
 
+-- A file whose name arrived as «????» is named after its own title (same rule as fileTitle in n8n/mailbox/lib.js):
+-- the first line near the top that names a kind of document, else its first Arabic line.
+CREATE OR REPLACE FUNCTION tracker_file_title(t text) RETURNS text LANGUAGE sql IMMUTABLE AS $$
+  WITH l AS (SELECT btrim(regexp_replace(x, '\s+', ' ', 'g')) AS s, n FROM regexp_split_to_table(COALESCE(t, ''), '\n') WITH ORDINALITY AS r(x, n)),
+       top AS (SELECT s, n FROM l WHERE length(s) BETWEEN 6 AND 160 AND s ~ '[ء-ي]' AND s !~ '^\[(صفحة|شريحة)' ORDER BY n LIMIT 40)
+  SELECT NULLIF(CASE WHEN length(v) > 100 THEN left(v, 99) || '…' ELSE v END, '')
+    FROM (SELECT COALESCE((SELECT s FROM top WHERE s ~ '(مشروع|قرار|قانون|لائحة|سياسة|دليل|مذكرة|محضر|نظام|اتفاقية|تعميم|مرسوم|إطار|خطة|تقرير)' ORDER BY n LIMIT 1),
+                          (SELECT s FROM top ORDER BY n LIMIT 1)) AS v) z;
+$$;
+
 -- Text whose letters were lost on the way (some mail clients send Arabic subjects and file names as «????»):
 -- at least a third of its characters, after «FW:» / «RE:», are question marks.
 CREATE OR REPLACE FUNCTION tracker_unreadable(t text) RETURNS boolean LANGUAGE sql IMMUTABLE AS $$
@@ -2359,7 +2369,7 @@ DECLARE
   v_read jsonb := CASE WHEN jsonb_typeof(em->'readCheck') = 'object' THEN em->'readCheck' || jsonb_build_object('hold', COALESCE(payload->'holdIncompleteReads', 'true'::jsonb), 'attempts', 1) END;
   v_atts jsonb := (SELECT jsonb_agg(jsonb_build_object('name', left(a->>'name', 500), 'contentType', COALESCE(left(a->>'contentType', 200), ''),
                                                'size', CASE WHEN jsonb_typeof(a->'size') = 'number' THEN (a->>'size')::bigint ELSE 0 END,
-                                               'read', a->>'read', 'pages', a->'pages', 'pagesRead', a->'pagesRead', 'chars', a->'chars', 'note', NULLIF(a->>'note', '')))
+                                               'read', a->>'read', 'pages', a->'pages', 'pagesRead', a->'pagesRead', 'chars', a->'chars', 'note', NULLIF(a->>'note', ''), 'title', NULLIF(left(a->>'title', 200), '')))
              FROM jsonb_array_elements(CASE WHEN jsonb_typeof(em->'attachments') = 'array' THEN em->'attachments' ELSE '[]'::jsonb END) a
             WHERE jsonb_typeof(a) = 'object' AND COALESCE(a->>'name', '') <> '');
   v_partial boolean := EXISTS (SELECT 1 FROM jsonb_array_elements(COALESCE(v_atts, '[]'::jsonb)) a WHERE a->>'read' = 'PARTIAL');

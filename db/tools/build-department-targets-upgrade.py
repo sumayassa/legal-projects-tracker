@@ -99,6 +99,18 @@ INSERT INTO "ProjectEvent" ("projectId", kind, text, data, source)
 SELECT id, 'FIELD_EDITED', format('أُصلح عنوان المشروع لأن حروفه لم تصل مقروءة في البريد: «%s» ← «%s»', old, title),
        jsonb_build_object('fields', jsonb_build_array('title'), 'repair', 'unreadableTitle'), 'AGENT' FROM upd;
 """)
+sql.append("""
+-- 1 Dec 2026: attached files whose name arrived as «????» get a title read from the file itself (shown instead of the name).
+UPDATE "InboundEmail" e SET attachments = (
+  SELECT jsonb_agg(CASE WHEN a ? 'title' OR NOT tracker_unreadable(regexp_replace(a->>'name', '\\.[A-Za-z0-9]{2,5}$', '')) THEN a
+                        ELSE a || COALESCE((SELECT jsonb_build_object('title', tracker_file_title(substr(sec, strpos(sec, E'\\n') + 1)))
+                                              FROM regexp_split_to_table(e."attachmentText", E'\\n\\n(?==== )') sec
+                                             WHERE left(sec, length('=== ' || (a->>'name') || ' ===')) = '=== ' || (a->>'name') || ' ==='
+                                               AND tracker_file_title(substr(sec, strpos(sec, E'\\n') + 1)) IS NOT NULL LIMIT 1), '{}'::jsonb) END ORDER BY i)
+    FROM jsonb_array_elements(e.attachments) WITH ORDINALITY x(a, i))
+ WHERE jsonb_typeof(e.attachments) = 'array' AND COALESCE(e."attachmentText", '') <> ''
+   AND EXISTS (SELECT 1 FROM jsonb_array_elements(e.attachments) a WHERE NOT a ? 'title' AND tracker_unreadable(regexp_replace(a->>'name', '\\.[A-Za-z0-9]{2,5}$', '')));
+""")
 text = "\n".join(sql)
 (ROOT / "db/upgrades/2026-11-26-department-targets.sql").write_text(text, encoding="utf-8")
 

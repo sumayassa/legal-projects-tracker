@@ -137,6 +137,15 @@ const who = (list) => (list || []).map((p) => (p.name && p.address ? `${p.name} 
 /** Long paragraphs already seen in an earlier message of the chain (legal disclaimers, signatures, the same letter quoted
  *  again) are left out of the later messages, with a short marker, so a long chain fits what the model can read.
  *  Paragraphs under minChars and anything in the first message are kept. Returns how many characters were saved. */
+// Some mail clients send Arabic file names as «????». Such a file is named after its own title instead: the first line
+// that names a kind of document (مشروع، قرار، قانون…) near the top, else its first Arabic line.
+const unreadableName = (n) => { const t = String(n || '').replace(/\.[A-Za-z0-9]{2,5}$/, ''); const q = (t.match(/\?/g) || []).length; return q > 0 && q >= t.replace(/\s/g, '').length / 3; };
+function fileTitle(text) {
+  const lines = String(text || '').split('\n').map((l) => l.replace(/\s+/g, ' ').trim())
+    .filter((l) => l.length >= 6 && l.length <= 160 && /[\u0600-\u06FF]/.test(l) && !/^\[(صفحة|شريحة)/.test(l)).slice(0, 40);
+  const t = lines.find((l) => /(مشروع|قرار|قانون|لائحة|سياسة|دليل|مذكرة|محضر|نظام|اتفاقية|تعميم|مرسوم|إطار|خطة|تقرير)/.test(l)) || lines[0] || '';
+  return t.length > 100 ? t.slice(0, 99) + '…' : t;
+}
 function dropRepeatedParagraphs(msgs, minChars = 120) {
   const seen = new Set();
   let saved = 0;

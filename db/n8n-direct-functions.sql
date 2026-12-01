@@ -5,6 +5,16 @@
 --   DROP FUNCTION tracker_review_email(int, text, jsonb, boolean, text); DROP FUNCTION tracker_ingest_email(jsonb, numeric);
 --   DROP FUNCTION tracker_apply_extraction(int, jsonb, numeric, boolean, boolean, text); DROP FUNCTION tracker_agent_context();
 
+-- A file whose name arrived as «????» is named after its own title (same rule as fileTitle in n8n/mailbox/lib.js):
+-- the first line near the top that names a kind of document, else its first Arabic line.
+CREATE OR REPLACE FUNCTION tracker_file_title(t text) RETURNS text LANGUAGE sql IMMUTABLE AS $$
+  WITH l AS (SELECT btrim(regexp_replace(x, '\s+', ' ', 'g')) AS s, n FROM regexp_split_to_table(COALESCE(t, ''), '\n') WITH ORDINALITY AS r(x, n)),
+       top AS (SELECT s, n FROM l WHERE length(s) BETWEEN 6 AND 160 AND s ~ '[ء-ي]' AND s !~ '^\[(صفحة|شريحة)' ORDER BY n LIMIT 40)
+  SELECT NULLIF(CASE WHEN length(v) > 100 THEN left(v, 99) || '…' ELSE v END, '')
+    FROM (SELECT COALESCE((SELECT s FROM top WHERE s ~ '(مشروع|قرار|قانون|لائحة|سياسة|دليل|مذكرة|محضر|نظام|اتفاقية|تعميم|مرسوم|إطار|خطة|تقرير)' ORDER BY n LIMIT 1),
+                          (SELECT s FROM top ORDER BY n LIMIT 1)) AS v) z;
+$$;
+
 -- Text whose letters were lost on the way (some mail clients send Arabic subjects and file names as «????»):
 -- at least a third of its characters, after «FW:» / «RE:», are question marks.
 CREATE OR REPLACE FUNCTION tracker_unreadable(t text) RETURNS boolean LANGUAGE sql IMMUTABLE AS $$
@@ -322,7 +332,7 @@ DECLARE
   v_read jsonb := CASE WHEN jsonb_typeof(em->'readCheck') = 'object' THEN em->'readCheck' || jsonb_build_object('hold', COALESCE(payload->'holdIncompleteReads', 'true'::jsonb), 'attempts', 1) END;
   v_atts jsonb := (SELECT jsonb_agg(jsonb_build_object('name', left(a->>'name', 500), 'contentType', COALESCE(left(a->>'contentType', 200), ''),
                                                'size', CASE WHEN jsonb_typeof(a->'size') = 'number' THEN (a->>'size')::bigint ELSE 0 END,
-                                               'read', a->>'read', 'pages', a->'pages', 'pagesRead', a->'pagesRead', 'chars', a->'chars', 'note', NULLIF(a->>'note', '')))
+                                               'read', a->>'read', 'pages', a->'pages', 'pagesRead', a->'pagesRead', 'chars', a->'chars', 'note', NULLIF(a->>'note', ''), 'title', NULLIF(left(a->>'title', 200), '')))
              FROM jsonb_array_elements(CASE WHEN jsonb_typeof(em->'attachments') = 'array' THEN em->'attachments' ELSE '[]'::jsonb END) a
             WHERE jsonb_typeof(a) = 'object' AND COALESCE(a->>'name', '') <> '');
   v_partial boolean := EXISTS (SELECT 1 FROM jsonb_array_elements(COALESCE(v_atts, '[]'::jsonb)) a WHERE a->>'read' = 'PARTIAL');

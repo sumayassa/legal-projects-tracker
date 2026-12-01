@@ -79,7 +79,13 @@ const kb = (n) => (n == null ? '' : n >= 1048576 ? (n / 1048576).toFixed(1) + ' 
 const CLIP = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M21 12.5l-8.5 8.5a5 5 0 01-7-7L14 5.5a3.5 3.5 0 015 5L10.5 19a2 2 0 01-3-3L15 8.5"/></svg>';
 const outlookBtn = (u) => (safeLink(u) ? `<a class="btn" href="${esc(safeLink(u))}" target="_blank" rel="noopener">فتح في Outlook ↗</a>` : '');
 const OUTLOOK_HINT = '<p class="small" style="margin:6px 0 0">الملفات محفوظة في Outlook فقط، ويفتح الرابط لمن لديه صلاحية على صندوق البريد.</p>';
-const fileList = (atts) => (Array.isArray(atts) && atts.length ? `<ul class="files">${atts.map((a) => `<li>${CLIP}<span>${esc(a.name || 'ملف')}</span><span class="small">${esc(kb(a.size))}</span>${readChip(a)}</li>`).join('')}</ul>` : '');
+// A name that arrived as «????» is replaced by the file's own title (read from it), else by its type.
+const fileName = (a) => {
+  if (!UNREADABLE(a.name)) return a.name || 'ملف';
+  const ext = (String(a.name || '').match(/\.([A-Za-z0-9]{2,5})$/) || [])[1];
+  return a.title ? `${a.title}${ext ? ` (${ext.toUpperCase()})` : ''}` : `ملف ${ext ? ext.toUpperCase() + ' ' : ''}(لم يصل اسمه مقروءاً في البريد)`;
+};
+const fileList = (atts) => (Array.isArray(atts) && atts.length ? `<ul class="files">${atts.map((a) => `<li>${CLIP}<span${UNREADABLE(a.name) ? ` title="${esc(a.name)}"` : ''}>${esc(fileName(a))}</span><span class="small">${esc(kb(a.size))}</span>${readChip(a)}</li>`).join('')}</ul>` : '');
 
 // ---------- Reading emails fully (24 Nov 2026) ----------
 // Two separate signals: an email (body and chain) not read to its end is an ERROR (red, the email is held);
@@ -104,10 +110,10 @@ function uniqueFiles(list) {
   return [...groups.values()].map((g) => {
     const latest = g[0]; // newest email first
     const named = [...g].sort((x, y) => (String(x.name).match(/\?/g) || []).length - (String(y.name).match(/\?/g) || []).length)[0];
+    const titled = g.find((x) => x.title);
     const best = [...g].sort((x, y) => (READ_RANK[y.read] || 0) - (READ_RANK[x.read] || 0))[0];
-    const ext = (String(named.name || '').match(/\.([A-Za-z0-9]{2,5})$/) || [])[1];
     const unreadableName = UNREADABLE(named.name);
-    return { ...best, name: unreadableName ? `ملف ${ext ? ext.toUpperCase() + ' ' : ''}(لم يصل اسمه مقروءاً في البريد)` : named.name, unreadableName,
+    return { ...best, name: fileName({ ...named, title: (titled || {}).title }), unreadableName,
              webLink: latest.webLink, receivedAt: latest.receivedAt, count: g.length };
   });
 }

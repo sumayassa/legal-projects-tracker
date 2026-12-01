@@ -171,3 +171,7 @@ the server, end code missing) is left unread and read again on the next runs, `r
 default 3; 1 = no retry, suggested 1 or 2 in production). An email too long for `maxInputChars` is not retried, because
 it would come out the same: it is marked as read and goes to review at once. The saved email is replaced (not duplicated), its project is refreshed and the
 project log says «أُعيدت قراءة الرسالة كاملة». Needs today's upgrade (upgrade-2026-11-26-department-targets).
+
+Attached files whose name arrives as «????» are shown under their own title (read from the file: the first line near
+the top naming a kind of document, else its first Arabic line), with the file type; the upgrade adds titles to files
+saved before.

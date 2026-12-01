@@ -27,6 +27,7 @@ const files = $('Read attachments').all().map((it, i) => {
   delete j.pageLimit;
   return j;
 }).filter(Boolean);
+for (const f of files) if (f.text && unreadableName(f.name)) f.title = fileTitle(f.text);
 
 // Emails attached to this one (Outlook item attachments): read as more messages of the chain.
 const att = $('Read attached emails').first().json;
