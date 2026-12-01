@@ -526,7 +526,7 @@ DECLARE
   x jsonb := payload->'extraction';
   intent text := CASE WHEN jsonb_typeof(x) = 'object' THEN x->>'intent' END;
   conf numeric := CASE WHEN jsonb_typeof(x->'confidence') = 'number' THEN (x->>'confidence')::numeric ELSE 0 END;
-  v_email_id int; v_old "InboundEmail"%ROWTYPE; v_ref text; v_result jsonb; v_files text;
+  v_email_id int; v_old "InboundEmail"%ROWTYPE; v_ref text; v_result jsonb; v_files text; v_reread boolean := false;
   v_read jsonb := CASE WHEN jsonb_typeof(em->'readCheck') = 'object' THEN em->'readCheck' || jsonb_build_object('hold', COALESCE(payload->'holdIncompleteReads', 'true'::jsonb)) END;
   v_atts jsonb := (SELECT jsonb_agg(jsonb_build_object('name', left(a->>'name', 500), 'contentType', COALESCE(left(a->>'contentType', 200), ''),
                                                'size', CASE WHEN jsonb_typeof(a->'size') = 'number' THEN (a->>'size')::bigint ELSE 0 END,
@@ -537,18 +537,24 @@ DECLARE
 BEGIN
   SELECT * INTO v_old FROM "InboundEmail" WHERE "messageId" = em->>'messageId';
   v_email_id := v_old.id;
-  IF FOUND AND payload->>'fullRead' = 'true' THEN
+  -- An email read before only in part (too long for maxInputChars) and marked unread again in Outlook is read again
+  -- the same way as a full PDF read: the email is kept and what was read and proposed is replaced.
+  v_reread := FOUND AND COALESCE(payload->>'fullRead', '') <> 'true' AND v_old."readCheck"->>'emailComplete' = 'false'
+              AND v_old.status NOT IN ('DISMISSED', 'IGNORED');
+  IF FOUND AND (payload->>'fullRead' = 'true' OR v_reread) THEN
     -- Full read of a long PDF: keep the email, replace what was read and what the model proposed.
     SELECT string_agg(a->>'name', '، ') INTO v_files FROM jsonb_array_elements(COALESCE(v_old.attachments, '[]'::jsonb)) a WHERE a->>'read' = 'PARTIAL';
     UPDATE "InboundEmail" SET "bodyText" = left(em->>'bodyText', 400000), attachments = v_atts, "attachmentText" = left(em->>'attachmentText', 400000),
       chain = CASE WHEN jsonb_typeof(em->'chain') = 'array' THEN em->'chain' END, "readCheck" = v_read,
       model = payload->>'model', extraction = COALESCE(x, extraction), confidence = CASE WHEN x IS NULL THEN confidence ELSE conf END, intent = COALESCE(x->>'intent', "InboundEmail".intent),
-      "pdfReview" = 'DONE', "pdfReviewAt" = now(),
+      "pdfReview" = CASE WHEN v_reread THEN "InboundEmail"."pdfReview" ELSE 'DONE' END, "pdfReviewAt" = CASE WHEN v_reread THEN "InboundEmail"."pdfReviewAt" ELSE now() END,
       reason = CASE WHEN x IS NULL THEN COALESCE(payload->>'error', 'لا توجد مخرجات من النموذج') ELSE reason END
     WHERE id = v_email_id;
     IF v_old."projectId" IS NOT NULL THEN
       INSERT INTO "ProjectEvent" ("projectId", kind, text, source, "emailId")
-      VALUES (v_old."projectId", 'ACTION', 'قُرئ المرفق كاملاً' || COALESCE(' («' || v_files || '»)', '') || CASE WHEN x IS NULL THEN '، لكن تعذّرت قراءة إجابة النموذج' ELSE '' END, 'AGENT', v_email_id);
+      VALUES (v_old."projectId", 'ACTION', CASE WHEN v_reread
+                THEN CASE WHEN v_read->>'emailComplete' = 'false' THEN 'أُعيدت قراءة الرسالة، وما زالت أطول من الحد المسموح به' ELSE 'أُعيدت قراءة الرسالة كاملة' END
+                ELSE 'قُرئ المرفق كاملاً' || COALESCE(' («' || v_files || '»)', '') END || CASE WHEN x IS NULL THEN '، لكن تعذّرت قراءة إجابة النموذج' ELSE '' END, 'AGENT', v_email_id);
     END IF;
     IF x IS NULL OR intent IS NULL OR intent = 'not_relevant' THEN RETURN jsonb_build_object('id', v_email_id, 'status', 'FULL_READ', 'applied', false); END IF;
     IF v_old.status = 'APPLIED' AND v_old."projectId" IS NOT NULL THEN
@@ -559,7 +565,7 @@ BEGIN
     ELSE
       v_result := jsonb_build_object('id', v_email_id, 'status', v_old.status::text);
     END IF;
-    RETURN v_result || jsonb_build_object('fullRead', true);
+    RETURN v_result || jsonb_build_object('fullRead', NOT v_reread, 'reread', v_reread);
   END IF;
   IF FOUND THEN
     -- An email whose model answer could not be read is tried again; anything else is kept as it is.

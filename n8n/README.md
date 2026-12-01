@@ -160,3 +160,11 @@ Some mail clients send Arabic subjects and attachment names in an old encoding, 
 - The dashboard shows a readable subject instead (`tracker_readable_subject`): the newest readable «Subject:» line in the email's chain, else the title the model read from the email.
 - A new project never gets a «????» title: it takes the same readable subject. Running the 26 Nov upgrade again renames projects saved earlier with such a title, from the email that created them, and logs the change.
 - On the project page, a file sent again in replies or forwards is listed once, with its most readable name (or «لم يصل اسمه مقروءاً في البريد» when no copy has one).
+
+### Emails held because they were too long (1 Dec 2026)
+
+Forwarded chains repeat disclaimers, signatures and quoted letters; the reader keeps each long repeated paragraph
+(120+ characters) once. An email that was still held as «لم تُقرأ الرسالة كاملة» can be read again: raise
+`maxInputChars` in Config if needed (the model has a 512K-token window; 400000 is safe), mark the email unread in
+Outlook and run the mailbox workflow. The saved email is replaced (not duplicated), its project is refreshed and the
+project log says «أُعيدت قراءة الرسالة كاملة». Needs today's upgrade (upgrade-2026-11-26-department-targets).

@@ -1282,24 +1282,24 @@ INSERT INTO public."Status" VALUES (8, 'FINISHED', 'انتهى', 'CLOSED', 8);
 -- Data for Name: User; Type: TABLE DATA; Schema: public; Owner: -
 --
 
-INSERT INTO public."User" VALUES (1, NULL, 'agent@system.local', 'المساعد الذكي', 'ASSISTANT', true, '2026-12-01 11:14:46.167');
+INSERT INTO public."User" VALUES (1, NULL, 'agent@system.local', 'المساعد الذكي', 'ASSISTANT', true, '2026-12-01 11:55:28.599');
 
 
 --
 -- Data for Name: _prisma_migrations; Type: TABLE DATA; Schema: public; Owner: -
 --
 
-INSERT INTO public._prisma_migrations VALUES ('ed5c97b0-7cd8-4f76-8d96-781678afb3a9', 'efe475cfd673b24c69c372f6ccaea4ff334cbee95d11583eef807117b56381cc', '2026-12-01 11:14:44.485302+00', '20261105095210_init', NULL, NULL, '2026-12-01 11:14:44.448659+00', 1);
-INSERT INTO public._prisma_migrations VALUES ('921fc434-5ca4-4552-8620-ee45dc68a9c3', 'e4406aa0fa3f7b5003327dfd00dd3cccb91a0e55844532d102220f235ae0a427', '2026-12-01 11:14:44.49066+00', '20261106053011_inbound_email', NULL, NULL, '2026-12-01 11:14:44.485755+00', 1);
-INSERT INTO public._prisma_migrations VALUES ('084e5dc3-e15b-4ad4-b18a-068969d68a7e', 'fa8744cee8124c093c830d879de39870931f2e5fca34b263ba5a00e52796ee5b', '2026-12-01 11:14:44.495306+00', '20261109094455_org_units', NULL, NULL, '2026-12-01 11:14:44.491066+00', 1);
-INSERT INTO public._prisma_migrations VALUES ('70579f6d-af92-4a84-b567-710514658ce4', '3988e535b49fec62544fc4e265c9ca8a94061fbcd892f18f1b7971ea53161075', '2026-12-01 11:14:44.498209+00', '20261109100343_sector_tree', NULL, NULL, '2026-12-01 11:14:44.496041+00', 1);
-INSERT INTO public._prisma_migrations VALUES ('c3449d35-aac4-403b-a14c-f46010594551', 'ff9ba4a610709ceb62608db675e5dc545cc7e0bff30fa099aff0141be48c1260', '2026-12-01 11:14:44.500235+00', '20261110080000_email_outlook_link', NULL, NULL, '2026-12-01 11:14:44.498501+00', 1);
-INSERT INTO public._prisma_migrations VALUES ('b646bce9-c453-4c7e-8dce-cac0e0ba9ecf', '02132717dd480fe48c5400f6c9ed972d4d1dd8ad576bd3b67b723793193d102b', '2026-12-01 11:14:44.503455+00', '20261111060000_team_assignment', NULL, NULL, '2026-12-01 11:14:44.500633+00', 1);
-INSERT INTO public._prisma_migrations VALUES ('10a04d53-c136-48b0-ae79-b3c0c31a5712', '7c21c04b98d9f97e6526c9367500d1c6e383bfa10b051869de7d23e9c20f5389', '2026-12-01 11:14:44.509818+00', '20261124060000_email_reading', NULL, NULL, '2026-12-01 11:14:44.504133+00', 1);
-INSERT INTO public._prisma_migrations VALUES ('8e8e815b-935e-4746-b4e5-53fca6223419', 'c8db814c784aa772de5e47502c808c15a293c7504c8ffbafe41bdc64b0d466a2', '2026-12-01 11:14:44.514223+00', '20261126060000_department_targets', NULL, NULL, '2026-12-01 11:14:44.510226+00', 1);
-INSERT INTO public._prisma_migrations VALUES ('be57eb86-73e8-4d9d-9357-304f147136c4', '04a15c2b99cebf1816f7edb208b5f226ca65e379690b182291a91940630ca378', '2026-12-01 11:14:44.519163+00', '20261126080000_chat_history', NULL, NULL, '2026-12-01 11:14:44.514548+00', 1);
-INSERT INTO public._prisma_migrations VALUES ('607f9a81-51c8-4ec0-af74-f7e872a3235a', '15da7fe968572b3a85b444a1bc811180584d9a9c6634e4f6be1ba2e992d87e5f', '2026-12-01 11:14:44.521941+00', '20261126100000_chat_owner', NULL, NULL, '2026-12-01 11:14:44.519519+00', 1);
-INSERT INTO public._prisma_migrations VALUES ('0e1fa5ff-69ed-4c05-88a0-193336c6620d', '50d86b1a732dd37fbb5b7a34a611677c252ed8f63603658d1a666a7f9f5b9fe2', '2026-12-01 11:14:44.523658+00', '20261126120000_chat_feedback', NULL, NULL, '2026-12-01 11:14:44.522296+00', 1);
+INSERT INTO public._prisma_migrations VALUES ('683c88bf-31df-41dd-976b-b1741b8a470c', 'efe475cfd673b24c69c372f6ccaea4ff334cbee95d11583eef807117b56381cc', '2026-12-01 11:55:28.010238+00', '20261105095210_init', NULL, NULL, '2026-12-01 11:55:27.969664+00', 1);
+INSERT INTO public._prisma_migrations VALUES ('1b900439-356d-4261-8a07-e17d9f19b21a', 'e4406aa0fa3f7b5003327dfd00dd3cccb91a0e55844532d102220f235ae0a427', '2026-12-01 11:55:28.015319+00', '20261106053011_inbound_email', NULL, NULL, '2026-12-01 11:55:28.010685+00', 1);
+INSERT INTO public._prisma_migrations VALUES ('2b578525-4b39-4a32-9233-f1796af4db3d', 'fa8744cee8124c093c830d879de39870931f2e5fca34b263ba5a00e52796ee5b', '2026-12-01 11:55:28.020772+00', '20261109094455_org_units', NULL, NULL, '2026-12-01 11:55:28.015646+00', 1);
+INSERT INTO public._prisma_migrations VALUES ('52c8d8e1-a84f-4063-bc08-073b51930029', '3988e535b49fec62544fc4e265c9ca8a94061fbcd892f18f1b7971ea53161075', '2026-12-01 11:55:28.023142+00', '20261109100343_sector_tree', NULL, NULL, '2026-12-01 11:55:28.021242+00', 1);
+INSERT INTO public._prisma_migrations VALUES ('eb0a4cf2-8b58-4c5e-9bbf-d3931d6b9ce4', 'ff9ba4a610709ceb62608db675e5dc545cc7e0bff30fa099aff0141be48c1260', '2026-12-01 11:55:28.024699+00', '20261110080000_email_outlook_link', NULL, NULL, '2026-12-01 11:55:28.023436+00', 1);
+INSERT INTO public._prisma_migrations VALUES ('d2412dee-7f95-4a80-afac-86a16f132c25', '02132717dd480fe48c5400f6c9ed972d4d1dd8ad576bd3b67b723793193d102b', '2026-12-01 11:55:28.027154+00', '20261111060000_team_assignment', NULL, NULL, '2026-12-01 11:55:28.025115+00', 1);
+INSERT INTO public._prisma_migrations VALUES ('5f05d9d5-1314-4687-82c0-d58c9ddbe043', '7c21c04b98d9f97e6526c9367500d1c6e383bfa10b051869de7d23e9c20f5389', '2026-12-01 11:55:28.032055+00', '20261124060000_email_reading', NULL, NULL, '2026-12-01 11:55:28.027538+00', 1);
+INSERT INTO public._prisma_migrations VALUES ('9cb6b652-1729-4b1b-b192-8a1d3d176648', 'c8db814c784aa772de5e47502c808c15a293c7504c8ffbafe41bdc64b0d466a2', '2026-12-01 11:55:28.035813+00', '20261126060000_department_targets', NULL, NULL, '2026-12-01 11:55:28.032364+00', 1);
+INSERT INTO public._prisma_migrations VALUES ('003c9167-96f0-4977-959e-6d4b743bf5ac', '04a15c2b99cebf1816f7edb208b5f226ca65e379690b182291a91940630ca378', '2026-12-01 11:55:28.040772+00', '20261126080000_chat_history', NULL, NULL, '2026-12-01 11:55:28.036112+00', 1);
+INSERT INTO public._prisma_migrations VALUES ('c23b9143-d487-4b4e-9601-1a551b4ee4c8', '15da7fe968572b3a85b444a1bc811180584d9a9c6634e4f6be1ba2e992d87e5f', '2026-12-01 11:55:28.043453+00', '20261126100000_chat_owner', NULL, NULL, '2026-12-01 11:55:28.041143+00', 1);
+INSERT INTO public._prisma_migrations VALUES ('740764e3-c461-4946-8c4d-548725efb20b', '50d86b1a732dd37fbb5b7a34a611677c252ed8f63603658d1a666a7f9f5b9fe2', '2026-12-01 11:55:28.045079+00', '20261126120000_chat_feedback', NULL, NULL, '2026-12-01 11:55:28.043742+00', 1);
 
 
 --
@@ -2355,7 +2355,7 @@ DECLARE
   x jsonb := payload->'extraction';
   intent text := CASE WHEN jsonb_typeof(x) = 'object' THEN x->>'intent' END;
   conf numeric := CASE WHEN jsonb_typeof(x->'confidence') = 'number' THEN (x->>'confidence')::numeric ELSE 0 END;
-  v_email_id int; v_old "InboundEmail"%ROWTYPE; v_ref text; v_result jsonb; v_files text;
+  v_email_id int; v_old "InboundEmail"%ROWTYPE; v_ref text; v_result jsonb; v_files text; v_reread boolean := false;
   v_read jsonb := CASE WHEN jsonb_typeof(em->'readCheck') = 'object' THEN em->'readCheck' || jsonb_build_object('hold', COALESCE(payload->'holdIncompleteReads', 'true'::jsonb)) END;
   v_atts jsonb := (SELECT jsonb_agg(jsonb_build_object('name', left(a->>'name', 500), 'contentType', COALESCE(left(a->>'contentType', 200), ''),
                                                'size', CASE WHEN jsonb_typeof(a->'size') = 'number' THEN (a->>'size')::bigint ELSE 0 END,
@@ -2366,18 +2366,24 @@ DECLARE
 BEGIN
   SELECT * INTO v_old FROM "InboundEmail" WHERE "messageId" = em->>'messageId';
   v_email_id := v_old.id;
-  IF FOUND AND payload->>'fullRead' = 'true' THEN
+  -- An email read before only in part (too long for maxInputChars) and marked unread again in Outlook is read again
+  -- the same way as a full PDF read: the email is kept and what was read and proposed is replaced.
+  v_reread := FOUND AND COALESCE(payload->>'fullRead', '') <> 'true' AND v_old."readCheck"->>'emailComplete' = 'false'
+              AND v_old.status NOT IN ('DISMISSED', 'IGNORED');
+  IF FOUND AND (payload->>'fullRead' = 'true' OR v_reread) THEN
     -- Full read of a long PDF: keep the email, replace what was read and what the model proposed.
     SELECT string_agg(a->>'name', '، ') INTO v_files FROM jsonb_array_elements(COALESCE(v_old.attachments, '[]'::jsonb)) a WHERE a->>'read' = 'PARTIAL';
     UPDATE "InboundEmail" SET "bodyText" = left(em->>'bodyText', 400000), attachments = v_atts, "attachmentText" = left(em->>'attachmentText', 400000),
       chain = CASE WHEN jsonb_typeof(em->'chain') = 'array' THEN em->'chain' END, "readCheck" = v_read,
       model = payload->>'model', extraction = COALESCE(x, extraction), confidence = CASE WHEN x IS NULL THEN confidence ELSE conf END, intent = COALESCE(x->>'intent', "InboundEmail".intent),
-      "pdfReview" = 'DONE', "pdfReviewAt" = now(),
+      "pdfReview" = CASE WHEN v_reread THEN "InboundEmail"."pdfReview" ELSE 'DONE' END, "pdfReviewAt" = CASE WHEN v_reread THEN "InboundEmail"."pdfReviewAt" ELSE now() END,
       reason = CASE WHEN x IS NULL THEN COALESCE(payload->>'error', 'لا توجد مخرجات من النموذج') ELSE reason END
     WHERE id = v_email_id;
     IF v_old."projectId" IS NOT NULL THEN
       INSERT INTO "ProjectEvent" ("projectId", kind, text, source, "emailId")
-      VALUES (v_old."projectId", 'ACTION', 'قُرئ المرفق كاملاً' || COALESCE(' («' || v_files || '»)', '') || CASE WHEN x IS NULL THEN '، لكن تعذّرت قراءة إجابة النموذج' ELSE '' END, 'AGENT', v_email_id);
+      VALUES (v_old."projectId", 'ACTION', CASE WHEN v_reread
+                THEN CASE WHEN v_read->>'emailComplete' = 'false' THEN 'أُعيدت قراءة الرسالة، وما زالت أطول من الحد المسموح به' ELSE 'أُعيدت قراءة الرسالة كاملة' END
+                ELSE 'قُرئ المرفق كاملاً' || COALESCE(' («' || v_files || '»)', '') END || CASE WHEN x IS NULL THEN '، لكن تعذّرت قراءة إجابة النموذج' ELSE '' END, 'AGENT', v_email_id);
     END IF;
     IF x IS NULL OR intent IS NULL OR intent = 'not_relevant' THEN RETURN jsonb_build_object('id', v_email_id, 'status', 'FULL_READ', 'applied', false); END IF;
     IF v_old.status = 'APPLIED' AND v_old."projectId" IS NOT NULL THEN
@@ -2388,7 +2394,7 @@ BEGIN
     ELSE
       v_result := jsonb_build_object('id', v_email_id, 'status', v_old.status::text);
     END IF;
-    RETURN v_result || jsonb_build_object('fullRead', true);
+    RETURN v_result || jsonb_build_object('fullRead', NOT v_reread, 'reread', v_reread);
   END IF;
   IF FOUND THEN
     -- An email whose model answer could not be read is tried again; anything else is kept as it is.
