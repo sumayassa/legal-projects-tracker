@@ -52,7 +52,9 @@ const chain = all.filter((x) => {
 }).map(({ eff, seq: _s, i: _i, ...x }, k) => ({ ...x, n: k + 1 }));
 const undated = chain.filter((x) => !x.date && x.sentRaw).map((x) => x.n);
 
-// The whole chain goes to the model. Attachments share what is left of the budget.
+// The whole chain goes to the model, without long paragraphs repeated from earlier messages (disclaimers, signatures,
+// the same letter quoted again). Attachments share what is left of the budget.
+const repeatedChars = dropRepeatedParagraphs(chain);
 let chainText = chainForModel(chain);
 const chainChars = chainText.length;
 if (chainChars > budget) {
@@ -100,5 +102,5 @@ return [{ json: {
   chain: chain.map(({ text, ...x }) => ({ ...x, chars: text.length, text })),
   files: files.map(({ text, letterhead, ...f }) => ({ ...f, chars: text.length, text })),
   signals,
-  readCheck: { emailComplete: issues.length === 0, issues, undated, messages: chain.length, chainChars, budget },
+  readCheck: { emailComplete: issues.length === 0, issues, undated, messages: chain.length, chainChars, budget, repeatedChars },
 } }];

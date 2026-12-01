@@ -134,6 +134,27 @@ function splitChain(body, top, order) {
 }
 const who = (list) => (list || []).map((p) => (p.name && p.address ? `${p.name} <${p.address}>` : p.name || p.address)).join('; ');
 /** The chain as the model reads it: each message with a numbered header the model refers to. */
+/** Long paragraphs already seen in an earlier message of the chain (legal disclaimers, signatures, the same letter quoted
+ *  again) are left out of the later messages, with a short marker, so a long chain fits what the model can read.
+ *  Paragraphs under minChars and anything in the first message are kept. Returns how many characters were saved. */
+function dropRepeatedParagraphs(msgs, minChars = 120) {
+  const seen = new Set();
+  let saved = 0;
+  for (const m of msgs) {
+    const paras = String(m.text || '').split(/\n\s*\n/);
+    const kept = [];
+    let dropped = 0;
+    for (const p of paras) {
+      const key = normAr(p).replace(/\s+/g, ' ').trim();
+      if (key.length >= minChars && seen.has(key)) { dropped++; saved += p.length; continue; }
+      if (key.length >= minChars) seen.add(key);
+      kept.push(p);
+    }
+    if (dropped) m.text = kept.join('\n\n') + `\n\n[${dropped === 1 ? 'فقرة مكررة' : dropped + ' فقرات مكررة'} من رسالة سابقة في السلسلة لم تُعَد هنا]`;
+  }
+  return saved;
+}
+
 function chainForModel(msgs) {
   return msgs.map((m) => [
     `=== Message ${m.n} of ${msgs.length}${m.n === 1 ? ' (oldest)' : ''}${m.n === msgs.length ? ' (newest, the email itself)' : ''} ===`,

@@ -113,4 +113,15 @@ test('inflate: every block type', () => {
     assert.ok(Buffer.from(L.inflateRaw(new Uint8Array(raw))).equals(want), f);
   }
 });
+test('chain: long paragraphs repeated from earlier messages are kept once', () => {
+  const disc = 'تنويه: هذه الرسالة وأي مرفقات بها سرية ومخصصة فقط للمرسل إليه. إذا وصلتك هذه الرسالة عن طريق الخطأ فيرجى إبلاغ المرسل وحذفها فوراً دون نسخها أو الإفصاح عنها لأي طرف.';
+  const msgs = [1, 2, 3].map((n) => ({ text: `نص الرسالة ${n}\n\n${disc}` }));
+  const saved = L.dropRepeatedParagraphs(msgs);
+  assert.ok(msgs[0].text.includes(disc));
+  assert.ok(!msgs[1].text.includes(disc) && !msgs[2].text.includes(disc));
+  assert.match(msgs[2].text, /نص الرسالة 3[\s\S]*فقرة مكررة/);
+  assert.equal(saved, disc.length * 2);
+  const short = [{ text: 'شكراً' }, { text: 'شكراً' }];
+  assert.equal(L.dropRepeatedParagraphs(short), 0);
+});
 console.log(`\n${passed} passed${process.exitCode ? ', some FAILED' : ''}`);
