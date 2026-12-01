@@ -196,6 +196,10 @@ test('Not read in full: too long goes to review at once and is read again in ful
   assert.strictEqual(again.result.readAgain, false, 'read in full: marked as read');
   assert.strictEqual(psql(`SELECT count(*) FROM "InboundEmail" WHERE "messageId" = ${q(msg.id)}`), '1');
   assert.strictEqual(psql(`SELECT "readCheck"->>'emailComplete' FROM "InboundEmail" WHERE "messageId" = ${q(msg.id)}`), 'true');
+  // The same email under a new Outlook id (moved back into the folder) replaces a held, not fully read copy.
+  try { cfg.maxInputChars = 20000; await ingest({ ...msg, id: msg.id + '-old' }, answer); } finally { cfg.maxInputChars = was; }
+  await ingest({ ...msg, id: msg.id + '-new' }, answer);
+  assert.strictEqual(psql(`SELECT status FROM "InboundEmail" WHERE "messageId" = ${q(msg.id + '-old')}`), 'DISMISSED');
   // Read in full now: a third run of the same email is a duplicate again.
   assert.strictEqual((await ingest(msg, answer)).result.duplicate, true);
   // A reason that can pass (model skipped the end code) is retried up to readAgainTries reads, then stays held.

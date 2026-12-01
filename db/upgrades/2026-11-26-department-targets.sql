@@ -578,6 +578,12 @@ BEGIN
       RETURN jsonb_build_object('duplicate', true, 'id', v_email_id);
     END IF;
   END IF;
+  -- The same email under a new Outlook id (moved or copied back into the folder): a copy saved earlier that was not
+  -- read in full and is still waiting for review is replaced by this one, so its warning does not stay on the project.
+  UPDATE "InboundEmail" SET status = 'DISMISSED', reason = 'حلّت محلها نسخة أحدث من الرسالة نفسها قُرئت من جديد'
+   WHERE "messageId" <> em->>'messageId' AND "fromAddress" = COALESCE(em->>'from', '') AND subject = COALESCE(em->>'subject', '')
+     AND "receivedAt" = (em->>'receivedAt')::timestamptz AND "readCheck"->>'emailComplete' = 'false'
+     AND status IN ('PENDING_REVIEW', 'FAILED') AND "reviewedAt" IS NULL;
 
   INSERT INTO "InboundEmail" ("messageId", "fromAddress", subject, "receivedAt", "bodyText", "webLink", attachments, recipients, model, extraction, confidence, intent, status, reason,
                               chain, "readCheck", "attachmentText", "pdfReview")

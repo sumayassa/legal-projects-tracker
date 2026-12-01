@@ -1282,24 +1282,24 @@ INSERT INTO public."Status" VALUES (8, 'FINISHED', 'انتهى', 'CLOSED', 8);
 -- Data for Name: User; Type: TABLE DATA; Schema: public; Owner: -
 --
 
-INSERT INTO public."User" VALUES (1, NULL, 'agent@system.local', 'المساعد الذكي', 'ASSISTANT', true, '2026-12-01 12:38:05.816');
+INSERT INTO public."User" VALUES (1, NULL, 'agent@system.local', 'المساعد الذكي', 'ASSISTANT', true, '2026-12-01 13:39:05.937');
 
 
 --
 -- Data for Name: _prisma_migrations; Type: TABLE DATA; Schema: public; Owner: -
 --
 
-INSERT INTO public._prisma_migrations VALUES ('a431dd60-ff15-4a84-b507-8651b00035f4', 'efe475cfd673b24c69c372f6ccaea4ff334cbee95d11583eef807117b56381cc', '2026-12-01 12:38:05.143452+00', '20261105095210_init', NULL, NULL, '2026-12-01 12:38:05.100721+00', 1);
-INSERT INTO public._prisma_migrations VALUES ('566e792a-ed3b-4eee-9f49-23cf9b0d85be', 'e4406aa0fa3f7b5003327dfd00dd3cccb91a0e55844532d102220f235ae0a427', '2026-12-01 12:38:05.149757+00', '20261106053011_inbound_email', NULL, NULL, '2026-12-01 12:38:05.14405+00', 1);
-INSERT INTO public._prisma_migrations VALUES ('25f81978-1267-418a-a106-1bc36cf49dd8', 'fa8744cee8124c093c830d879de39870931f2e5fca34b263ba5a00e52796ee5b', '2026-12-01 12:38:05.155986+00', '20261109094455_org_units', NULL, NULL, '2026-12-01 12:38:05.150097+00', 1);
-INSERT INTO public._prisma_migrations VALUES ('51052dc6-2284-4f07-8ba1-93262e2a0f0c', '3988e535b49fec62544fc4e265c9ca8a94061fbcd892f18f1b7971ea53161075', '2026-12-01 12:38:05.158634+00', '20261109100343_sector_tree', NULL, NULL, '2026-12-01 12:38:05.156467+00', 1);
-INSERT INTO public._prisma_migrations VALUES ('b9f4ddab-82bd-4fe4-a106-0785b5890295', 'ff9ba4a610709ceb62608db675e5dc545cc7e0bff30fa099aff0141be48c1260', '2026-12-01 12:38:05.161594+00', '20261110080000_email_outlook_link', NULL, NULL, '2026-12-01 12:38:05.159075+00', 1);
-INSERT INTO public._prisma_migrations VALUES ('faccee31-413b-46cc-98b1-bf9ac539179f', '02132717dd480fe48c5400f6c9ed972d4d1dd8ad576bd3b67b723793193d102b', '2026-12-01 12:38:05.165679+00', '20261111060000_team_assignment', NULL, NULL, '2026-12-01 12:38:05.162267+00', 1);
-INSERT INTO public._prisma_migrations VALUES ('812a8130-358d-4aef-88d8-4a2c4d65f89b', '7c21c04b98d9f97e6526c9367500d1c6e383bfa10b051869de7d23e9c20f5389', '2026-12-01 12:38:05.173252+00', '20261124060000_email_reading', NULL, NULL, '2026-12-01 12:38:05.166351+00', 1);
-INSERT INTO public._prisma_migrations VALUES ('bb75af37-0d18-490b-bede-6746228eaabd', 'c8db814c784aa772de5e47502c808c15a293c7504c8ffbafe41bdc64b0d466a2', '2026-12-01 12:38:05.178743+00', '20261126060000_department_targets', NULL, NULL, '2026-12-01 12:38:05.174061+00', 1);
-INSERT INTO public._prisma_migrations VALUES ('3fbc6b45-1480-41c9-8477-b5ccaf85fa81', '04a15c2b99cebf1816f7edb208b5f226ca65e379690b182291a91940630ca378', '2026-12-01 12:38:05.185489+00', '20261126080000_chat_history', NULL, NULL, '2026-12-01 12:38:05.179368+00', 1);
-INSERT INTO public._prisma_migrations VALUES ('7bc582bc-0071-4572-b184-864e6c6e31c2', '15da7fe968572b3a85b444a1bc811180584d9a9c6634e4f6be1ba2e992d87e5f', '2026-12-01 12:38:05.188902+00', '20261126100000_chat_owner', NULL, NULL, '2026-12-01 12:38:05.185946+00', 1);
-INSERT INTO public._prisma_migrations VALUES ('79f52d09-e0d5-4d4d-b6cd-2b670903d971', '50d86b1a732dd37fbb5b7a34a611677c252ed8f63603658d1a666a7f9f5b9fe2', '2026-12-01 12:38:05.190806+00', '20261126120000_chat_feedback', NULL, NULL, '2026-12-01 12:38:05.189401+00', 1);
+INSERT INTO public._prisma_migrations VALUES ('1768961c-5598-489c-a01f-034e6a255b5a', 'efe475cfd673b24c69c372f6ccaea4ff334cbee95d11583eef807117b56381cc', '2026-12-01 13:39:05.146885+00', '20261105095210_init', NULL, NULL, '2026-12-01 13:39:05.108474+00', 1);
+INSERT INTO public._prisma_migrations VALUES ('494fa6ad-c46f-4ae3-94d0-4cb7994cb37c', 'e4406aa0fa3f7b5003327dfd00dd3cccb91a0e55844532d102220f235ae0a427', '2026-12-01 13:39:05.153497+00', '20261106053011_inbound_email', NULL, NULL, '2026-12-01 13:39:05.14737+00', 1);
+INSERT INTO public._prisma_migrations VALUES ('ba9ae4e1-3633-4be9-9c4f-8fe01b2a1b42', 'fa8744cee8124c093c830d879de39870931f2e5fca34b263ba5a00e52796ee5b', '2026-12-01 13:39:05.159583+00', '20261109094455_org_units', NULL, NULL, '2026-12-01 13:39:05.153912+00', 1);
+INSERT INTO public._prisma_migrations VALUES ('905495cf-04de-47ec-afa4-47a9198046b5', '3988e535b49fec62544fc4e265c9ca8a94061fbcd892f18f1b7971ea53161075', '2026-12-01 13:39:05.162041+00', '20261109100343_sector_tree', NULL, NULL, '2026-12-01 13:39:05.159998+00', 1);
+INSERT INTO public._prisma_migrations VALUES ('bc17af44-afd9-4f57-80c7-e1f3dbb4f025', 'ff9ba4a610709ceb62608db675e5dc545cc7e0bff30fa099aff0141be48c1260', '2026-12-01 13:39:05.163948+00', '20261110080000_email_outlook_link', NULL, NULL, '2026-12-01 13:39:05.162375+00', 1);
+INSERT INTO public._prisma_migrations VALUES ('b960e374-1f7b-490e-b405-ecfcd0a4334c', '02132717dd480fe48c5400f6c9ed972d4d1dd8ad576bd3b67b723793193d102b', '2026-12-01 13:39:05.166749+00', '20261111060000_team_assignment', NULL, NULL, '2026-12-01 13:39:05.164291+00', 1);
+INSERT INTO public._prisma_migrations VALUES ('78dbe9d7-6fbd-43ef-935c-71a52ca0ea9f', '7c21c04b98d9f97e6526c9367500d1c6e383bfa10b051869de7d23e9c20f5389', '2026-12-01 13:39:05.173702+00', '20261124060000_email_reading', NULL, NULL, '2026-12-01 13:39:05.167178+00', 1);
+INSERT INTO public._prisma_migrations VALUES ('85fb5629-8028-486e-ab55-b61b149aed7c', 'c8db814c784aa772de5e47502c808c15a293c7504c8ffbafe41bdc64b0d466a2', '2026-12-01 13:39:05.178985+00', '20261126060000_department_targets', NULL, NULL, '2026-12-01 13:39:05.174127+00', 1);
+INSERT INTO public._prisma_migrations VALUES ('0002630f-5dcb-456a-9195-73650f85f398', '04a15c2b99cebf1816f7edb208b5f226ca65e379690b182291a91940630ca378', '2026-12-01 13:39:05.187284+00', '20261126080000_chat_history', NULL, NULL, '2026-12-01 13:39:05.179383+00', 1);
+INSERT INTO public._prisma_migrations VALUES ('85307f9d-613a-43f0-919a-50a65f499fe0', '15da7fe968572b3a85b444a1bc811180584d9a9c6634e4f6be1ba2e992d87e5f', '2026-12-01 13:39:05.197427+00', '20261126100000_chat_owner', NULL, NULL, '2026-12-01 13:39:05.187672+00', 1);
+INSERT INTO public._prisma_migrations VALUES ('a4285678-4715-4fff-85c9-a4c5b991a87e', '50d86b1a732dd37fbb5b7a34a611677c252ed8f63603658d1a666a7f9f5b9fe2', '2026-12-01 13:39:05.199558+00', '20261126120000_chat_feedback', NULL, NULL, '2026-12-01 13:39:05.197803+00', 1);
 
 
 --
@@ -2407,6 +2407,12 @@ BEGIN
       RETURN jsonb_build_object('duplicate', true, 'id', v_email_id);
     END IF;
   END IF;
+  -- The same email under a new Outlook id (moved or copied back into the folder): a copy saved earlier that was not
+  -- read in full and is still waiting for review is replaced by this one, so its warning does not stay on the project.
+  UPDATE "InboundEmail" SET status = 'DISMISSED', reason = 'حلّت محلها نسخة أحدث من الرسالة نفسها قُرئت من جديد'
+   WHERE "messageId" <> em->>'messageId' AND "fromAddress" = COALESCE(em->>'from', '') AND subject = COALESCE(em->>'subject', '')
+     AND "receivedAt" = (em->>'receivedAt')::timestamptz AND "readCheck"->>'emailComplete' = 'false'
+     AND status IN ('PENDING_REVIEW', 'FAILED') AND "reviewedAt" IS NULL;
 
   INSERT INTO "InboundEmail" ("messageId", "fromAddress", subject, "receivedAt", "bodyText", "webLink", attachments, recipients, model, extraction, confidence, intent, status, reason,
                               chain, "readCheck", "attachmentText", "pdfReview")
