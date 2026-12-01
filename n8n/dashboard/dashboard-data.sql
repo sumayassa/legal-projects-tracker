@@ -61,10 +61,10 @@ SELECT jsonb_build_object(
       'classification', (SELECT ev.data FROM "ProjectEvent" ev WHERE ev."projectId" = p.id AND ev.kind IN ('CREATED', 'FIELD_EDITED')
                           AND jsonb_typeof(ev.data) = 'object' AND (ev.data->>'typeReason' IS NOT NULL OR ev.data->>'natureReason' IS NOT NULL) ORDER BY ev.id DESC LIMIT 1),
       -- Emails of this project that were not read to their end (an error), and long PDFs read in part (a separate notice).
-      'readIssues', COALESCE((SELECT jsonb_agg(jsonb_build_object('emailId', e.id, 'subject', e.subject, 'receivedAt', e."receivedAt", 'status', e.status,
+      'readIssues', COALESCE((SELECT jsonb_agg(jsonb_build_object('emailId', e.id, 'subject', tracker_readable_subject(e.subject, e.chain, e.extraction), 'receivedAt', e."receivedAt", 'status', e.status,
                                    'issues', e."readCheck"->'issues') ORDER BY e."receivedAt" DESC)
                               FROM "InboundEmail" e WHERE e."projectId" = p.id AND e."readCheck"->>'emailComplete' = 'false' AND e.status NOT IN ('DISMISSED', 'IGNORED')), '[]'::jsonb),
-      'pdf', COALESCE((SELECT jsonb_agg(jsonb_build_object('emailId', e.id, 'subject', e.subject, 'state', e."pdfReview", 'at', e."pdfReviewAt", 'by', e."pdfReviewBy",
+      'pdf', COALESCE((SELECT jsonb_agg(jsonb_build_object('emailId', e.id, 'subject', tracker_readable_subject(e.subject, e.chain, e.extraction), 'state', e."pdfReview", 'at', e."pdfReviewAt", 'by', e."pdfReviewBy",
                             'files', (SELECT jsonb_agg(jsonb_build_object('name', a->>'name', 'pages', a->'pages', 'pagesRead', a->'pagesRead'))
                                       FROM jsonb_array_elements(e.attachments) a
                                       WHERE a->>'read' = 'PARTIAL' OR (e."pdfReview" = 'DONE' AND a->>'read' = 'FULL' AND COALESCE(NULLIF(a->>'pages', '')::int, 0) > 2))) ORDER BY e."receivedAt" DESC)
@@ -79,7 +79,7 @@ SELECT jsonb_build_object(
   'emails', COALESCE((
     SELECT jsonb_agg(jsonb_build_object(
       'receivedAt', e."receivedAt", 'from', e."fromAddress",
-      'subject', CASE WHEN e.extraction->'confidentialHint' = 'true'::jsonb THEN 'رسالة قد تكون سرية' ELSE e.subject END,
+      'subject', CASE WHEN e.extraction->'confidentialHint' = 'true'::jsonb THEN 'رسالة قد تكون سرية' ELSE tracker_readable_subject(e.subject, e.chain, e.extraction) END,
       'status', e.status::text, 'intent', e.intent, 'confidence', e.confidence, 'reason', e.reason, 'ref', pp.ref,
       'webLink', CASE WHEN e.extraction->'confidentialHint' = 'true'::jsonb THEN NULL ELSE e."webLink" END,
       'attachments', CASE WHEN e.extraction->'confidentialHint' = 'true'::jsonb THEN NULL ELSE e.attachments END
@@ -95,7 +95,7 @@ SELECT jsonb_build_object(
       'departmentCode', CASE WHEN hint THEN NULL ELSE e.extraction->'project'->>'departmentCode' END,
       'statusCode', CASE WHEN hint THEN NULL ELSE e.extraction->'update'->>'statusCode' END,
       'hidden', hint,
-      'subject', CASE WHEN hint THEN 'رسالة قد تكون سرية' ELSE e.subject END,
+      'subject', CASE WHEN hint THEN 'رسالة قد تكون سرية' ELSE tracker_readable_subject(e.subject, e.chain, e.extraction) END,
       'title', CASE WHEN hint THEN NULL ELSE e.extraction->'project'->>'title' END,
       'type', CASE WHEN hint THEN NULL ELSE COALESCE(t."nameAr", e.extraction->'project'->>'typeCode') END,
       'nature', CASE WHEN hint THEN NULL ELSE e.extraction->'project'->>'nature' END,

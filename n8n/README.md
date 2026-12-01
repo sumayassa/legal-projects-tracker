@@ -153,3 +153,10 @@ The project page's header has «تعديل المشروع» (opens a side panel 
 - The reference number stays when the type changes. A new department or request kind changes the response-time target; a new first date also moves the start of the first round.
 - The backend has the same: `PATCH /api/projects/:ref` now also takes `typeCode` and `firstReceivedAt`, and `/api/agent-quality` reports `projectEdits` (how many corrections, on how many projects, by field) for the agent quality tracker.
 - Needs `upgrade-2026-11-26-department-targets.workflow.json` run again (safe to repeat) for the new database function, then the new `dashboard.workflow.json`.
+
+## Subjects and file names that arrive as «????» (1 Dec 2026)
+
+Some mail clients send Arabic subjects and attachment names in an old encoding, and the letters arrive as «?». The body is not affected.
+- The dashboard shows a readable subject instead (`tracker_readable_subject`): the newest readable «Subject:» line in the email's chain, else the title the model read from the email.
+- A new project never gets a «????» title: it takes the same readable subject. Running the 26 Nov upgrade again renames projects saved earlier with such a title, from the email that created them, and logs the change.
+- On the project page, a file sent again in replies or forwards is listed once, with its most readable name (or «لم يصل اسمه مقروءاً في البريد» when no copy has one).

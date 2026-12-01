@@ -84,6 +84,21 @@ sql.append("""DO $$ BEGIN
 END $$;
 """)
 sql.append((ROOT / "db/n8n-direct-functions.sql").read_text(encoding="utf-8"))
+sql.append("""
+-- 1 Dec 2026: projects whose title came out as «????» (letters lost in the email's subject) get a readable one from the
+-- email that created them: the newest readable subject in its chain, else the model's title. Logged on the project.
+WITH fix AS (
+  SELECT p.id, p.title AS old, tracker_readable_subject(e.subject, e.chain, e.extraction) AS new
+  FROM "Project" p JOIN "ProjectEvent" c ON c."projectId" = p.id AND c.kind = 'CREATED' JOIN "InboundEmail" e ON e.id = c."emailId"
+  WHERE tracker_unreadable(p.title)
+), upd AS (
+  UPDATE "Project" p SET title = regexp_replace(fix.new, '^\\s*((fwd?|re)\\s*:\\s*)+', '', 'i'), "updatedAt" = now()
+  FROM fix WHERE p.id = fix.id AND NOT tracker_unreadable(fix.new) RETURNING p.id, fix.old, p.title
+)
+INSERT INTO "ProjectEvent" ("projectId", kind, text, data, source)
+SELECT id, 'FIELD_EDITED', format('أُصلح عنوان المشروع لأن حروفه لم تصل مقروءة في البريد: «%s» ← «%s»', old, title),
+       jsonb_build_object('fields', jsonb_build_array('title'), 'repair', 'unreadableTitle'), 'AGENT' FROM upd;
+""")
 text = "\n".join(sql)
 (ROOT / "db/upgrades/2026-11-26-department-targets.sql").write_text(text, encoding="utf-8")
 

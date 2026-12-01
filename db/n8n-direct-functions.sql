@@ -5,6 +5,23 @@
 --   DROP FUNCTION tracker_review_email(int, text, jsonb, boolean, text); DROP FUNCTION tracker_ingest_email(jsonb, numeric);
 --   DROP FUNCTION tracker_apply_extraction(int, jsonb, numeric, boolean, boolean, text); DROP FUNCTION tracker_agent_context();
 
+-- Text whose letters were lost on the way (some mail clients send Arabic subjects and file names as «????»):
+-- at least a third of its characters, after «FW:» / «RE:», are question marks.
+CREATE OR REPLACE FUNCTION tracker_unreadable(t text) RETURNS boolean LANGUAGE sql IMMUTABLE AS $$
+  SELECT q > 0 AND q * 3 >= GREATEST(n, 1)
+  FROM (SELECT length(regexp_replace(b, '[^?]', '', 'g')) AS q, length(regexp_replace(b, '\s', '', 'g')) AS n
+        FROM (SELECT regexp_replace(COALESCE(t, ''), '^\s*((fwd?|re|aw|wg|رد|إعادة توجيه)\s*[:：]\s*)+', '', 'i') AS b) x) y
+$$;
+-- A subject people can read: the email's own; else the newest readable subject in its chain (the forwarded messages'
+-- «Subject:» lines usually kept their letters); else the title the model read from the email; else the subject as it came.
+CREATE OR REPLACE FUNCTION tracker_readable_subject(p_subject text, p_chain jsonb, p_extraction jsonb) RETURNS text LANGUAGE sql IMMUTABLE AS $$
+  SELECT CASE WHEN NOT tracker_unreadable(p_subject) THEN p_subject ELSE COALESCE(
+    (SELECT btrim(c->>'subject') FROM jsonb_array_elements(CASE WHEN jsonb_typeof(p_chain) = 'array' THEN p_chain ELSE '[]'::jsonb END) WITH ORDINALITY x(c, i)
+      WHERE NULLIF(btrim(c->>'subject'), '') IS NOT NULL AND NOT tracker_unreadable(c->>'subject') ORDER BY i DESC LIMIT 1),
+    CASE WHEN NOT tracker_unreadable(p_extraction->'project'->>'title') THEN NULLIF(btrim(p_extraction->'project'->>'title'), '') END,
+    p_subject) END
+$$;
+
 -- Lists the model needs to classify and match an email, the wording rules and the known mailboxes.
 CREATE OR REPLACE FUNCTION tracker_agent_context() RETURNS jsonb LANGUAGE sql STABLE AS $$
   SELECT jsonb_build_object(
@@ -226,7 +243,7 @@ BEGIN
       ON CONFLICT (prefix, year) DO UPDATE SET last = "RefCounter".last + 1 RETURNING last INTO v_n;
     v_ref := format('%s-%s-%s', v_type."refPrefix", extract(year FROM v_first)::int, lpad(v_n::text, 4, '0'));
     INSERT INTO "Project" (ref, title, "typeId", "statusId", "entityId", "channelId", "orgUnitId", nature, "firstReceivedAt", "lastAction", confidential, "updatedAt")
-    VALUES (v_ref, btrim(pr->>'title'), v_type.id, COALESCE(v_status_id, (SELECT id FROM "Status" WHERE code = 'UNDER_STUDY')),
+    VALUES (v_ref, CASE WHEN tracker_unreadable(pr->>'title') THEN tracker_readable_subject(v_email.subject, v_email.chain, NULL) ELSE btrim(pr->>'title') END, v_type.id, COALESCE(v_status_id, (SELECT id FROM "Status" WHERE code = 'UNDER_STUDY')),
             v_entity, v_channel, v_unit.id, CASE WHEN pr->>'nature' IN ('LEGISLATIVE', 'NON_LEGISLATIVE') THEN (pr->>'nature')::"Nature" END,
             v_first, NULLIF(up->>'action', ''), p_review AND p_confidential, now())
     RETURNING * INTO v_project;

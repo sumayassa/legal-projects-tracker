@@ -281,6 +281,26 @@ test('Project page «تعديل البيانات»: wrong type, request kind, en
   assert.match(save('details', { ...form, firstReceivedAt: '2026-11-12' }).error, /بعد تاريخ الرد على الجولة الأولى/);
 });
 
+test('Subjects that arrive as «????»: the dashboard shows the readable subject from the chain, and a new project gets a readable title', async () => {
+  const body = 'للاطلاع.\n\nFrom: Finance <legal@dof.gov.ae>\nSent: 5/11/2026 09:00\nTo: Legal Operations <LegalOperations@ECOUNCIL.AE>\nSubject: مشروع قرار بشأن الرسوم الجمركية\n\nنرفق مشروع القرار لدراسته.';
+  const { result } = await ingest(email({ subject: 'FW: ????? ??? ???? ?????? ????????', body }),
+    model({ messages: roles('INTERNAL', 'REQUEST'), project: { title: '????? ??? ???? ??????', typeCode: 'LAWS', nature: 'LEGISLATIVE' } }));
+  assert.strictEqual(result.status, 'APPLIED', JSON.stringify(result));
+  assert.strictEqual(project(result.projectRef).title, 'مشروع قرار بشأن الرسوم الجمركية');
+  const dash = one(fs.readFileSync(path.join(ROOT, 'n8n', 'dashboard', 'dashboard-data.sql'), 'utf8').replace(/;\s*$/, ''));
+  assert.strictEqual(dash.emails.find((e) => e.ref === result.projectRef).subject, 'مشروع قرار بشأن الرسوم الجمركية');
+  assert.strictEqual(one(`SELECT to_jsonb(tracker_unreadable('FW: مشروع قرار؟ (60)?'))`), false);
+  // Projects saved earlier with a «????» title are renamed by the upgrade, and the change is logged.
+  psql(`UPDATE "Project" SET title = '????? ??? ????' WHERE ref = ${q(result.projectRef)}`);
+  const up = fs.readFileSync(path.join(ROOT, 'db', 'upgrades', '2026-11-26-department-targets.sql'), 'utf8');
+  const fix = path.join(require('os').tmpdir(), 'e2e-title-fix.sql');
+  fs.writeFileSync(fix, up.slice(up.indexOf('-- 1 Dec 2026: projects whose title')));
+  psqlFile(fix);
+  const p = project(result.projectRef);
+  assert.strictEqual(p.title, 'مشروع قرار بشأن الرسوم الجمركية');
+  assert.match(p.events[p.events.length - 1], /^FIELD_EDITED: أُصلح عنوان المشروع/);
+});
+
 test('Dashboard chat: saved conversations, automatic title, rename, 30-day retention', async () => {
   // «Chat record» turns the assistant's answer into a saved turn, taking the title line off the answer.
   const code = fs.readFileSync(path.join(ROOT, 'n8n', 'dashboard', 'chat-record.js'), 'utf8');
