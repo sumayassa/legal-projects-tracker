@@ -521,7 +521,7 @@
           "conditions": [
             {
               "id": "684e1c51-aecd-5f5f-8968-33366f814141",
-              "leftValue": "={{ $('Prepare record').item.json.retryLater }}",
+              "leftValue": "={{ $('Prepare record').item.json.retryLater || !!($json.result || {}).readAgain }}",
               "rightValue": "",
               "operator": {
                 "type": "boolean",

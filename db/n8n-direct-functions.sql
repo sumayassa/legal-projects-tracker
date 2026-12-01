@@ -311,7 +311,7 @@ $$;
 -- Records one email (once per message id) and applies the model's extraction when it is confident, complete
 -- and fully read; otherwise leaves it PENDING_REVIEW with the reasons. payload.fullRead = true is the same email
 -- read again with its long PDF in full (asked for from the dashboard): the row is updated and applied again.
-CREATE OR REPLACE FUNCTION tracker_ingest_email(payload jsonb, auto_apply numeric DEFAULT 0.85) RETURNS jsonb
+CREATE OR REPLACE FUNCTION tracker_ingest_email_core(payload jsonb, auto_apply numeric DEFAULT 0.85) RETURNS jsonb
 LANGUAGE plpgsql AS $$
 DECLARE
   em jsonb := payload->'email';
@@ -319,7 +319,7 @@ DECLARE
   intent text := CASE WHEN jsonb_typeof(x) = 'object' THEN x->>'intent' END;
   conf numeric := CASE WHEN jsonb_typeof(x->'confidence') = 'number' THEN (x->>'confidence')::numeric ELSE 0 END;
   v_email_id int; v_old "InboundEmail"%ROWTYPE; v_ref text; v_result jsonb; v_files text; v_reread boolean := false;
-  v_read jsonb := CASE WHEN jsonb_typeof(em->'readCheck') = 'object' THEN em->'readCheck' || jsonb_build_object('hold', COALESCE(payload->'holdIncompleteReads', 'true'::jsonb)) END;
+  v_read jsonb := CASE WHEN jsonb_typeof(em->'readCheck') = 'object' THEN em->'readCheck' || jsonb_build_object('hold', COALESCE(payload->'holdIncompleteReads', 'true'::jsonb), 'attempts', 1) END;
   v_atts jsonb := (SELECT jsonb_agg(jsonb_build_object('name', left(a->>'name', 500), 'contentType', COALESCE(left(a->>'contentType', 200), ''),
                                                'size', CASE WHEN jsonb_typeof(a->'size') = 'number' THEN (a->>'size')::bigint ELSE 0 END,
                                                'read', a->>'read', 'pages', a->'pages', 'pagesRead', a->'pagesRead', 'chars', a->'chars', 'note', NULLIF(a->>'note', '')))
@@ -333,6 +333,9 @@ BEGIN
   -- the same way as a full PDF read: the email is kept and what was read and proposed is replaced.
   v_reread := FOUND AND COALESCE(payload->>'fullRead', '') <> 'true' AND v_old."readCheck"->>'emailComplete' = 'false'
               AND v_old.status NOT IN ('DISMISSED', 'IGNORED');
+  IF v_reread AND v_read IS NOT NULL THEN
+    v_read := v_read || jsonb_build_object('attempts', COALESCE((v_old."readCheck"->>'attempts')::int, 1) + 1);
+  END IF;
   IF FOUND AND (payload->>'fullRead' = 'true' OR v_reread) THEN
     -- Full read of a long PDF: keep the email, replace what was read and what the model proposed.
     SELECT string_agg(a->>'name', '، ') INTO v_files FROM jsonb_array_elements(COALESCE(v_old.attachments, '[]'::jsonb)) a WHERE a->>'read' = 'PARTIAL';
@@ -396,6 +399,18 @@ BEGIN
   END IF;
 
   RETURN tracker_apply_extraction(v_email_id, x, auto_apply, false);
+END;
+$$;
+
+-- Saves one email (tracker_ingest_email_core) and says whether to leave it unread in Outlook so the next run reads it
+-- again: an email not read in full is tried up to 3 times (raising maxInputChars in between helps), then stays held.
+CREATE OR REPLACE FUNCTION tracker_ingest_email(payload jsonb, auto_apply numeric DEFAULT 0.85) RETURNS jsonb
+LANGUAGE plpgsql AS $$
+DECLARE r jsonb := tracker_ingest_email_core(payload, auto_apply); e "InboundEmail"%ROWTYPE;
+BEGIN
+  SELECT * INTO e FROM "InboundEmail" WHERE "messageId" = payload->'email'->>'messageId';
+  RETURN r || jsonb_build_object('readAgain', FOUND AND e."readCheck"->>'emailComplete' = 'false'
+    AND COALESCE((e."readCheck"->>'attempts')::int, 1) < 3 AND e.status NOT IN ('DISMISSED', 'IGNORED') AND e."reviewedAt" IS NULL);
 END;
 $$;
 

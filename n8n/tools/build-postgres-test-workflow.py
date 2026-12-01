@@ -130,10 +130,10 @@ nodes = [
     code("Prepare record", [3000, 420], node_js("prepare-record.js")),
     pg("Save to tracker database", [3200, 420], "SELECT tracker_ingest_email($1::jsonb, $2::numeric) AS result;",
        "={{ [$json.payload, $json.threshold] }}"),
-    # A model that could not be reached: the email stays unread for the next run (it was saved as failed, which the
-    # next run replaces), and the loop goes on with the other emails.
+    # A model that could not be reached, or an email not read in full (up to 3 tries): the email stays unread for the
+    # next run (which replaces what was saved), and the loop goes on with the other emails.
     {"parameters": {"conditions": {"options": {"caseSensitive": True, "leftValue": "", "typeValidation": "loose"},
-                                   "conditions": [{"id": nid("cond-retry"), "leftValue": "={{ $('Prepare record').item.json.retryLater }}", "rightValue": "",
+                                   "conditions": [{"id": nid("cond-retry"), "leftValue": "={{ $('Prepare record').item.json.retryLater || !!($json.result || {}).readAgain }}", "rightValue": "",
                                                    "operator": {"type": "boolean", "operation": "true", "singleValue": True}}],
                                    "combinator": "and"}, "options": {}},
      "id": nid("Try again next run?"), "name": "Try again next run?", "type": "n8n-nodes-base.if", "typeVersion": 2.2, "position": [3300, 420]},
