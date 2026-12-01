@@ -44,11 +44,16 @@ config_values = [
     ("llmModel", "deepseek-ai/DeepSeek-V4.1-Flash"),
     ("autoApplyConfidence", "0.85"),
     # Email reading (24 Nov 2026): the whole email always goes to the model, attachments share the rest.
-    ("maxInputChars", "120000"),
+    # The model has a 512K-token window (1 Dec 2026): 400,000 characters leaves room even at 1 character per token.
+    ("maxInputChars", "400000"),
     ("pdfPreviewPages", "2"),
     ("maxAttachmentMB", "25"),
     ("dateOrder", "DMY"),
     ("holdIncompleteReads", "true"),
+    # An email not read in full for a reason that can pass (answer cut off, text trimmed, end code missing) stays
+    # unread and is read again on the next runs, this many reads in all; 1 = no retry. An email too long for
+    # maxInputChars is never retried (it would come out the same): it goes to review at once.
+    ("readAgainTries", "3"),
     ("strongSignal", "5"),
 ]
 

@@ -105,6 +105,7 @@ const payload = {
   model: cfg.llmModel,
   fullRead: !!m._fullRead,
   holdIncompleteReads: String(cfg.holdIncompleteReads ?? 'true') !== 'false',
+  readAgainTries: Math.max(1, Math.floor(Number(cfg.readAgainTries ?? 3)) || 1),
 };
 if (extraction) payload.extraction = extraction; else payload.error = error;
 return { json: { messageId: m.id, payload: JSON.stringify(payload), threshold: Number(cfg.autoApplyConfidence) || 0.85, retryLater: !!callError } };

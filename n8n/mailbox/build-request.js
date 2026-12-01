@@ -4,7 +4,7 @@ const cfg = $('Config').first().json;
 const ctx = $('Load lists').first().json.ctx;
 const m = $('Loop over emails').first().json;
 const order = String(cfg.dateOrder || 'DMY').toUpperCase();
-const budget = Math.max(20000, Number(cfg.maxInputChars) || 120000);
+const budget = Math.max(20000, Number(cfg.maxInputChars) || 400000);
 const issues = []; // why the EMAIL (body and chain) was not read in full; attachments have their own status
 
 // Files: Word/Excel/text were read in «Read attachments»; PDFs in «Read PDF text» (same item order).
@@ -102,5 +102,5 @@ return [{ json: {
   chain: chain.map(({ text, ...x }) => ({ ...x, chars: text.length, text })),
   files: files.map(({ text, letterhead, ...f }) => ({ ...f, chars: text.length, text })),
   signals,
-  readCheck: { emailComplete: issues.length === 0, issues, undated, messages: chain.length, chainChars, budget, repeatedChars },
+  readCheck: { emailComplete: issues.length === 0, tooLong: chainChars > budget, issues, undated, messages: chain.length, chainChars, budget, repeatedChars },
 } }];

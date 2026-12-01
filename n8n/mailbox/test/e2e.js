@@ -176,7 +176,7 @@ test('Long email (governance framework, 60,000 characters) is sent whole; a miss
   assert.match(cut.result.reason, /وصل إلى النموذج جزء من النص فقط/);
 });
 
-test('Too long for maxInputChars: held and left unread (up to 3 tries); after the limit is raised the same email is read again in full', async () => {
+test('Not read in full: too long goes to review at once and is read again in full when marked unread after raising the limit; a passing problem is retried readAgainTries times', async () => {
   const long = 'مشروع لائحة تنظيم الأسواق\n' + Array.from({ length: 600 }, (_, i) => `المادة ${i + 1}: تلتزم الجهات المختصة بتطبيق أحكام هذه اللائحة.`).join('\n')
     + '\n\nFrom: Finance <legal@dof.gov.ae>\nSent: 16/10/2026 09:00\nTo: Legal Operations <LegalOperations@ECOUNCIL.AE>\nSubject: مشروع لائحة تنظيم الأسواق\n\nللمراجعة.';
   const msg = email({ subject: 'مشروع لائحة تنظيم الأسواق', body: long });
@@ -187,9 +187,7 @@ test('Too long for maxInputChars: held and left unread (up to 3 tries); after th
     assert.strictEqual(cut.payload.email.readCheck.emailComplete, false);
     assert.strictEqual(cut.result.status, 'PENDING_REVIEW');
     assert.match(cut.result.reason, /أطول من الحد المسموح به/);
-    assert.strictEqual(cut.result.readAgain, true, 'left unread for the next run');
-    const second = await ingest(msg, answer);
-    assert.strictEqual(second.result.reread, true); assert.strictEqual(second.result.readAgain, true);
+    assert.strictEqual(cut.result.readAgain, false, 'too long: not retried, goes to review');
   } finally { cfg.maxInputChars = was; }
   const again = await ingest(msg, answer);
   assert.notStrictEqual(again.result.duplicate, true, JSON.stringify(again.result));
@@ -200,12 +198,14 @@ test('Too long for maxInputChars: held and left unread (up to 3 tries); after th
   assert.strictEqual(psql(`SELECT "readCheck"->>'emailComplete' FROM "InboundEmail" WHERE "messageId" = ${q(msg.id)}`), 'true');
   // Read in full now: a third run of the same email is a duplicate again.
   assert.strictEqual((await ingest(msg, answer)).result.duplicate, true);
-  // An email that never fits is tried 3 times, then marked as read and stays held for review.
-  const big = email({ subject: 'مشروع لائحة طويلة جداً', body: long });
-  try { cfg.maxInputChars = 20000;
-    const tries = []; for (let k = 0; k < 3; k++) tries.push((await ingest(big, answer)).result.readAgain);
-    assert.deepStrictEqual(tries, [true, true, false]);
-  } finally { cfg.maxInputChars = was; }
+  // A reason that can pass (model skipped the end code) is retried up to readAgainTries reads, then stays held.
+  const flaky = email({ subject: 'مشروع لائحة الأسواق المؤقتة', body: 'نرفق مشروع اللائحة للمراجعة.\n\nFrom: Finance <legal@dof.gov.ae>\nSent: 17/10/2026 09:00\nTo: Legal Operations <LegalOperations@ECOUNCIL.AE>\nSubject: مشروع لائحة الأسواق المؤقتة\n\nللمراجعة.' });
+  const noEnd = model({ endCode: 'WRONG', messages: roles('REQUEST', 'INTERNAL'), project: { title: 'لائحة الأسواق المؤقتة', typeCode: 'COUNCIL_DECISIONS' } });
+  const tries = []; for (let k = 0; k < 3; k++) tries.push((await ingest(flaky, noEnd)).result.readAgain);
+  assert.deepStrictEqual(tries, [true, true, false]);
+  const tries1 = cfg.readAgainTries; cfg.readAgainTries = '1';
+  try { assert.strictEqual((await ingest(email({ subject: 'طلب آخر', body: 'يرجى الدراسة.' }), noEnd)).result.readAgain, false, 'readAgainTries 1 = no retry'); }
+  finally { cfg.readAgainTries = tries1; }
 });
 
 test('Attachments: Word letterhead read; a 5-page PDF reads 2 pages and waits for the user; a scanned PDF is flagged; full read on request', async () => {

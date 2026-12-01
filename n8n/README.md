@@ -166,6 +166,8 @@ Some mail clients send Arabic subjects and attachment names in an old encoding, 
 Forwarded chains repeat disclaimers, signatures and quoted letters; the reader keeps each long repeated paragraph
 (120+ characters) once. An email that was still held as «لم تُقرأ الرسالة كاملة» can be read again: raise
 `maxInputChars` in Config if needed (the model has a 512K-token window; 400000 is safe), mark the email unread in
-Outlook and run the mailbox workflow. Since 1 Dec an email not read in full is left unread by itself and read again on the next
-run, up to 3 tries; after that it is marked as read and stays held for review. The saved email is replaced (not duplicated), its project is refreshed and the
+Outlook and run the mailbox workflow. Since 1 Dec an email not read in full for a reason that can pass (answer cut off, text trimmed by
+the server, end code missing) is left unread and read again on the next runs, `readAgainTries` reads in all (Config,
+default 3; 1 = no retry, suggested 1 or 2 in production). An email too long for `maxInputChars` is not retried, because
+it would come out the same: it is marked as read and goes to review at once. The saved email is replaced (not duplicated), its project is refreshed and the
 project log says «أُعيدت قراءة الرسالة كاملة». Needs today's upgrade (upgrade-2026-11-26-department-targets).

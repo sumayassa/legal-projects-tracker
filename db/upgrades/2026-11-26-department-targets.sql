@@ -611,14 +611,16 @@ END;
 $$;
 
 -- Saves one email (tracker_ingest_email_core) and says whether to leave it unread in Outlook so the next run reads it
--- again: an email not read in full is tried up to 3 times (raising maxInputChars in between helps), then stays held.
+-- again: an email not read in full for a reason that can pass (answer cut off, text trimmed, end code missing) is read
+-- up to readAgainTries times in all (Config, default 3); one too long for maxInputChars is not retried (same result).
 CREATE OR REPLACE FUNCTION tracker_ingest_email(payload jsonb, auto_apply numeric DEFAULT 0.85) RETURNS jsonb
 LANGUAGE plpgsql AS $$
 DECLARE r jsonb := tracker_ingest_email_core(payload, auto_apply); e "InboundEmail"%ROWTYPE;
 BEGIN
   SELECT * INTO e FROM "InboundEmail" WHERE "messageId" = payload->'email'->>'messageId';
   RETURN r || jsonb_build_object('readAgain', FOUND AND e."readCheck"->>'emailComplete' = 'false'
-    AND COALESCE((e."readCheck"->>'attempts')::int, 1) < 3 AND e.status NOT IN ('DISMISSED', 'IGNORED') AND e."reviewedAt" IS NULL);
+    AND COALESCE(e."readCheck"->>'tooLong', 'false') <> 'true'
+    AND COALESCE((e."readCheck"->>'attempts')::int, 1) < COALESCE(CASE WHEN payload->>'readAgainTries' ~ '^\d+$' THEN (payload->>'readAgainTries')::int END, 3) AND e.status NOT IN ('DISMISSED', 'IGNORED') AND e."reviewedAt" IS NULL);
 END;
 $$;
 
