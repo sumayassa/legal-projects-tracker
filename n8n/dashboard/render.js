@@ -89,6 +89,28 @@ const READ = {
   SCANNED: ['ممسوح ضوئياً، لم يُقرأ', '#F1EFEA', '#5A5A5A'], IMAGE: ['صورة، لم تُقرأ', '#F1EFEA', '#5A5A5A'], UNSUPPORTED: ['نوع غير مدعوم', '#F1EFEA', '#5A5A5A'],
   TOO_LARGE: ['أكبر من الحد', '#F1EFEA', '#5A5A5A'], FAILED: ['تعذّرت قراءته', '#F8E3DC', '#B4441B'], EMPTY: ['فارغ', '#F1EFEA', '#5A5A5A'],
 };
+// The same file sent again in a reply or a forward is listed once: same size and type. The listing keeps the most readable
+// name (some mail clients send Arabic file names as «????»), the best read status, and links to the latest email.
+const UNREADABLE = (n) => { const t = String(n || '').replace(/\.[A-Za-z0-9]{2,5}$/, ''); const q = (t.match(/\?/g) || []).length; return q > 0 && q >= t.replace(/\s/g, '').length / 3; };
+const READ_RANK = { FULL: 9, TRIMMED: 8, PARTIAL: 7, SCANNED: 5, IMAGE: 4, UNSUPPORTED: 3, TOO_LARGE: 3, EMPTY: 2, FAILED: 1 };
+function uniqueFiles(list) {
+  const groups = new Map();
+  for (const a of list) {
+    const ext = (String(a.name || '').match(/\.([A-Za-z0-9]{2,5})$/) || [])[1];
+    const key = Number(a.size) > 0 ? `${a.size}|${String(ext || a.contentType || '').toLowerCase()}` : `name|${a.name}`;
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key).push(a);
+  }
+  return [...groups.values()].map((g) => {
+    const latest = g[0]; // newest email first
+    const named = [...g].sort((x, y) => (String(x.name).match(/\?/g) || []).length - (String(y.name).match(/\?/g) || []).length)[0];
+    const best = [...g].sort((x, y) => (READ_RANK[y.read] || 0) - (READ_RANK[x.read] || 0))[0];
+    const ext = (String(named.name || '').match(/\.([A-Za-z0-9]{2,5})$/) || [])[1];
+    const unreadableName = UNREADABLE(named.name);
+    return { ...best, name: unreadableName ? `ملف ${ext ? ext.toUpperCase() + ' ' : ''}(لم يصل اسمه مقروءاً في البريد)` : named.name, unreadableName,
+             webLink: latest.webLink, receivedAt: latest.receivedAt, count: g.length };
+  });
+}
 function readChip(a) {
   const r = a && READ[a.read];
   if (!r) return '';
@@ -1050,9 +1072,9 @@ function projectView() {
   }).join('');
   const log = `<section class="card"><h2 class="h2">سجل الإجراءات</h2>${events ? `<ol class="events">${events}</ol>` : '<p class="empty">لا توجد إجراءات مسجلة بعد</p>'}</section>`;
 
-  const atts = p.attachments || [];
+  const atts = uniqueFiles(p.attachments || []);
   const files = `<section class="card"><div class="row" style="align-items:baseline"><h2 class="h2">المرفقات</h2><span class="small">من رسائل المشروع · ${atts.length} ${atts.length === 1 ? 'ملف' : atts.length === 2 ? 'ملفان' : 'ملفات'}</span></div>
-    ${atts.length ? `<ul class="files grid">${atts.map((a) => `<li>${CLIP}<span>${esc(a.name || 'ملف')}</span><span class="small">${esc([kb(a.size), a.receivedAt ? dAr(a.receivedAt) : ''].filter(Boolean).join(' · '))}</span>${readChip(a)}${safeLink(a.webLink) ? `<a href="${esc(safeLink(a.webLink))}" target="_blank" rel="noopener">فتح في Outlook ↗</a>` : ''}</li>`).join('')}</ul>${OUTLOOK_HINT}` : '<p class="empty">لا توجد مرفقات في رسائل هذا المشروع</p>'}</section>`;
+    ${atts.length ? `<ul class="files grid">${atts.map((a) => `<li>${CLIP}<span>${esc(a.name || 'ملف')}</span><span class="small">${esc([kb(a.size), a.receivedAt ? (a.count > 1 ? `في ${a.count === 2 ? 'رسالتين' : a.count + ' رسائل'}، آخرها ${dAr(a.receivedAt)}` : dAr(a.receivedAt)) : ''].filter(Boolean).join(' · '))}</span>${readChip(a)}${safeLink(a.webLink) ? `<a href="${esc(safeLink(a.webLink))}" target="_blank" rel="noopener">فتح في Outlook ↗</a>` : ''}</li>`).join('')}</ul>${OUTLOOK_HINT}` : '<p class="empty">لا توجد مرفقات في رسائل هذا المشروع</p>'}</section>`;
 
   return page(p.title, `${back}
     <div class="phead"><div><div class="pmeta"><span style="font-weight:600;color:var(--ink)">${esc(p.ref)}</span>·<span>${esc(p.type)}</span><span class="chip" style="background:${hbg};color:${hfg}"><span class="sw" style="background:${hcolor}"></span>${esc(HOLDER_SHORT[p.holder] || p.holder)}</span></div>
