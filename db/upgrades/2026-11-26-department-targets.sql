@@ -1216,6 +1216,8 @@ BEGIN
     END IF;
     SELECT id, status, reply INTO v_old FROM "Feedback" WHERE id = NULLIF(p->>'id', '')::int;
     IF v_old.id IS NULL THEN RETURN jsonb_build_object('ok', false, 'form', 'feedback', 'action', 'update', 'error', 'الملاحظة غير موجودة'); END IF;
+    -- The list's one-click step («بدء المعالجة»، «تمّت المعالجة») sends no reply: the reply stays as it was.
+    IF NOT p ? 'reply' THEN v_reply := v_old.reply; END IF;
     IF v_old.status = p->>'status' AND v_old.reply IS NOT DISTINCT FROM v_reply THEN
       RETURN jsonb_build_object('ok', true, 'form', 'feedback', 'action', 'update', 'id', v_old.id, 'changed', false);
     END IF;

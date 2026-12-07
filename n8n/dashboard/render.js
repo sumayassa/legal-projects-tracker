@@ -292,7 +292,7 @@ function chatView() {
   return page('المحادثات', `<div class="head"><div><h1>المحادثات</h1><p class="sub">أسئلتك للمساعد الذكي وإجاباته، محفوظة ${CHAT.retentionDays || 30} يوماً من آخر رسالة</p></div></div><div class="cvwrap">${side}${main}</div>`);
 }
 
-// ---------- Testers' feedback (7 Dec 2026): «إرسال ملاحظة» on every page, triaged on «ملاحظات الاختبار» ----------
+// ---------- Testers' feedback (7 Dec 2026): «إرسال ملاحظة» on every page, triaged on «متابعة الملاحظات» ----------
 // About the app itself. Not the chat's 👍/👎 (rates the assistant's answers) nor the agent quality tracker (extraction accuracy).
 // The page the feedback is sent from, with its filters and project, is recorded by itself. Stored in the Feedback table.
 const FEEDBACK = D.feedback || [];
@@ -328,7 +328,7 @@ function feedbackPageOf() {
   if (VIEW === 'review') return { name: 'قائمة المراجعة', detail: Q.id ? `رسالة #${Q.id}` : '' };
   if (VIEW === 'team') return { name: 'فريق العمل', detail: Q.tab === 'mailboxes' ? 'صناديق البريد المشتركة' : 'الأعضاء' };
   if (VIEW === 'chat') return { name: 'المحادثات', detail: '' };
-  if (VIEW === 'feedback') return { name: 'ملاحظات الاختبار', detail: '' };
+  if (VIEW === 'feedback') return { name: 'متابعة الملاحظات', detail: '' };
   return { name: 'لوحة المتابعة', detail: '' };
 }
 // The current page's address without the feedback panel's own parameters, to return to it and to open it again later.
@@ -337,8 +337,8 @@ const FB_SEND_HREF = href({ ...FB_HERE, fbsend: 1 });
 function feedbackFlash() {
   const r = FB_RESULT;
   if (!r) return '';
-  if (r.action === 'new' && r.ok) return `<div class="flash ok" role="status">أُرسلت ملاحظتك (#${esc(r.id)})، شكراً لك. تتابع حالتها في <a href="${href({ view: 'feedback', fb: r.id })}">ملاحظات الاختبار</a>.</div>`;
-  if (r.action === 'update' && r.ok) return `<div class="flash ok" role="status">${r.changed ? `حُفظت الملاحظة #${esc(r.id)}` : 'لم يتغير شيء'}</div>`;
+  if (r.action === 'new' && r.ok) return `<div class="flash ok" role="status">أُرسلت ملاحظتك (#${esc(r.id)})، شكراً لك. تتابع حالتها في <a href="${href({ view: 'feedback', f: 'mine' })}">متابعة الملاحظات</a>.</div>`;
+  if (r.action === 'update' && r.ok) return `<div class="flash ok" role="status">${r.changed ? `حُفظت الملاحظة #${esc(r.id)}${r.status ? `، وحالتها الآن «${esc((FB_STATUS[r.status] || [r.status])[0])}»` : ''}` : 'لم يتغير شيء'}</div>`;
   return ''; // errors show inside the open panel, with what was typed
 }
 /** «إرسال ملاحظة»: a side panel over whatever page the tester is on (the same panel as the project page's edits). */
@@ -357,7 +357,7 @@ function feedbackSendDrawer() {
     <aside class="drawer" role="dialog" aria-modal="true" aria-labelledby="fbtitle"><form id="fbform" method="post" enctype="multipart/form-data" action="${esc(back)}">
       <input type="hidden" name="csrf" value="${esc(CSRF)}"><input type="hidden" name="feedback_action" value="new">
       <input type="hidden" name="page" value="${esc(pageText)}"><input type="hidden" name="url" value="${esc(failed ? sent.url || '' : back)}"><input type="hidden" name="projectRef" value="${esc(pg.ref || '')}"><input type="hidden" name="shot" value="">
-      <header><div><div class="dt" id="fbtitle">إرسال ملاحظة</div><div class="small">تصل إلى فريق المشروع وتظهر في «ملاحظات الاختبار»</div></div><a class="dx" href="${esc(back)}" aria-label="إغلاق">×</a></header>
+      <header><div><div class="dt" id="fbtitle">إرسال ملاحظة</div><div class="small">تُحفظ في صفحة «متابعة الملاحظات»، وفيها تتابع حالتها والرد عليها</div></div><a class="dx" href="${esc(back)}" aria-label="إغلاق">×</a></header>
       <div class="dbody fbform">${failed ? `<div class="flash err" role="alert">لم تُرسل: ${esc(FB_RESULT.error || 'خطأ غير معروف')}${sent.shot || sent.shot_file ? '. أرفق لقطة الشاشة مرة أخرى' : ''}</div>` : ''}
         <div><div class="flabel">الصفحة <span class="small">(تُسجَّل تلقائياً)</span></div><div class="fbpage">${DOC}<span>${esc(pageText)}</span></div></div>
         <fieldset><legend class="flabel">النوع</legend>${seg('kind', [['PROBLEM', 'مشكلة'], ['SUGGESTION', 'اقتراح']], kind)}</fieldset>
@@ -406,15 +406,22 @@ textarea.ta{font:inherit;font-size:14px;color:var(--ink);border:1px solid #CFC9B
 .fbmeta{font-size:12.5px;color:var(--muted)}
 .thumb{display:flex;align-items:center;gap:10px;border:1px solid var(--line);border-radius:8px;padding:8px;font-size:13px}.thumb img{width:72px;height:48px;object-fit:cover;border-radius:4px;border:1px solid var(--line2)}.thumb .btn{margin-inline-start:auto;min-height:36px}
 .thumb[hidden],.drop[hidden],.fberr[hidden]{display:none}
-.fbkpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px}.fbkpis .card{padding:14px 16px;text-decoration:none;color:var(--ink)}.fbkpis b{display:block;font-size:24px;color:var(--navy)}.fbkpis span{font-size:13px;color:var(--muted)}
-a.fbk:hover{box-shadow:0 2px 10px rgba(22,63,95,.12);border-color:#B9C5CF}
-.fbbar{display:flex;flex-wrap:wrap;gap:10px;justify-content:space-between;align-items:center}
+.fbsteps{display:flex;flex-direction:column;gap:10px;padding:16px 20px}.fbsteps ol{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:8px 28px}.fbsteps li{display:flex;align-items:center;gap:8px;font-size:14px}
+.fbsteps li+li::before{content:'←';color:var(--muted);margin-inline-end:6px}
+.fbact{white-space:nowrap}.fbact .fbnext{display:inline}.fbact .btn{min-height:38px;padding:6px 14px}.fbact .clink{margin-inline-start:4px}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+.fbd fieldset{border:0;margin:0;padding:0;min-width:0}.fbd input[type=radio]{accent-color:var(--navy)}.fbshot{max-height:320px;object-fit:contain;background:#FAF9F6}
+@media (max-width:640px){.fbkp{grid-template-columns:1fr 1fr;gap:10px}.fbkp .card{padding:14px}.fbkp .kv{font-size:26px}.fbkp .kn{display:none}.fbact{white-space:normal}}
+.stlist{display:flex;flex-direction:column;gap:2px;border:1px solid var(--line);border-radius:10px;padding:4px}
 .fbt td{vertical-align:top}.fbt .fbc{font-weight:600;color:var(--navy);text-decoration:none}.fbt .fbc:hover{text-decoration:underline}
 .fbd{display:flex;flex-direction:column;gap:14px}.fbd p{margin:4px 0 0;font-size:15px;line-height:1.7;white-space:pre-wrap}
 .fbshot{display:block;max-width:100%;border:1px solid var(--line);border-radius:8px}
 .fbreply{background:#F1EFEA;border-radius:8px;padding:8px 12px;margin-top:6px;font-size:13.5px}
 `;
-/** «ملاحظات الاختبار»: everything testers sent, filtered by status; an item opens in the side panel to set its status and reply. */
+// What each status means and the one next step offered on the list (one click, no menu to open).
+const FB_STATUS_WHAT = { NEW: 'وصلت ولم يبدأ أحد العمل عليها', IN_PROGRESS: 'يعمل الفريق عليها الآن', DONE: 'انتهى العمل عليها، ويرى المرسل الحالة والرد' };
+const FB_NEXT = { NEW: ['IN_PROGRESS', 'بدء المعالجة'], IN_PROGRESS: ['DONE', 'تمّت المعالجة'], DONE: ['IN_PROGRESS', 'إعادة فتح'] };
+/** «متابعة الملاحظات»: everything sent with «إرسال ملاحظة», with its status. Each row offers its next step; an item opens in the side panel for the status and a reply. */
 function feedbackView() {
   const F = String(Q.f || 'open');
   const filters = [['open', 'المفتوحة', (f) => f.status !== 'DONE'], ['NEW', 'جديدة', (f) => f.status === 'NEW'], ['IN_PROGRESS', 'قيد المعالجة', (f) => f.status === 'IN_PROGRESS'],
@@ -423,8 +430,13 @@ function feedbackView() {
   const list = FEEDBACK.filter(keep);
   const count = (fn) => FEEDBACK.filter(fn).length;
   const highOpen = count((f) => f.status !== 'DONE' && f.priority === 'HIGH');
-  const kpi = (n, label, f) => `<a class="card fbk" href="${href({ view: 'feedback', f })}"><b>${n}</b><span>${label}</span></a>`;
-  const kpis = `<div class="fbkpis">${kpi(count((f) => f.status === 'NEW'), 'جديدة', 'NEW')}${kpi(count((f) => f.status === 'IN_PROGRESS'), 'قيد المعالجة', 'IN_PROGRESS')}${kpi(count((f) => f.status === 'DONE'), 'عولجت', 'DONE')}<div class="card"><b style="color:${highOpen ? 'var(--warn)' : 'var(--navy)'}">${highOpen}</b><span>عالية الأولوية مفتوحة</span></div></div>`;
+  const kpi = (n, label, note, f, cls = 'gold') => `<a class="card ${cls} kpi" href="${href({ view: 'feedback', f })}"><div class="kl">${label}</div><div class="kv">${n}</div><div class="kn">${note}</div></a>`;
+  const kpis = `<div class="kpis fbkp">${kpi(count((f) => f.status === 'NEW'), 'جديدة', FB_STATUS_WHAT.NEW, 'NEW')}${kpi(count((f) => f.status === 'IN_PROGRESS'), 'قيد المعالجة', FB_STATUS_WHAT.IN_PROGRESS, 'IN_PROGRESS')}
+    ${kpi(count((f) => f.status === 'DONE'), 'عولجت', 'تبقى في القائمة تحت «عولجت»', 'DONE')}${kpi(highOpen, 'عالية الأولوية ولم تُعالج', highOpen ? 'تُعالج أولاً' : 'لا شيء عاجل', '', highOpen ? 'alert' : 'gold')}</div>`;
+  // How a status changes, in one line of steps, where the user asked.
+  const steps = `<section class="card fbsteps" aria-label="كيف تتغير الحالة"><div class="h2" style="font-size:16px">كيف تتغير حالة الملاحظة؟</div><ol>
+    ${['NEW', 'IN_PROGRESS', 'DONE'].map((k) => `<li>${fbChip(FB_STATUS, k)}<span>${FB_STATUS_WHAT[k]}</span></li>`).join('')}</ol>
+    <p class="small" style="margin:0">اضغط زر الخطوة التالية في السطر («بدء المعالجة» ثم «تمّت المعالجة»)، أو افتح الملاحظة لاختيار الحالة وكتابة رد للمرسل. يمكن إعادة فتح ما عولج.</p></section>`;
   const pills = `<div class="pills" role="group" aria-label="تصفية حسب الحالة">${filters.map(([k, l, fn]) => `<a class="pill${k === F ? ' on' : ''}" href="${href({ view: 'feedback', f: k === 'open' ? '' : k })}"${k === F ? ' aria-current="true"' : ''}>${l}<span style="opacity:.75;margin-inline-start:6px">${count(fn)}</span></a>`).join('')}</div>`;
   // Excel: the columns of the workbook's «ملاحظات عامة» sheet, then status, test item, date and reply (CSV with a BOM so Excel reads Arabic).
   const cell = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
@@ -432,18 +444,25 @@ function feedbackView() {
     .concat(FEEDBACK.map((f) => [f.id, f.page, f.comment, FB_KIND[f.kind] || f.kind, (FB_PRIORITY[f.priority] || [f.priority])[0], f.hasShot ? `في المتتبع، ملاحظة #${f.id}` : '',
       f.author, (FB_STATUS[f.status] || [f.status])[0], f.checkNo ? `${f.checkNo} · ${CHECK_TEXT[f.checkNo] || ''}` : '', when(f.createdAt), f.reply || '']));
   const csv = '﻿' + rows.map((r) => r.map(cell).join(',')).join('\r\n');
-  const exportBtn = FEEDBACK.length ? `<a class="btn" download="ملاحظات-الاختبار-${TODAY}.csv" href="data:text/csv;charset=utf-8,${encodeURIComponent(csv)}">تنزيل Excel</a>` : '';
-  const table = list.length ? `<section class="card" style="padding:0"><div class="scroll"><table class="cards fbt"><thead><tr><th>الملاحظة</th><th>الصفحة</th><th>النوع</th><th>الأولوية</th><th>الحالة</th><th>من · متى</th></tr></thead><tbody>
-    ${list.map((f) => `<tr><td><a class="fbc" href="${href({ view: 'feedback', f: Q.f, fb: f.id })}">${esc(f.comment.length > 90 ? f.comment.slice(0, 90) + '…' : f.comment)}</a>${f.hasShot ? '<div class="small">📎 لقطة شاشة</div>' : ''}${f.reply ? `<div class="fbreply"><b>رد الفريق:</b> ${esc(f.reply.length > 120 ? f.reply.slice(0, 120) + '…' : f.reply)}</div>` : ''}</td>
-      <td data-l="الصفحة">${esc(f.page)}</td><td data-l="النوع">${esc(FB_KIND[f.kind] || f.kind)}</td><td data-l="الأولوية">${fbChip(FB_PRIORITY, f.priority)}</td><td data-l="الحالة">${fbChip(FB_STATUS, f.status)}</td>
-      <td data-l="من" class="small">${esc(f.author)}<br>${esc(when(f.createdAt))}</td></tr>`).join('')}</tbody></table></div></section>`
-    : `<section class="card"><p class="empty">${FEEDBACK.length ? 'لا توجد ملاحظات بهذه الحالة' : 'لا توجد ملاحظات بعد. أرسل أول ملاحظة من زر «إرسال ملاحظة» في القائمة، من أي صفحة.'}</p>${FEEDBACK.length ? '' : `<a class="btn primary" href="${esc(FB_SEND_HREF)}">إرسال ملاحظة</a>`}</section>`;
-  return page('ملاحظات الاختبار', `<div><h1>ملاحظات الاختبار</h1><p class="sub">ما يرسله المختبِرون من أي صفحة · ${FEEDBACK.length} ${FEEDBACK.length === 1 ? 'ملاحظة' : FEEDBACK.length === 2 ? 'ملاحظتان' : FEEDBACK.length <= 10 ? 'ملاحظات' : 'ملاحظة'}</p></div>
-    ${kpis}<div class="fbbar">${pills}${exportBtn}</div>${table}
+  const DL = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg>';
+  const PLUS = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>';
+  const actions = `<div class="pact">${FEEDBACK.length ? `<a class="btn" download="الملاحظات-${TODAY}.csv" href="data:text/csv;charset=utf-8,${encodeURIComponent(csv)}">${DL}<span>تنزيل Excel</span></a>` : ''}<a class="btn primary" href="${esc(FB_SEND_HREF)}">${PLUS}<span>إرسال ملاحظة</span></a></div>`;
+  const action = href({ view: 'feedback', f: Q.f });
+  const next = (f) => { const [to, label] = FB_NEXT[f.status] || FB_NEXT.NEW; return `<form method="post" action="${esc(action)}" class="fbnext"><input type="hidden" name="csrf" value="${esc(CSRF)}"><input type="hidden" name="feedback_action" value="update"><input type="hidden" name="feedback_id" value="${f.id}"><button class="btn${to === 'DONE' ? ' primary' : ''}" name="status" value="${to}" aria-label="${label}: الملاحظة #${f.id}">${label}</button></form>`; };
+  const table = list.length ? `<section class="card" style="padding:0"><div class="scroll"><table class="cards fbt"><thead><tr><th>الملاحظة</th><th>الصفحة</th><th>الأولوية</th><th>المرسل</th><th>الحالة</th><th><span class="sr">الإجراء</span></th></tr></thead><tbody>
+    ${list.map((f) => `<tr><td><a class="fbc" href="${href({ view: 'feedback', f: Q.f, fb: f.id })}">${esc(f.comment.length > 90 ? f.comment.slice(0, 90) + '…' : f.comment)}</a>
+        <div class="small">${esc(FB_KIND[f.kind] || f.kind)} · #${f.id}${f.hasShot ? ' · 📎 لقطة شاشة' : ''}${f.checkNo ? ` · البند ${f.checkNo}` : ''}</div>
+        ${f.reply ? `<div class="fbreply"><b>رد الفريق:</b> ${esc(f.reply.length > 120 ? f.reply.slice(0, 120) + '…' : f.reply)}</div>` : ''}</td>
+      <td data-l="الصفحة">${/^\?/.test(String(f.url || '')) ? `<a href="${esc(f.url)}">${esc(f.page)}</a>` : esc(f.page)}</td><td data-l="الأولوية">${fbChip(FB_PRIORITY, f.priority)}</td>
+      <td data-l="المرسل" class="small">${esc(f.author)}<br>${esc(when(f.createdAt))}</td><td data-l="الحالة">${fbChip(FB_STATUS, f.status)}</td>
+      <td class="fbact">${next(f)}<a class="clink" href="${href({ view: 'feedback', f: Q.f, fb: f.id })}">فتح والرد</a></td></tr>`).join('')}</tbody></table></div></section>`
+    : `<section class="card"><p class="empty">${FEEDBACK.length ? 'لا توجد ملاحظات بهذه الحالة' : 'لا توجد ملاحظات بعد. أرسل أول ملاحظة من زر «إرسال ملاحظة»، من أي صفحة.'}</p></section>`;
+  return page('متابعة الملاحظات', `<div class="head"><div><h1>متابعة الملاحظات</h1><p class="sub">كل ما أُرسل من زر «إرسال ملاحظة» في أي صفحة، وحالته والرد عليه · ${FEEDBACK.length} ${FEEDBACK.length === 1 ? 'ملاحظة' : FEEDBACK.length === 2 ? 'ملاحظتان' : FEEDBACK.length <= 10 ? 'ملاحظات' : 'ملاحظة'}</p></div>${actions}</div>
+    ${kpis}${steps}${pills}${table}
     <p class="note">تُحفظ الملاحظات في قاعدة بيانات المتتبع مع اسم المرسل والصفحة ووقت الإرسال. «تنزيل Excel» يعطي أعمدة ورقة «ملاحظات عامة» نفسها، ومعها الحالة والرد. تقييم إجابات المساعد (👍/👎) يبقى في المحادثات.</p>
     ${feedbackDetail()}`);
 }
-/** One feedback item in the side panel: what was sent, the screenshot, and its status and reply. */
+/** One feedback item in the side panel: what was sent, the screenshot, and its status (with what each means) and reply. */
 function feedbackDetail() {
   const failed = FB_RESULT && !FB_RESULT.ok && FB_RESULT.action === 'update';
   const id = Number(failed ? FB_BODY.feedback_id : Q.fb) || 0;
@@ -459,15 +478,15 @@ function feedbackDetail() {
       <input type="hidden" name="csrf" value="${esc(CSRF)}"><input type="hidden" name="feedback_action" value="update"><input type="hidden" name="feedback_id" value="${f.id}">
       <header><div><div class="dt" id="dtitle">ملاحظة #${f.id}</div><div class="small">${esc(f.author)} · ${esc(when(f.createdAt))}</div></div><a class="dx" href="${esc(back)}" aria-label="إغلاق">×</a></header>
       <div class="dbody fbd">${failed ? `<div class="flash err" role="alert">لم يُحفظ: ${esc(FB_RESULT.error || 'خطأ غير معروف')}</div>` : ''}
-        <div style="display:flex;gap:8px;flex-wrap:wrap">${fbChip(FB_PRIORITY, f.priority)}<span class="chip" style="background:#F1EFEA;color:#5A5A5A">${esc(FB_KIND[f.kind] || f.kind)}</span>${fbChip(FB_STATUS, f.status)}</div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap">${fbChip(FB_PRIORITY, f.priority)}<span class="chip" style="background:#F1EFEA;color:#5A5A5A">${esc(FB_KIND[f.kind] || f.kind)}</span></div>
         <div><div class="flabel">الصفحة</div>${pageLink}</div>
         <div><div class="flabel">الملاحظة</div><p>${esc(f.comment)}</p></div>
+        <fieldset><legend class="flabel">الحالة</legend><div class="stlist" role="radiogroup">${Object.entries(FB_STATUS).map(([k, [l]]) => `<label class="stopt"><input type="radio" name="status" value="${k}"${k === status ? ' checked' : ''}><span><b>${l}</b><span class="small" style="display:block">${FB_STATUS_WHAT[k]}</span></span></label>`).join('')}</div></fieldset>
+        <label class="field">رد على المرسل (اختياري، يظهر له مع الملاحظة)<textarea class="ta" name="reply" maxlength="2000" style="min-height:80px" placeholder="مثال: أُصلح في تحديث اليوم، جرّبه مرة أخرى">${esc(reply)}</textarea></label>
+        ${f.updatedBy ? `<div class="small">آخر تحديث: ${esc(f.updatedBy)} · ${esc(when(f.updatedAt))}</div>` : ''}
+        <hr style="border:none;border-top:1px solid var(--line2);margin:4px 0">
         ${f.checkNo ? `<div><div class="flabel">بند الاختبار</div><p style="font-size:14px">${f.checkNo} · ${esc(CHECK_TEXT[f.checkNo] || '')}</p></div>` : ''}
         ${f.shot ? `<div><div class="flabel">لقطة الشاشة</div><img class="fbshot" src="${esc(f.shot)}" alt="لقطة الشاشة المرفقة بالملاحظة #${f.id}"><a class="small" download="ملاحظة-${f.id}.${/png/.test(f.shot.slice(0, 20)) ? 'png' : 'jpg'}" href="${esc(f.shot)}">تنزيل الصورة</a></div>` : ''}
-        <hr style="border:none;border-top:1px solid var(--line2);margin:4px 0">
-        <label class="field">الحالة<select name="status">${Object.entries(FB_STATUS).map(([k, [l]]) => `<option value="${k}"${k === status ? ' selected' : ''}>${l}</option>`).join('')}</select></label>
-        <label class="field">رد على المختبِر (يظهر له مع الملاحظة)<textarea class="ta" name="reply" maxlength="2000" style="min-height:80px">${esc(reply)}</textarea></label>
-        ${f.updatedBy ? `<div class="small">آخر تحديث: ${esc(f.updatedBy)} · ${esc(when(f.updatedAt))}</div>` : ''}
       </div>
       <footer><button class="btn primary">حفظ</button><a class="btn" href="${esc(back)}">إلغاء</a></footer></form></aside></div>`;
 }
@@ -485,7 +504,7 @@ const navLink = (id, label, badge) => `<a class="${NAV_ON === id ? 'on' : ''}" h
 const nav = `<nav class="nav" aria-label="القائمة الرئيسية"><div class="stick">
   <div class="brand"><div class="bt">متتبع المشاريع القانونية</div><div class="bs">الشؤون القانونية والتشريعات</div></div>
   <input type="checkbox" id="menu" class="menu-t"><label for="menu" class="menu-b"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>القائمة${review.length ? `<span class="badge">${review.length}</span>` : ''}</label>
-  <div class="links">${navLink('main', 'لوحة المتابعة')}${navLink('projects', 'المشاريع')}${navLink('review', 'قائمة المراجعة', review.length || '')}${navLink('chat', 'المحادثات', (CHAT.conversations || []).length || '')}${navLink('team', 'فريق العمل')}${navLink('feedback', 'ملاحظات الاختبار', FB_OPEN || '')}
+  <div class="links">${navLink('main', 'لوحة المتابعة')}${navLink('projects', 'المشاريع')}${navLink('review', 'قائمة المراجعة', review.length || '')}${navLink('chat', 'المحادثات', (CHAT.conversations || []).length || '')}${navLink('team', 'فريق العمل')}${navLink('feedback', 'متابعة الملاحظات', FB_OPEN || '')}
     <a class="fbbtn" href="${esc(FB_SEND_HREF)}"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M4 5h16v11H9l-5 4z"/><path d="M12 8v5M9.5 10.5h5"/></svg><span>إرسال ملاحظة</span></a></div>
   <div class="who"><div class="wn">${esc(USER)}</div><a href="?logout=1">تسجيل الخروج</a></div>
 </div></nav>`;

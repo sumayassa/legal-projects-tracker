@@ -445,7 +445,9 @@ test('«إرسال ملاحظة» from any page and «ملاحظات الاخت�
   // «ملاحظات الاختبار»: listed, counted in the menu, opened in the side panel with its screenshot.
   const list = await page({ view: 'feedback' });
   assert.match(list, /فريق العمل يظهر «لم يُسند بعد»/);
-  assert.match(list, /download="ملاحظات-الاختبار-/);
+  assert.match(list, /download="الملاحظات-/);
+  assert.match(list, /كيف تتغير حالة الملاحظة؟/);
+  assert.match(list, /value="IN_PROGRESS" aria-label="بدء المعالجة: الملاحظة #/);
   const detail = await page({ view: 'feedback', fb: String(sent.id) });
   assert.match(detail, /<img class="fbshot" src="data:image\/png;base64,iVBOR/);
   assert.match(detail, /22 · صفحة «من يعمل على ماذا»/);
@@ -455,6 +457,10 @@ test('«إرسال ملاحظة» from any page and «ملاحظات الاخت�
   assert.deepStrictEqual([upd.ok, upd.changed], [true, true]);
   assert.deepStrictEqual([row().status, row().reply, row().updatedBy], ['DONE', 'أُصلح في تحديث اليوم', 'سارة']);
   assert.strictEqual((await post({ feedback_action: 'update', csrf: 'x', feedback_id: String(sent.id), status: 'DONE', reply: 'أُصلح في تحديث اليوم' }, { view: 'feedback' })).changed, false);
+  // The list's one-click step keeps the reply.
+  assert.ok((await post({ feedback_action: 'update', csrf: 'x', feedback_id: String(sent.id), status: 'IN_PROGRESS' }, { view: 'feedback' })).ok);
+  assert.deepStrictEqual([row().status, row().reply], ['IN_PROGRESS', 'أُصلح في تحديث اليوم']);
+  assert.ok((await post({ feedback_action: 'update', csrf: 'x', feedback_id: String(sent.id), status: 'DONE' }, { view: 'feedback' })).ok);
   const done = await page({ view: 'feedback', f: 'DONE' });
   assert.match(done, /رد الفريق:<\/b> أُصلح في تحديث اليوم/);
 });
