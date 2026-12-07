@@ -11,6 +11,7 @@ const MAX_SHOT = 5 * 1024 * 1024;
 const listed = {
   id: true, author: true, kind: true, priority: true, status: true, page: true, url: true, projectRef: true, checkNo: true,
   comment: true, screenshotType: true, reply: true, updatedBy: true, createdAt: true, updatedAt: true,
+  itsdStatus: true, itsdAt: true, itsdTo: true, itsdError: true,
 } as const;
 
 /**

@@ -442,6 +442,11 @@ model Feedback {
   /// Answer to the tester, shown with their feedback.
   reply          String?
   updatedBy      String?
+  /// Sent to the IT service desk (ITSD) by email: SENT or FAILED (null: not sent), when, to whom, and why it failed.
+  itsdStatus     String?
+  itsdAt         DateTime?
+  itsdTo         String?
+  itsdError      String?
   createdAt      DateTime  @default(now())
   updatedAt      DateTime  @default(now())
 

@@ -986,6 +986,14 @@ DECLARE
   v_reply text := NULLIF(btrim(COALESCE(p->>'reply', '')), '');
   v_check int; v_shot bytea; v_type text := lower(COALESCE(p->>'shotType', '')); v_id int; v_old record;
 BEGIN
+  -- «إرسال إلى ITSD» from the side panel: hand the item to the email step (which checks the ITSD address).
+  IF v_action = 'itsd' THEN
+    v_id := NULLIF(p->>'id', '')::int;
+    IF NOT EXISTS (SELECT 1 FROM "Feedback" WHERE id = v_id) THEN
+      RETURN jsonb_build_object('ok', false, 'form', 'feedback', 'action', 'itsd', 'error', 'الملاحظة غير موجودة');
+    END IF;
+    RETURN jsonb_build_object('ok', true, 'form', 'feedback', 'action', 'itsd', 'id', v_id, 'mail', tracker_feedback_mail(v_id));
+  END IF;
   IF v_action = 'update' THEN
     IF COALESCE(p->>'status', '') NOT IN ('NEW', 'IN_PROGRESS', 'DONE') THEN
       RETURN jsonb_build_object('ok', false, 'form', 'feedback', 'action', 'update', 'error', 'اختر حالة الملاحظة');
@@ -1039,6 +1047,27 @@ BEGIN
           p->>'kind', p->>'priority', left(COALESCE(NULLIF(btrim(p->>'page'), ''), 'غير محددة'), 300), left(NULLIF(btrim(p->>'url'), ''), 1000),
           NULLIF(btrim(COALESCE(p->>'projectRef', '')), ''), v_check, v_comment, v_shot, CASE WHEN v_shot IS NULL THEN NULL ELSE v_type END)
   RETURNING id INTO v_id;
-  RETURN jsonb_build_object('ok', true, 'form', 'feedback', 'action', 'new', 'id', v_id, 'screenshot', v_shot IS NOT NULL);
+  RETURN jsonb_build_object('ok', true, 'form', 'feedback', 'action', 'new', 'id', v_id, 'screenshot', v_shot IS NOT NULL, 'mail', tracker_feedback_mail(v_id));
+END;
+$$;
+
+-- What the ITSD email needs about one feedback item (the dashboard's «Email ITSD» step), screenshot as base64.
+CREATE OR REPLACE FUNCTION tracker_feedback_mail(p_id int) RETURNS jsonb
+LANGUAGE sql STABLE AS $$
+  SELECT jsonb_build_object('id', f.id, 'kind', f.kind, 'priority', f.priority, 'page', f.page, 'url', f.url, 'projectRef', f."projectRef",
+           'checkNo', f."checkNo", 'comment', f.comment, 'author', f.author, 'createdAt', f."createdAt" AT TIME ZONE current_setting('TimeZone'),
+           'shot', CASE WHEN f.screenshot IS NOT NULL THEN translate(encode(f.screenshot, 'base64'), E'\n', '') END, 'shotType', f."screenshotType")
+  FROM "Feedback" f WHERE f.id = p_id;
+$$;
+
+-- Records whether the ITSD email went out (shown on «متابعة الملاحظات»). A failure never undoes the saved feedback.
+CREATE OR REPLACE FUNCTION tracker_feedback_itsd(p_id int, p_ok boolean, p_to text, p_error text) RETURNS jsonb
+LANGUAGE plpgsql AS $$
+BEGIN
+  UPDATE "Feedback" SET "itsdStatus" = CASE WHEN p_ok THEN 'SENT' ELSE 'FAILED' END, "itsdAt" = now(),
+         "itsdTo" = NULLIF(btrim(COALESCE(p_to, '')), ''), "itsdError" = CASE WHEN p_ok THEN NULL ELSE left(COALESCE(NULLIF(btrim(p_error), ''), 'خطأ غير معروف'), 500) END
+   WHERE id = p_id;
+  IF NOT FOUND THEN RETURN jsonb_build_object('ok', false, 'id', p_id); END IF;
+  RETURN jsonb_build_object('ok', true, 'id', p_id, 'sent', p_ok, 'to', p_to, 'error', CASE WHEN p_ok THEN NULL ELSE p_error END);
 END;
 $$;

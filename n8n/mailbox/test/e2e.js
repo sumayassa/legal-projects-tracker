@@ -461,6 +461,25 @@ test('«إرسال ملاحظة» from any page and «ملاحظات الاخت�
   assert.ok((await post({ feedback_action: 'update', csrf: 'x', feedback_id: String(sent.id), status: 'IN_PROGRESS' }, { view: 'feedback' })).ok);
   assert.deepStrictEqual([row().status, row().reply], ['IN_PROGRESS', 'أُصلح في تحديث اليوم']);
   assert.ok((await post({ feedback_action: 'update', csrf: 'x', feedback_id: String(sent.id), status: 'DONE' }, { view: 'feedback' })).ok);
+  // ITSD: a problem is emailed with its screenshot and a link; a suggestion is not; no address → nothing sent, and a request by hand is recorded as failed.
+  const itsdRun = async (result, settings) => (await run('Prepare ITSD email', { 'Login settings': [{ json: { headers: { host: 'n8n.example.org' }, ...settings } }], 'Save review': [{ json: { result } }] }))[0].json;
+  const rec = (id, ok, to, err) => one(`SELECT tracker_feedback_itsd(${id}, ${ok}, ${q(to)}, ${q(err)})`);
+  const problem = await post(form);
+  const out = await itsdRun(problem, { itsdEmail: 'itsd@ecouncil.ae; bad-address' });
+  assert.strictEqual(out.send, true);
+  assert.deepStrictEqual(out.mail.message.toRecipients, [{ emailAddress: { address: 'itsd@ecouncil.ae' } }]);
+  assert.match(out.mail.message.subject, new RegExp(`^\\[ملاحظة #${problem.id}\\] مشكلة · عالي`));
+  assert.match(out.mail.message.body.content, new RegExp(`https://n8n.example.org/webhook/legal-tracker-dashboard\\?view=feedback&amp;f=all&amp;fb=${problem.id}`));
+  assert.deepStrictEqual([out.mail.message.attachments[0].contentType, out.mail.message.attachments[0].contentBytes], ['image/png', PNG]);
+  assert.strictEqual((await itsdRun(await post({ ...form, kind: 'SUGGESTION' }), { itsdEmail: 'itsd@ecouncil.ae' })).send, false);
+  assert.deepStrictEqual(await itsdRun(problem, { itsdEmail: '' }), { send: false, id: 0, reason: 'لم يُضبط عنوان بريد ITSD (itsdEmail في «Login settings»)' });
+  const again = await post({ feedback_action: 'update', itsd: '1', csrf: 'x', feedback_id: String(problem.id), status: 'NEW' }, { view: 'feedback' });
+  assert.deepStrictEqual([again.action, again.mail.id], ['itsd', problem.id]);
+  assert.strictEqual((await itsdRun(again, {})).id, problem.id);
+  rec(problem.id, false, '', 'Forbidden: Mail.Send');
+  assert.match(await page({ view: 'feedback', f: 'all', fb: String(problem.id) }, {}, undefined), /لم تُرسل إلى ITSD[\s\S]*Forbidden: Mail.Send[\s\S]*إعادة الإرسال/);
+  rec(problem.id, true, 'itsd@ecouncil.ae', '');
+  assert.match(await page({ view: 'feedback', f: 'all' }), /أُرسلت إلى ITSD/);
   const done = await page({ view: 'feedback', f: 'DONE' });
   assert.match(done, /رد الفريق:<\/b> أُصلح في تحديث اليوم/);
 });

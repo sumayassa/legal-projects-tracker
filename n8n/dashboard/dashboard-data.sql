@@ -165,6 +165,7 @@ SELECT jsonb_build_object(
   'feedback', COALESCE((SELECT jsonb_agg(jsonb_build_object('id', f.id, 'author', f.author, 'kind', f.kind, 'priority', f.priority, 'status', f.status,
                           'page', f.page, 'url', f.url, 'projectRef', f."projectRef", 'checkNo', f."checkNo", 'comment', f.comment,
                           'hasShot', f.screenshot IS NOT NULL, 'reply', f.reply, 'updatedBy', f."updatedBy",
+                          'itsdStatus', f."itsdStatus", 'itsdAt', f."itsdAt" AT TIME ZONE current_setting('TimeZone'), 'itsdTo', f."itsdTo", 'itsdError', f."itsdError",
                           'createdAt', f."createdAt" AT TIME ZONE current_setting('TimeZone'), 'updatedAt', f."updatedAt" AT TIME ZONE current_setting('TimeZone'),
                           'shot', CASE WHEN f.id = $1::int AND f.screenshot IS NOT NULL THEN 'data:' || f."screenshotType" || ';base64,' || translate(encode(f.screenshot, 'base64'), E'\n', '') END)
                           ORDER BY f.id DESC)

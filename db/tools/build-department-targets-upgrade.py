@@ -77,6 +77,10 @@ CREATE TABLE IF NOT EXISTS "Feedback" (
     "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP, "updatedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     CONSTRAINT "Feedback_pkey" PRIMARY KEY ("id"));
 CREATE INDEX IF NOT EXISTS "Feedback_status_createdAt_idx" ON "Feedback"("status", "createdAt");
+ALTER TABLE "Feedback" ADD COLUMN IF NOT EXISTS "itsdStatus" TEXT;
+ALTER TABLE "Feedback" ADD COLUMN IF NOT EXISTS "itsdAt" TIMESTAMP(3);
+ALTER TABLE "Feedback" ADD COLUMN IF NOT EXISTS "itsdTo" TEXT;
+ALTER TABLE "Feedback" ADD COLUMN IF NOT EXISTS "itsdError" TEXT;
 DO $$ BEGIN
   IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'Feedback_userId_fkey') THEN
     ALTER TABLE "Feedback" ADD CONSTRAINT "Feedback_userId_fkey" FOREIGN KEY ("userId") REFERENCES "User"("id") ON DELETE SET NULL ON UPDATE CASCADE;
@@ -91,7 +95,7 @@ sql.append("""DO $$ BEGIN
   IF to_regclass('"_prisma_migrations"') IS NOT NULL THEN
     INSERT INTO "_prisma_migrations" (id, checksum, finished_at, migration_name, started_at, applied_steps_count)
     SELECT gen_random_uuid()::text, 'n8n-upgrade-2026-11-26', now(), m, now(), 1
-    FROM unnest(ARRAY['20261126060000_department_targets', '20261126080000_chat_history', '20261126100000_chat_owner', '20261126120000_chat_feedback', '20261207080000_feedback']) m
+    FROM unnest(ARRAY['20261126060000_department_targets', '20261126080000_chat_history', '20261126100000_chat_owner', '20261126120000_chat_feedback', '20261207080000_feedback', '20261207100000_feedback_itsd']) m
     WHERE NOT EXISTS (SELECT 1 FROM "_prisma_migrations" WHERE migration_name = m);
   END IF;
 END $$;

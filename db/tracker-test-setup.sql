@@ -351,7 +351,11 @@ CREATE TABLE public."Feedback" (
     reply text,
     "updatedBy" text,
     "createdAt" timestamp(3) without time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
-    "updatedAt" timestamp(3) without time zone DEFAULT CURRENT_TIMESTAMP NOT NULL
+    "updatedAt" timestamp(3) without time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
+    "itsdStatus" text,
+    "itsdAt" timestamp(3) without time zone,
+    "itsdTo" text,
+    "itsdError" text
 );
 
 
@@ -1340,25 +1344,26 @@ INSERT INTO public."Status" VALUES (8, 'FINISHED', 'انتهى', 'CLOSED', 8);
 -- Data for Name: User; Type: TABLE DATA; Schema: public; Owner: -
 --
 
-INSERT INTO public."User" VALUES (1, NULL, 'agent@system.local', 'المساعد الذكي', 'ASSISTANT', true, '2026-12-07 08:33:57.78');
+INSERT INTO public."User" VALUES (1, NULL, 'agent@system.local', 'المساعد الذكي', 'ASSISTANT', true, '2026-12-07 08:40:46.271');
 
 
 --
 -- Data for Name: _prisma_migrations; Type: TABLE DATA; Schema: public; Owner: -
 --
 
-INSERT INTO public._prisma_migrations VALUES ('e8a58f70-d963-4c84-a916-798e211e0b00', 'efe475cfd673b24c69c372f6ccaea4ff334cbee95d11583eef807117b56381cc', '2026-12-07 08:33:56.490254+00', '20261105095210_init', NULL, NULL, '2026-12-07 08:33:56.448251+00', 1);
-INSERT INTO public._prisma_migrations VALUES ('b049a9fe-2e24-41ec-a9c4-7173e5eddea8', 'e4406aa0fa3f7b5003327dfd00dd3cccb91a0e55844532d102220f235ae0a427', '2026-12-07 08:33:56.497823+00', '20261106053011_inbound_email', NULL, NULL, '2026-12-07 08:33:56.490934+00', 1);
-INSERT INTO public._prisma_migrations VALUES ('2d8586c5-b341-4bf6-aa1d-863ab3137c68', 'fa8744cee8124c093c830d879de39870931f2e5fca34b263ba5a00e52796ee5b', '2026-12-07 08:33:56.504675+00', '20261109094455_org_units', NULL, NULL, '2026-12-07 08:33:56.498469+00', 1);
-INSERT INTO public._prisma_migrations VALUES ('f9ee1737-3dcc-4c6b-9026-58746238c938', '3988e535b49fec62544fc4e265c9ca8a94061fbcd892f18f1b7971ea53161075', '2026-12-07 08:33:56.507349+00', '20261109100343_sector_tree', NULL, NULL, '2026-12-07 08:33:56.505049+00', 1);
-INSERT INTO public._prisma_migrations VALUES ('d213f365-9a88-462d-824e-f4eb46f5b454', 'ff9ba4a610709ceb62608db675e5dc545cc7e0bff30fa099aff0141be48c1260', '2026-12-07 08:33:56.513159+00', '20261110080000_email_outlook_link', NULL, NULL, '2026-12-07 08:33:56.511633+00', 1);
-INSERT INTO public._prisma_migrations VALUES ('1f268162-e607-4463-a460-e86bb4eba8ea', '02132717dd480fe48c5400f6c9ed972d4d1dd8ad576bd3b67b723793193d102b', '2026-12-07 08:33:56.517006+00', '20261111060000_team_assignment', NULL, NULL, '2026-12-07 08:33:56.514182+00', 1);
-INSERT INTO public._prisma_migrations VALUES ('bc5e4178-67d9-4d3a-9e1c-e36535dd86f3', '7c21c04b98d9f97e6526c9367500d1c6e383bfa10b051869de7d23e9c20f5389', '2026-12-07 08:33:56.523999+00', '20261124060000_email_reading', NULL, NULL, '2026-12-07 08:33:56.517698+00', 1);
-INSERT INTO public._prisma_migrations VALUES ('b6cfc168-3f14-4754-bcfd-3cd49f755269', 'c8db814c784aa772de5e47502c808c15a293c7504c8ffbafe41bdc64b0d466a2', '2026-12-07 08:33:56.529472+00', '20261126060000_department_targets', NULL, NULL, '2026-12-07 08:33:56.524453+00', 1);
-INSERT INTO public._prisma_migrations VALUES ('fa240320-9060-456e-b632-98a9a6a5e102', '04a15c2b99cebf1816f7edb208b5f226ca65e379690b182291a91940630ca378', '2026-12-07 08:33:56.534998+00', '20261126080000_chat_history', NULL, NULL, '2026-12-07 08:33:56.53003+00', 1);
-INSERT INTO public._prisma_migrations VALUES ('362093ad-ed91-48b8-8a66-6f443d70d4d7', '15da7fe968572b3a85b444a1bc811180584d9a9c6634e4f6be1ba2e992d87e5f', '2026-12-07 08:33:56.538161+00', '20261126100000_chat_owner', NULL, NULL, '2026-12-07 08:33:56.535351+00', 1);
-INSERT INTO public._prisma_migrations VALUES ('480f5f07-de33-47c7-bff8-62a2842362ab', '50d86b1a732dd37fbb5b7a34a611677c252ed8f63603658d1a666a7f9f5b9fe2', '2026-12-07 08:33:56.539858+00', '20261126120000_chat_feedback', NULL, NULL, '2026-12-07 08:33:56.538487+00', 1);
-INSERT INTO public._prisma_migrations VALUES ('c91adee6-6c52-4b1e-9e2c-00b7f18cdf48', '014d6e7aeff5d657e8696e420e3930291acf25f43dcb806f7645147bbaea2324', '2026-12-07 08:33:56.544288+00', '20261207080000_feedback', NULL, NULL, '2026-12-07 08:33:56.54015+00', 1);
+INSERT INTO public._prisma_migrations VALUES ('45c92e14-5efe-48a1-a744-bb90dff97cda', 'efe475cfd673b24c69c372f6ccaea4ff334cbee95d11583eef807117b56381cc', '2026-12-07 08:40:45.515126+00', '20261105095210_init', NULL, NULL, '2026-12-07 08:40:45.470808+00', 1);
+INSERT INTO public._prisma_migrations VALUES ('702b4707-e846-418a-8aaf-9850526d044c', 'e4406aa0fa3f7b5003327dfd00dd3cccb91a0e55844532d102220f235ae0a427', '2026-12-07 08:40:45.521048+00', '20261106053011_inbound_email', NULL, NULL, '2026-12-07 08:40:45.515609+00', 1);
+INSERT INTO public._prisma_migrations VALUES ('63dc4f7e-fb68-4de9-8055-c4f7fdad9910', 'fa8744cee8124c093c830d879de39870931f2e5fca34b263ba5a00e52796ee5b', '2026-12-07 08:40:45.527748+00', '20261109094455_org_units', NULL, NULL, '2026-12-07 08:40:45.521657+00', 1);
+INSERT INTO public._prisma_migrations VALUES ('00f5a863-acbe-4713-a5ec-813eab4cbe47', '3988e535b49fec62544fc4e265c9ca8a94061fbcd892f18f1b7971ea53161075', '2026-12-07 08:40:45.53271+00', '20261109100343_sector_tree', NULL, NULL, '2026-12-07 08:40:45.528906+00', 1);
+INSERT INTO public._prisma_migrations VALUES ('05fa9492-7db4-485e-8b79-ed83636d7b9f', 'ff9ba4a610709ceb62608db675e5dc545cc7e0bff30fa099aff0141be48c1260', '2026-12-07 08:40:45.535227+00', '20261110080000_email_outlook_link', NULL, NULL, '2026-12-07 08:40:45.533402+00', 1);
+INSERT INTO public._prisma_migrations VALUES ('1d1035cd-4974-4621-9149-47719dfddb75', '02132717dd480fe48c5400f6c9ed972d4d1dd8ad576bd3b67b723793193d102b', '2026-12-07 08:40:45.538556+00', '20261111060000_team_assignment', NULL, NULL, '2026-12-07 08:40:45.535719+00', 1);
+INSERT INTO public._prisma_migrations VALUES ('7d8e58e2-b84c-49d8-9147-839e3653697d', '7c21c04b98d9f97e6526c9367500d1c6e383bfa10b051869de7d23e9c20f5389', '2026-12-07 08:40:45.545401+00', '20261124060000_email_reading', NULL, NULL, '2026-12-07 08:40:45.538959+00', 1);
+INSERT INTO public._prisma_migrations VALUES ('b1c36081-9005-49f2-96dc-755cea976189', 'c8db814c784aa772de5e47502c808c15a293c7504c8ffbafe41bdc64b0d466a2', '2026-12-07 08:40:45.552185+00', '20261126060000_department_targets', NULL, NULL, '2026-12-07 08:40:45.545972+00', 1);
+INSERT INTO public._prisma_migrations VALUES ('aee64a01-3cac-4559-974a-3df7219d785d', '04a15c2b99cebf1816f7edb208b5f226ca65e379690b182291a91940630ca378', '2026-12-07 08:40:45.558513+00', '20261126080000_chat_history', NULL, NULL, '2026-12-07 08:40:45.552804+00', 1);
+INSERT INTO public._prisma_migrations VALUES ('a96acb58-00d7-4d6e-8de4-e5fd512ab988', '15da7fe968572b3a85b444a1bc811180584d9a9c6634e4f6be1ba2e992d87e5f', '2026-12-07 08:40:45.561817+00', '20261126100000_chat_owner', NULL, NULL, '2026-12-07 08:40:45.55887+00', 1);
+INSERT INTO public._prisma_migrations VALUES ('2fb48029-18bc-427e-b643-74927664ae18', '50d86b1a732dd37fbb5b7a34a611677c252ed8f63603658d1a666a7f9f5b9fe2', '2026-12-07 08:40:45.564071+00', '20261126120000_chat_feedback', NULL, NULL, '2026-12-07 08:40:45.562389+00', 1);
+INSERT INTO public._prisma_migrations VALUES ('6ab73bd1-696c-4719-9103-cf3696ebfe53', '014d6e7aeff5d657e8696e420e3930291acf25f43dcb806f7645147bbaea2324', '2026-12-07 08:40:45.568279+00', '20261207080000_feedback', NULL, NULL, '2026-12-07 08:40:45.564551+00', 1);
+INSERT INTO public._prisma_migrations VALUES ('f46fb4ac-cfed-4c01-8764-f1ad0df4628d', '989886324d9467eda77f028490a245fb900a7829ee75175e47ee247c46f41441', '2026-12-07 08:40:45.571058+00', '20261207100000_feedback_itsd', NULL, NULL, '2026-12-07 08:40:45.568961+00', 1);
 
 
 --
@@ -3112,6 +3117,14 @@ DECLARE
   v_reply text := NULLIF(btrim(COALESCE(p->>'reply', '')), '');
   v_check int; v_shot bytea; v_type text := lower(COALESCE(p->>'shotType', '')); v_id int; v_old record;
 BEGIN
+  -- «إرسال إلى ITSD» from the side panel: hand the item to the email step (which checks the ITSD address).
+  IF v_action = 'itsd' THEN
+    v_id := NULLIF(p->>'id', '')::int;
+    IF NOT EXISTS (SELECT 1 FROM "Feedback" WHERE id = v_id) THEN
+      RETURN jsonb_build_object('ok', false, 'form', 'feedback', 'action', 'itsd', 'error', 'الملاحظة غير موجودة');
+    END IF;
+    RETURN jsonb_build_object('ok', true, 'form', 'feedback', 'action', 'itsd', 'id', v_id, 'mail', tracker_feedback_mail(v_id));
+  END IF;
   IF v_action = 'update' THEN
     IF COALESCE(p->>'status', '') NOT IN ('NEW', 'IN_PROGRESS', 'DONE') THEN
       RETURN jsonb_build_object('ok', false, 'form', 'feedback', 'action', 'update', 'error', 'اختر حالة الملاحظة');
@@ -3165,6 +3178,27 @@ BEGIN
           p->>'kind', p->>'priority', left(COALESCE(NULLIF(btrim(p->>'page'), ''), 'غير محددة'), 300), left(NULLIF(btrim(p->>'url'), ''), 1000),
           NULLIF(btrim(COALESCE(p->>'projectRef', '')), ''), v_check, v_comment, v_shot, CASE WHEN v_shot IS NULL THEN NULL ELSE v_type END)
   RETURNING id INTO v_id;
-  RETURN jsonb_build_object('ok', true, 'form', 'feedback', 'action', 'new', 'id', v_id, 'screenshot', v_shot IS NOT NULL);
+  RETURN jsonb_build_object('ok', true, 'form', 'feedback', 'action', 'new', 'id', v_id, 'screenshot', v_shot IS NOT NULL, 'mail', tracker_feedback_mail(v_id));
+END;
+$$;
+
+-- What the ITSD email needs about one feedback item (the dashboard's «Email ITSD» step), screenshot as base64.
+CREATE OR REPLACE FUNCTION tracker_feedback_mail(p_id int) RETURNS jsonb
+LANGUAGE sql STABLE AS $$
+  SELECT jsonb_build_object('id', f.id, 'kind', f.kind, 'priority', f.priority, 'page', f.page, 'url', f.url, 'projectRef', f."projectRef",
+           'checkNo', f."checkNo", 'comment', f.comment, 'author', f.author, 'createdAt', f."createdAt" AT TIME ZONE current_setting('TimeZone'),
+           'shot', CASE WHEN f.screenshot IS NOT NULL THEN translate(encode(f.screenshot, 'base64'), E'\n', '') END, 'shotType', f."screenshotType")
+  FROM "Feedback" f WHERE f.id = p_id;
+$$;
+
+-- Records whether the ITSD email went out (shown on «متابعة الملاحظات»). A failure never undoes the saved feedback.
+CREATE OR REPLACE FUNCTION tracker_feedback_itsd(p_id int, p_ok boolean, p_to text, p_error text) RETURNS jsonb
+LANGUAGE plpgsql AS $$
+BEGIN
+  UPDATE "Feedback" SET "itsdStatus" = CASE WHEN p_ok THEN 'SENT' ELSE 'FAILED' END, "itsdAt" = now(),
+         "itsdTo" = NULLIF(btrim(COALESCE(p_to, '')), ''), "itsdError" = CASE WHEN p_ok THEN NULL ELSE left(COALESCE(NULLIF(btrim(p_error), ''), 'خطأ غير معروف'), 500) END
+   WHERE id = p_id;
+  IF NOT FOUND THEN RETURN jsonb_build_object('ok', false, 'id', p_id); END IF;
+  RETURN jsonb_build_object('ok', true, 'id', p_id, 'sent', p_ok, 'to', p_to, 'error', CASE WHEN p_ok THEN NULL ELSE p_error END);
 END;
 $$;

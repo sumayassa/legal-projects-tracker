@@ -314,6 +314,11 @@ const TEST_CHECKS = [
 const CHECK_TEXT = Object.fromEntries(TEST_CHECKS.flatMap(([, items]) => items.map(([n, t]) => [n, t])));
 // What was posted in this request (a feedback form), and the database's answer.
 const FB_BODY = typeof req.body === 'object' && req.body ? req.body : {};
+// The IT service desk (ITSD) email: which kinds go by themselves («Login settings»: itsdEmail, itsdKinds), and the result of this request's email.
+const ITSD_ON = String(req.itsdEmail || '').trim() !== '';
+const ITSD_KINDS = String(req.itsdKinds || 'PROBLEM').toUpperCase().split(/[,;\s]+/).filter(Boolean);
+const ITSD_RESULT = (() => { try { return $('Record ITSD').first().json.itsd || null; } catch (e) { return null; } })();
+const itsdLine = (f) => f.itsdStatus === 'SENT' ? `<span class="itsd ok">أُرسلت إلى ITSD</span>` : f.itsdStatus === 'FAILED' ? `<span class="itsd err">لم تُرسل إلى ITSD</span>` : '';
 const FB_RESULT = (() => { try { const r = $('Save review').first().json.result; return r && r.form === 'feedback' ? r : null; } catch (e) { return null; } })();
 // The page the tester is on, in words, with its filters (recorded with the feedback).
 function feedbackPageOf() {
@@ -337,7 +342,10 @@ const FB_SEND_HREF = href({ ...FB_HERE, fbsend: 1 });
 function feedbackFlash() {
   const r = FB_RESULT;
   if (!r) return '';
-  if (r.action === 'new' && r.ok) return `<div class="flash ok" role="status">أُرسلت ملاحظتك (#${esc(r.id)})، شكراً لك. تتابع حالتها في <a href="${href({ view: 'feedback', f: 'mine' })}">متابعة الملاحظات</a>.</div>`;
+  const it = ITSD_RESULT && ITSD_RESULT.id === r.id ? ITSD_RESULT : null;
+  const itsdFail = it && !it.sent ? `<div class="flash err" role="alert">لم تُرسل الملاحظة #${esc(r.id)} إلى ITSD: ${esc(it.error || 'خطأ غير معروف')}. الملاحظة محفوظة، ويمكن إعادة الإرسال من <a href="${href({ view: 'feedback', f: 'all', fb: r.id })}">صفحتها</a>.</div>` : '';
+  if (r.action === 'new' && r.ok) return `<div class="flash ok" role="status">أُرسلت ملاحظتك (#${esc(r.id)})${it && it.sent ? '، وأُبلغ بها مكتب خدمة تقنية المعلومات (ITSD)' : ''}، شكراً لك. تتابع حالتها في <a href="${href({ view: 'feedback', f: 'mine' })}">متابعة الملاحظات</a>.</div>${itsdFail}`;
+  if (r.action === 'itsd' && r.ok) return it && it.sent ? `<div class="flash ok" role="status">أُرسلت الملاحظة #${esc(r.id)} إلى ITSD (${esc(it.to || '')})</div>` : itsdFail;
   if (r.action === 'update' && r.ok) return `<div class="flash ok" role="status">${r.changed ? `حُفظت الملاحظة #${esc(r.id)}${r.status ? `، وحالتها الآن «${esc((FB_STATUS[r.status] || [r.status])[0])}»` : ''}` : 'لم يتغير شيء'}</div>`;
   return ''; // errors show inside the open panel, with what was typed
 }
@@ -363,6 +371,7 @@ function feedbackSendDrawer() {
         <fieldset><legend class="flabel">النوع</legend>${seg('kind', [['PROBLEM', 'مشكلة'], ['SUGGESTION', 'اقتراح']], kind)}</fieldset>
         <fieldset><legend class="flabel">الأولوية</legend>${seg('priority', [['HIGH', 'عالي'], ['MEDIUM', 'متوسط'], ['LOW', 'منخفض']], prio)}</fieldset>
         <label class="field">ما الذي حدث أو ما اقتراحك؟<textarea class="ta" name="comment" required minlength="3" maxlength="4000" autofocus placeholder="مثال: ضغطت «تطبيق» ولم تتغير القائمة">${esc(sent.comment || '')}</textarea></label>
+        ${ITSD_ON ? `<p class="fbhint">${ITSD_KINDS.includes('PROBLEM') && ITSD_KINDS.includes('SUGGESTION') ? 'تُرسل الملاحظة أيضاً' : ITSD_KINDS.includes('SUGGESTION') ? 'يُرسل «اقتراح» أيضاً' : 'تُرسل «مشكلة» أيضاً'} إلى مكتب خدمة تقنية المعلومات (ITSD) بالبريد، مع لقطة الشاشة.</p>` : ''}
         <label class="field">بند من قائمة الاختبار (اختياري)<select name="checkNo"><option value="">— بلا بند —</option>${checks}</select></label>
         <div><div class="flabel">لقطة شاشة (اختيارية)</div>
           <label class="drop"><input type="file" name="shot_file" accept="image/png,image/jpeg,image/webp"><span class="dropt">اسحب الصورة هنا أو الصقها (Ctrl+V)، أو <u>اختر ملفاً</u></span><span class="fbmeta">PNG أو JPG حتى 5 ميغابايت</span></label>
@@ -412,6 +421,9 @@ textarea.ta{font:inherit;font-size:14px;color:var(--ink);border:1px solid #CFC9B
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
 .fbd fieldset{border:0;margin:0;padding:0;min-width:0}.fbd input[type=radio]{accent-color:var(--navy)}.fbshot{max-height:320px;object-fit:contain;background:#FAF9F6}
 @media (max-width:640px){.fbkp{grid-template-columns:1fr 1fr;gap:10px}.fbkp .card{padding:14px}.fbkp .kv{font-size:26px}.fbkp .kn{display:none}.fbact{white-space:normal}}
+.itsd{display:inline-block;border-radius:999px;padding:1px 8px;font-size:12px;margin-inline-start:4px}.itsd.ok{background:#E6EFE9;color:#3C7855}.itsd.err{background:#F8E3DC;color:var(--warn)}
+.fbitsd{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;border:1px solid var(--line);border-radius:10px;padding:10px 12px;background:#FAF9F6}.fbitsd .btn{min-height:38px}
+.fbhint{margin:0;font-size:13px;color:var(--muted);background:#F1EFEA;border-radius:8px;padding:8px 12px}
 .stlist{display:flex;flex-direction:column;gap:2px;border:1px solid var(--line);border-radius:10px;padding:4px}
 .fbt td{vertical-align:top}.fbt .fbc{font-weight:600;color:var(--navy);text-decoration:none}.fbt .fbc:hover{text-decoration:underline}
 .fbd{display:flex;flex-direction:column;gap:14px}.fbd p{margin:4px 0 0;font-size:15px;line-height:1.7;white-space:pre-wrap}
@@ -451,7 +463,7 @@ function feedbackView() {
   const next = (f) => { const [to, label] = FB_NEXT[f.status] || FB_NEXT.NEW; return `<form method="post" action="${esc(action)}" class="fbnext"><input type="hidden" name="csrf" value="${esc(CSRF)}"><input type="hidden" name="feedback_action" value="update"><input type="hidden" name="feedback_id" value="${f.id}"><button class="btn${to === 'DONE' ? ' primary' : ''}" name="status" value="${to}" aria-label="${label}: الملاحظة #${f.id}">${label}</button></form>`; };
   const table = list.length ? `<section class="card" style="padding:0"><div class="scroll"><table class="cards fbt"><thead><tr><th>الملاحظة</th><th>الصفحة</th><th>الأولوية</th><th>المرسل</th><th>الحالة</th><th><span class="sr">الإجراء</span></th></tr></thead><tbody>
     ${list.map((f) => `<tr><td><a class="fbc" href="${href({ view: 'feedback', f: Q.f, fb: f.id })}">${esc(f.comment.length > 90 ? f.comment.slice(0, 90) + '…' : f.comment)}</a>
-        <div class="small">${esc(FB_KIND[f.kind] || f.kind)} · #${f.id}${f.hasShot ? ' · 📎 لقطة شاشة' : ''}${f.checkNo ? ` · البند ${f.checkNo}` : ''}</div>
+        <div class="small">${esc(FB_KIND[f.kind] || f.kind)} · #${f.id}${f.hasShot ? ' · 📎 لقطة شاشة' : ''}${f.checkNo ? ` · البند ${f.checkNo}` : ''} ${itsdLine(f)}</div>
         ${f.reply ? `<div class="fbreply"><b>رد الفريق:</b> ${esc(f.reply.length > 120 ? f.reply.slice(0, 120) + '…' : f.reply)}</div>` : ''}</td>
       <td data-l="الصفحة">${/^\?/.test(String(f.url || '')) ? `<a href="${esc(f.url)}">${esc(f.page)}</a>` : esc(f.page)}</td><td data-l="الأولوية">${fbChip(FB_PRIORITY, f.priority)}</td>
       <td data-l="المرسل" class="small">${esc(f.author)}<br>${esc(when(f.createdAt))}</td><td data-l="الحالة">${fbChip(FB_STATUS, f.status)}</td>
@@ -484,6 +496,9 @@ function feedbackDetail() {
         <fieldset><legend class="flabel">الحالة</legend><div class="stlist" role="radiogroup">${Object.entries(FB_STATUS).map(([k, [l]]) => `<label class="stopt"><input type="radio" name="status" value="${k}"${k === status ? ' checked' : ''}><span><b>${l}</b><span class="small" style="display:block">${FB_STATUS_WHAT[k]}</span></span></label>`).join('')}</div></fieldset>
         <label class="field">رد على المرسل (اختياري، يظهر له مع الملاحظة)<textarea class="ta" name="reply" maxlength="2000" style="min-height:80px" placeholder="مثال: أُصلح في تحديث اليوم، جرّبه مرة أخرى">${esc(reply)}</textarea></label>
         ${f.updatedBy ? `<div class="small">آخر تحديث: ${esc(f.updatedBy)} · ${esc(when(f.updatedAt))}</div>` : ''}
+        <div class="fbitsd"><div><div class="flabel" style="margin:0">مكتب خدمة تقنية المعلومات (ITSD)</div>
+          <div style="font-size:14px">${f.itsdStatus === 'SENT' ? `${itsdLine(f)} إلى ${esc(f.itsdTo || '')} · ${esc(when(f.itsdAt))}` : f.itsdStatus === 'FAILED' ? `${itsdLine(f)} · ${esc(when(f.itsdAt))}<div class="small" style="color:var(--warn)">${esc(f.itsdError || '')}</div>` : ITSD_ON ? 'لم تُرسل إليه' : 'الإرسال إلى ITSD غير مفعّل: أضف عنوانه في «Login settings» (itsdEmail)'}</div></div>
+          ${ITSD_ON || f.itsdStatus ? `<button class="btn" name="itsd" value="1" formnovalidate>${f.itsdStatus ? 'إعادة الإرسال' : 'إرسال إلى ITSD'}</button>` : ''}</div>
         <hr style="border:none;border-top:1px solid var(--line2);margin:4px 0">
         ${f.checkNo ? `<div><div class="flabel">بند الاختبار</div><p style="font-size:14px">${f.checkNo} · ${esc(CHECK_TEXT[f.checkNo] || '')}</p></div>` : ''}
         ${f.shot ? `<div><div class="flabel">لقطة الشاشة</div><img class="fbshot" src="${esc(f.shot)}" alt="لقطة الشاشة المرفقة بالملاحظة #${f.id}"><a class="small" download="ملاحظة-${f.id}.${/png/.test(f.shot.slice(0, 20)) ? 'png' : 'jpg'}" href="${esc(f.shot)}">تنزيل الصورة</a></div>` : ''}

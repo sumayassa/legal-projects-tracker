@@ -25,6 +25,7 @@ if (b.feedback_action === 'new' || b.feedback_action === 'update') {
   const data = b.feedback_action === 'new'
     ? { action: 'new', kind: v('kind'), priority: v('priority'), page: v('page'), url: v('url'), projectRef: v('projectRef'), checkNo: v('checkNo'),
         comment: String(b.comment ?? '').trim(), shot, shotType }
+    : b.itsd === '1' ? { action: 'itsd', id: v('feedback_id') }
     : { action: 'update', id: v('feedback_id'), status: v('status'), ...(b.reply !== undefined ? { reply: String(b.reply).trim() } : {}) };
   return [{ json: { id: Number(b.feedback_id) || 0, decision: 'feedback', error: '', extraction: JSON.stringify(data), confidential: false, reviewer: String($('Check login').first().json.user || req.username || '') } }];
 }
