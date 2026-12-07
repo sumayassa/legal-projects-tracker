@@ -186,7 +186,9 @@ upgrade runs it once for members already on the list.
 
 ### Shared mailboxes on «فريق العمل» (7 Dec 2026)
 
-«صناديق البريد المشتركة» on the «فريق العمل» page lists the legal affairs' shared mailboxes (Legal Operations, a
+«صناديق البريد المشتركة» is the second tab of the «فريق العمل» page (`?view=team&tab=mailboxes`), laid out like the members tab of
+the approved design: an add card beside a card explaining the kinds, then the list; «تعديل» opens the side panel (as on the
+project page), where the mailbox is also switched off or on. It lists the legal affairs' shared mailboxes (Legal Operations, a
 department's team mailbox with its department, the DG office). Add or edit one there, or switch it off and on (never
 deleted). Emails to or from them count as inside the legal affairs for the «منجز» rule; they are never team members
 or workers, and a team member cannot use one of their addresses. Backend: GET/POST /api/admin/mailboxes,

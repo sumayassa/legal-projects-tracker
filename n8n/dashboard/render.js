@@ -27,6 +27,8 @@ const teamFlash = () => {
   try { r = $('Save review').first().json.result; } catch (e) { return ''; }
   // Only for a team change (a status or details change has its own message in «بيانات المشروع»).
   if (!r || r.ok === undefined || !String((req.body || {}).team_action || '')) return '';
+  // A mailbox form shows its own error beside the form (the add card or the side panel).
+  if (!r.ok && r.form === 'mailbox' && !(req.body || {}).switch) return '';
   if (!r.ok) return `<div class="flash err">لم يُحفظ: ${esc(r.error || 'خطأ غير معروف')}</div>`;
   if (r.form === 'mailbox' && r.active !== undefined) return `<div class="flash ok">${r.active ? 'فُعّل صندوق البريد، وتُحتسب رسائله من داخل الشؤون القانونية من الآن.' : 'أُوقف صندوق البريد. يمكن تفعيله مرة أخرى في أي وقت.'}</div>`;
   if (r.form === 'mailbox') return '<div class="flash ok">حُفظ صندوق البريد. يُطبَّق على الرسائل التي تُقرأ من الآن.</div>';
@@ -515,6 +517,7 @@ details.chat[open] .cx{display:flex;width:40px;height:40px;align-items:center;ju
 .dgrid{display:grid;grid-template-columns:1fr 1fr;gap:14px}.dgrid .wide{grid-column:1/-1}.dgrid .field select,.dgrid .field input{min-width:0;width:100%}
 .drawer footer{padding:14px 24px;border-top:1px solid var(--line);display:flex;gap:10px;background:#FAF9F6}.drawer footer .btn{flex:0 0 auto}
 body:has(.dov){overflow:hidden}
+.mbkinds{list-style:none;margin:12px 0 0;padding:0}.mbkinds li{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:10px 0;border-top:1px solid var(--line2)}.mbkinds li>div{display:flex;flex-direction:column;gap:2px;min-width:0}.mbkinds .num{font-size:18px;font-weight:700;color:var(--navy);flex:0 0 auto}
 @media (max-width:640px){.dgrid{grid-template-columns:1fr}.pact{width:100%}.pact>.btn{flex:1 1 auto}.stpop{left:auto;right:0}}
 .chead{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;margin-bottom:14px}.chead .h2{margin:0}
 .hact{display:flex;flex-wrap:wrap;gap:8px}.hact .btn{flex:0 0 auto;gap:6px;min-height:40px;padding:6px 14px;color:var(--navy)}.hact .btn:hover{background:#F1EFEA}
@@ -1111,34 +1114,79 @@ function teamView() {
       <td data-l="البريد" dir="ltr" style="text-align:right">${esc(m.email || '—')}</td><td data-l="الإدارة">${esc(m.unitName || '—')}</td><td data-l="مشاريع مفتوحة" class="num">${m.open ?? 0}</td>
       <td><details class="more"><summary>تعديل</summary><form method="post" action="${href({ view: 'team' })}">${hidden}<input type="hidden" name="member_id" value="${m.id}">${fields(m)}<div class="actions"><button class="btn primary">حفظ</button></div></form></details></td></tr>`).join('')
     || '<tr><td colspan="5" class="empty">لا يوجد أعضاء بعد. أضف أول عضو من الأعلى.</td></tr>';
-  // Shared mailboxes: inside the legal affairs for the «منجز» rule, never team members.
-  const MB_ROLES = [['OPERATIONS', 'العمليات القانونية'], ['DEPARTMENT_TEAM', 'صندوق بريد إدارة'], ['DG_OFFICE', 'مكتب المدير العام']];
-  const mbRole = (r) => (MB_ROLES.find(([c]) => c === r) || [r, r])[1];
-  const mailboxes = LISTS.mailboxes || [];
-  const mbHidden = `<input type="hidden" name="team_action" value="mailbox"><input type="hidden" name="csrf" value="${esc(CSRF)}">`;
-  const mbFields = (m) => `<div class="frow">
-      <label class="field" style="flex:1 1 240px">عنوان البريد<input name="address" type="email" dir="ltr" required value="${esc(m.address || '')}" placeholder="name@example.ae"></label>
-      <label class="field">النوع<select name="role" required>${MB_ROLES.map(([c, n]) => `<option value="${c}"${c === (m.role || 'DEPARTMENT_TEAM') ? ' selected' : ''}>${n}</option>`).join('')}</select></label>
-      <label class="field">الإدارة (لصندوق بريد إدارة)${unitSel(m.unitCode || '')}</label></div>
-    <div class="frow" style="margin-top:10px"><label class="field" style="flex:1 1 320px">الأسماء التي يظهر بها في Outlook (مفصولة بفاصلة)<input name="names" value="${esc((m.names || []).join('، '))}" placeholder="مثال: Legislations Department، إدارة التشريعات"></label></div>`;
-  const mbRows = mailboxes.map((m) => `<tr${m.active ? '' : ' class="off"'}><td dir="ltr" style="text-align:right"><b>${esc(m.address)}</b>${m.active ? '' : ' <span class="chip" style="background:#EEE;color:#555">موقوف</span>'}${(m.names || []).length ? `<div class="small" dir="rtl">يظهر باسم: ${esc(m.names.join('، '))}</div>` : ''}</td>
-      <td data-l="النوع">${esc(mbRole(m.role))}</td><td data-l="الإدارة">${esc(m.unitName || '—')}</td>
-      <td><div class="row" style="gap:8px;justify-content:flex-end"><details class="more"><summary>تعديل</summary><form method="post" action="${href({ view: 'team' })}">${mbHidden}<input type="hidden" name="mailbox_id" value="${m.id}">${mbFields(m)}<div class="actions"><button class="btn primary">حفظ</button></div></form></details>
-        <form method="post" action="${href({ view: 'team' })}" style="margin:0">${mbHidden}<input type="hidden" name="mailbox_id" value="${m.id}"><input type="hidden" name="switch" value="${m.active ? 'off' : 'on'}"><button class="btn" title="${m.active ? 'لن تُحتسب رسائله من داخل الشؤون القانونية' : ''}">${m.active ? 'إيقاف' : 'تفعيل'}</button></form></div></td></tr>`).join('')
-    || '<tr><td colspan="4" class="empty">لا توجد صناديق بريد مشتركة بعد.</td></tr>';
-  const mbErr = (() => { try { const r = $('Save review').first().json.result; return r && r.form === 'mailbox' && !r.ok; } catch (e) { return false; } })();
-  const mbSection = `<section class="card" id="mailboxes"><div class="row" style="align-items:baseline"><h2 class="h2">صناديق البريد المشتركة</h2><span class="small">${mailboxes.filter((m) => m.active).length} مفعّل</span></div>
-    <p class="sub">صناديق بريد الشؤون القانونية والتشريعات (العمليات القانونية، صناديق الإدارات، مكتب المدير العام). الرسائل منها وإليها تُحتسب من داخل الشؤون القانونية، فيُعدّ المشروع «منجزاً» عندما يُرسل أحدها النتيجة إلى الجهة. لا تُضاف إلى فريق العمل ولا تظهر فيمن يعمل على المشروع.</p>
-    <details class="more"${mbErr || !mailboxes.length ? ' open' : ''}><summary>+ إضافة صندوق بريد</summary><form method="post" action="${href({ view: 'team' })}">${mbHidden}${mbFields({})}<div class="actions"><button class="btn primary">إضافة</button></div></form></details>
-    <div class="scroll" style="margin-top:12px"><table class="cards"><thead><tr><th>العنوان</th><th>النوع</th><th>الإدارة</th><th></th></tr></thead><tbody>${mbRows}</tbody></table></div></section>`;
   const leads = (LISTS.unitLeads || []).map((u) => `<div class="pkv"><span>${esc(u.name)}</span><b>${esc(u.lead || 'لم يُحدَّد')}</b></div>`).join('');
-  return page('فريق العمل', `<div><h1>فريق العمل</h1><p class="sub">أعضاء الشؤون القانونية والتشريعات · ${list.filter((m) => m.active).length} عضواً نشطاً</p></div>
-    ${teamFlash()}${add}
+  // Shared mailboxes («صناديق البريد المشتركة», 7 Dec): a second tab of this page, laid out like the members tab of the
+  // approved design (an add card beside a side card, then the list); a mailbox is edited in the side panel (as on the
+  // project page) and switched off or on there. Inside the legal affairs for the «منجز» rule, never team members.
+  const TAB = String(Q.tab || '') === 'mailboxes' ? 'mailboxes' : 'members';
+  const mailboxes = LISTS.mailboxes || [];
+  const tabs = `<div class="pills" role="tablist" aria-label="أقسام فريق العمل">${[['members', 'الأعضاء', list.filter((m) => m.active).length], ['mailboxes', 'صناديق البريد المشتركة', mailboxes.filter((m) => m.active).length]]
+    .map(([k, l, n]) => `<a class="pill${k === TAB ? ' on' : ''}" role="tab" aria-selected="${k === TAB}" href="${href({ view: 'team', tab: k === 'members' ? '' : k })}">${l}<span style="opacity:.75;margin-inline-start:6px">${n}</span></a>`).join('')}</div>`;
+  const membersTab = `${add}
     <section class="card"><h2 class="h2">رؤساء الإدارات</h2><p class="sub">يُسند إليهم المشروع الجديد من البريد عندما لا يكون أي عضو في الرسالة.</p><div class="grp">${leads || '<p class="empty">لا توجد إدارات</p>'}</div></section>
     <section class="card" style="padding:0"><div class="scroll"><table class="cards"><thead><tr><th>العضو</th><th>البريد</th><th>الإدارة</th><th class="num">مشاريع مفتوحة</th><th></th></tr></thead><tbody>${rows}</tbody></table></div></section>
-    ${mbSection}
-    <p class="note">يُضاف العضو إلى المشروع تلقائياً من البريد إذا كان مرسل الرسالة أو مستلمها أو في نسخة منها (حسب بريده)، أو ذُكر اسمه أو أحد أسمائه الأخرى في الموضوع أو النص. إن لم يكن أي عضو في الرسالة يُسند المشروع إلى رئيس الإدارة المختصة. لا يُزال أحد تلقائياً.</p>`);
+    <p class="note">يُضاف العضو إلى المشروع تلقائياً من البريد إذا كان مرسل الرسالة أو مستلمها أو في نسخة منها (حسب بريده)، أو ذُكر اسمه أو أحد أسمائه الأخرى في الموضوع أو النص. إن لم يكن أي عضو في الرسالة يُسند المشروع إلى رئيس الإدارة المختصة. لا يُزال أحد تلقائياً.</p>`;
+  return page('فريق العمل', `<div><h1>فريق العمل</h1><p class="sub">أعضاء الشؤون القانونية والتشريعات وصناديق بريدها المشتركة</p></div>
+    ${tabs}${teamFlash()}${TAB === 'mailboxes' ? mailboxTab(mailboxes, units) : membersTab}`);
 }
+
+const MB_ROLES = [
+  ['OPERATIONS', 'العمليات القانونية', 'صندوق العمليات القانونية الذي تصل إليه الطلبات وتُرسل منه الردود.'],
+  ['DEPARTMENT_TEAM', 'صندوق بريد إدارة', 'صندوق مشترك لفريق إدارة، مثل إدارة التشريعات المحلية أو الاتحادية.'],
+  ['DG_OFFICE', 'مكتب المدير العام', 'صندوق مكتب المدير العام.'],
+];
+const mbRoleName = (r) => (MB_ROLES.find(([c]) => c === r) || [r, r])[1];
+/** «صناديق البريد المشتركة» tab: add card + what the kinds mean, the list, and the side panel to edit one. */
+function mailboxTab(mailboxes, units) {
+  let result = null; try { result = $('Save review').first().json.result; } catch (e) { /* nothing posted */ }
+  const body = req.body || {};
+  const posted = body.team_action === 'mailbox' && !body.switch;
+  const failed = posted && result && !result.ok;
+  const editId = String(Q.mb || '');
+  const editing = mailboxes.find((m) => String(m.id) === editId);
+  // The panel stays open after a failed save, with what was typed; it closes after a save.
+  const openPanel = editing && !(result && result.ok && result.form === 'mailbox');
+  const typed = (m) => (failed && String(body.mailbox_id || '') === String(m.id || '')
+    ? { ...m, address: body.address, role: body.role, unitCode: body.unit, names: String(body.names || '').split(/[،,]/).map((x) => x.trim()).filter(Boolean) } : m);
+  const tabHref = href({ view: 'team', tab: 'mailboxes' });
+  const hid = (id) => `<input type="hidden" name="team_action" value="mailbox"><input type="hidden" name="csrf" value="${esc(CSRF)}">${id ? `<input type="hidden" name="mailbox_id" value="${id}">` : ''}`;
+  const unitSel = (cur) => `<select name="unit"><option value="">—</option>${units.map(([c, n]) => `<option value="${esc(c)}"${c === cur ? ' selected' : ''}>${esc(n)}</option>`).join('')}</select>`;
+  const fields = (m, wide) => `<div class="${wide ? 'dgrid' : 'frow'}" style="align-items:flex-start">
+      <label class="field${wide ? ' wide' : ''}" style="flex:1 1 260px">عنوان البريد<input name="address" type="email" dir="ltr" required maxlength="320" value="${esc(m.address || '')}" placeholder="team@example.ae"></label>
+      <label class="field" style="flex:1 1 200px">النوع<select name="role" required>${MB_ROLES.map(([c, n]) => `<option value="${c}"${c === (m.role || 'DEPARTMENT_TEAM') ? ' selected' : ''}>${n}</option>`).join('')}</select></label>
+      <label class="field" style="flex:1 1 200px">الإدارة${unitSel(m.unitCode || '')}<span class="small">مطلوبة لصندوق بريد إدارة فقط</span></label>
+      <label class="field${wide ? ' wide' : ''}" style="flex:1 1 100%">أسماؤه في Outlook (مفصولة بفاصلة)<input name="names" maxlength="600" value="${esc((m.names || []).join('، '))}" placeholder="مثال: Legislations Department، إدارة التشريعات"></label></div>`;
+  const ok = (a) => `<span class="chip" style="background:${a ? '#E6EFE9;color:#3C7855' : '#F1EFEA;color:#5A5A5A'}">${a ? 'مفعّل' : 'موقوف'}</span>`;
+  const addCard = `<section class="card" style="display:flex;flex-direction:column;gap:12px"><h2 class="h2">إضافة صندوق بريد</h2>
+    <p class="sub" style="margin:0">أضف صناديق البريد المشتركة للشؤون القانونية والتشريعات. يُطبَّق على الرسائل التي تُقرأ من الآن.</p>
+    ${failed && !body.mailbox_id ? `<div class="flash err" role="alert">لم يُحفظ: ${esc(result.error || 'خطأ غير معروف')}</div>` : ''}
+    <form method="post" action="${esc(tabHref)}">${hid('')}${fields(failed && !body.mailbox_id ? typed({}) : {})}<div class="actions"><button class="btn primary">إضافة صندوق البريد</button></div></form></section>`;
+  const counts = Object.fromEntries(MB_ROLES.map(([c]) => [c, mailboxes.filter((m) => m.active && m.role === c).length]));
+  const kindsCard = `<section class="card"><h2 class="h2">لماذا تُسجَّل؟</h2>
+    <p class="sub">الرسائل من هذه الصناديق وإليها تُحتسب من داخل الشؤون القانونية: يُعدّ المشروع «منجزاً» عندما يُرسل أحدها النتيجة إلى الجهة، ولا تُحتسب المراسلات بينها. لا تُضاف إلى فريق العمل ولا تظهر فيمن يعمل على المشروع.</p>
+    <ul class="mbkinds">${MB_ROLES.map(([c, n, d]) => `<li><div><b>${n}</b><span class="small">${d}</span></div><span class="num" aria-label="${counts[c]} مفعّل">${counts[c]}</span></li>`).join('')}</ul></section>`;
+  const rows = mailboxes.map((m) => `<tr${m.active ? '' : ' class="off"'}><td><b dir="ltr" style="unicode-bidi:isolate">${esc(m.address)}</b>${(m.names || []).length ? `<div class="small">${esc(m.names.join('، '))}</div>` : ''}</td>
+      <td data-l="النوع">${esc(mbRoleName(m.role))}</td><td data-l="الإدارة">${m.role === 'DEPARTMENT_TEAM' ? esc(m.unitName || '') || '<span class="chip" style="background:#FFF4DB;color:#6B4E00">اختر الإدارة</span>' : '—'}</td>
+      <td data-l="الحالة">${ok(m.active)}</td>
+      <td><a class="clink" href="${href({ view: 'team', tab: 'mailboxes', mb: m.id })}">${PEN_ICON}تعديل</a></td></tr>`).join('')
+    || '<tr><td colspan="5" class="empty">لا توجد صناديق بريد مشتركة بعد. أضف أولها من الأعلى.</td></tr>';
+  const list = `<section class="card" style="padding:0"><div class="scroll"><table class="cards"><thead><tr><th>العنوان</th><th>النوع</th><th>الإدارة</th><th>الحالة</th><th></th></tr></thead><tbody>${rows}</tbody></table></div></section>`;
+  let panel = '';
+  if (openPanel) {
+    const m = typed(editing);
+    const sw = editing.active
+      ? `<button class="btn danger" name="switch" value="off" formnovalidate style="margin-inline-start:auto">إيقاف الصندوق</button>`
+      : `<button class="btn" name="switch" value="on" formnovalidate style="margin-inline-start:auto">تفعيل الصندوق</button>`;
+    panel = `<div class="dov"><a class="dov-bg" href="${esc(tabHref)}" aria-label="إغلاق" tabindex="-1"></a>
+    <aside class="drawer" role="dialog" aria-modal="true" aria-labelledby="dtitle"><form method="post" action="${esc(href({ view: 'team', tab: 'mailboxes', mb: editing.id }))}">${hid(editing.id)}
+      <header><div><div class="dt" id="dtitle">تعديل صندوق البريد</div><div class="small" dir="ltr" style="text-align:right">${esc(editing.address)}</div></div><a class="dx" href="${esc(tabHref)}" aria-label="إغلاق">×</a></header>
+      <div class="dbody">${failed && String(body.mailbox_id || '') === String(editing.id) ? `<div class="flash err" role="alert">لم يُحفظ: ${esc(result.error || 'خطأ غير معروف')}</div>` : ''}${fields(m, true)}
+        <p class="note" style="margin-top:16px">${editing.active ? 'إيقاف الصندوق يعني أن رسائله لن تُحتسب من داخل الشؤون القانونية من الآن. لا يُحذف، ويمكن تفعيله مرة أخرى.' : 'هذا الصندوق موقوف: رسائله لا تُحتسب من داخل الشؤون القانونية.'}</p></div>
+      <footer><button class="btn primary">حفظ</button><a class="btn" href="${esc(tabHref)}">إلغاء</a>${sw}</footer></form></aside></div>`;
+  }
+  return `<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(420px,100%),1fr));gap:16px;align-items:start">${addCard}${kindsCard}</div>${list}${panel}`;
+}
+
 
 const html = VIEW === 'chat' ? chatView() : VIEW === 'projects' ? projectsView() : VIEW === 'project' ? projectView() : VIEW === 'review' ? reviewView() : VIEW === 'team' ? teamView() : mainView();
 return [{ json: { html } }];
