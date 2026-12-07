@@ -204,3 +204,18 @@ PUT /api/admin/mailboxes/:id (admins). Needs today's upgrade.
   - New feedback of those kinds is emailed through Microsoft Graph (`/me/sendMail`) with the screenshot attached. This uses the node «Email ITSD», which needs the Outlook credential with Mail.Send.
   - The item records sent or failed, with the reason (`Feedback.itsd*`).
   - A failed email never blocks saving the feedback. The side panel has «إرسال إلى ITSD» / «إعادة الإرسال».
+
+## English version (7 Dec 2026)
+
+- «عربي / English» at the bottom of the side menu (and on the sign-in page). Arabic, right to left, stays the default; the choice is kept per person in `UserPreference` (`tracker_set_language`; backend `GET/PUT /api/me/preferences`).
+- `n8n/dashboard/i18n.js` is put in front of the page code by the builder. `toEnglish()` turns the finished page left to right and translates the fixed text (labels, statuses, types, messages, dates). What came from emails and people stays as written; Arabic parts inside English lines are kept in order with right-to-left isolates. «تنزيل Excel» has English headings in English.
+- The chat answers in English when English is chosen, and says "average", never "median".
+- New fixed text on a page needs an entry in `I18N_EXACT` (or a pattern in `I18N_PATTERNS` when it holds numbers). The e2e test fails if a page's main labels stay in Arabic in English.
+
+## «جودة الوكيل» (7 Dec 2026)
+
+- `?view=quality`, in the side menu after «قائمة المراجعة». It follows the approved canvas page (`Quality.dc.html`) with real figures: last 7, 30 or 90 days compared with the period before.
+- Accuracy is measured on the emails a person reviewed: the agent's suggestion (`extraction`) against what was approved (`finalExtraction`), field by field. Rejections are emails dismissed in review, with their reasons. Edits after saving come from «تعديل المشروع».
+- Reading: read in full, read again, PDFs read only in part, failures. Chat: answers, 👍/👎, failed answers. Open tester feedback about the review queue and project pages is listed.
+- Averages only. Model latency and tokens are not recorded, so they are not shown. Emails about confidential projects are counted but their subjects are hidden.
+- The figures come from `quality` in `dashboard-data.sql`, computed only on this page (`$3` = days).

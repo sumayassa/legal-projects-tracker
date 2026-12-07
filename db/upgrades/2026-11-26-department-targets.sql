@@ -164,6 +164,15 @@ ALTER TABLE "Feedback" ADD COLUMN IF NOT EXISTS "itsdStatus" TEXT;
 ALTER TABLE "Feedback" ADD COLUMN IF NOT EXISTS "itsdAt" TIMESTAMP(3);
 ALTER TABLE "Feedback" ADD COLUMN IF NOT EXISTS "itsdTo" TEXT;
 ALTER TABLE "Feedback" ADD COLUMN IF NOT EXISTS "itsdError" TEXT;
+-- 7 Dec 2026: each person's dashboard language (عربي / English).
+CREATE TABLE IF NOT EXISTS "UserPreference" ("owner" TEXT NOT NULL, "userId" INTEGER, "language" TEXT NOT NULL DEFAULT 'ar',
+    "updatedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP, CONSTRAINT "UserPreference_pkey" PRIMARY KEY ("owner"));
+CREATE UNIQUE INDEX IF NOT EXISTS "UserPreference_userId_key" ON "UserPreference"("userId");
+DO $$ BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'UserPreference_userId_fkey') THEN
+    ALTER TABLE "UserPreference" ADD CONSTRAINT "UserPreference_userId_fkey" FOREIGN KEY ("userId") REFERENCES "User"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+  END IF;
+END $$;
 DO $$ BEGIN
   IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'Feedback_userId_fkey') THEN
     ALTER TABLE "Feedback" ADD CONSTRAINT "Feedback_userId_fkey" FOREIGN KEY ("userId") REFERENCES "User"("id") ON DELETE SET NULL ON UPDATE CASCADE;
@@ -218,7 +227,7 @@ DO $$ BEGIN
   IF to_regclass('"_prisma_migrations"') IS NOT NULL THEN
     INSERT INTO "_prisma_migrations" (id, checksum, finished_at, migration_name, started_at, applied_steps_count)
     SELECT gen_random_uuid()::text, 'n8n-upgrade-2026-11-26', now(), m, now(), 1
-    FROM unnest(ARRAY['20261126060000_department_targets', '20261126080000_chat_history', '20261126100000_chat_owner', '20261126120000_chat_feedback', '20261207080000_feedback', '20261207100000_feedback_itsd']) m
+    FROM unnest(ARRAY['20261126060000_department_targets', '20261126080000_chat_history', '20261126100000_chat_owner', '20261126120000_chat_feedback', '20261207080000_feedback', '20261207100000_feedback_itsd', '20261207120000_user_language']) m
     WHERE NOT EXISTS (SELECT 1 FROM "_prisma_migrations" WHERE migration_name = m);
   END IF;
 END $$;
@@ -1294,6 +1303,19 @@ BEGIN
    WHERE id = p_id;
   IF NOT FOUND THEN RETURN jsonb_build_object('ok', false, 'id', p_id); END IF;
   RETURN jsonb_build_object('ok', true, 'id', p_id, 'sent', p_ok, 'to', p_to, 'error', CASE WHEN p_ok THEN NULL ELSE p_error END);
+END;
+$$;
+
+-- The dashboard language of one person (عربي / English, 7 Dec 2026), from the switch in the side menu.
+CREATE OR REPLACE FUNCTION tracker_set_language(p_owner text, p_lang text) RETURNS jsonb
+LANGUAGE plpgsql AS $$
+DECLARE v_owner text := lower(NULLIF(btrim(p_owner), ''));
+BEGIN
+  IF v_owner IS NULL OR p_lang NOT IN ('ar', 'en') THEN RETURN jsonb_build_object('ok', false, 'form', 'lang'); END IF;
+  INSERT INTO "UserPreference" (owner, "userId", language, "updatedAt")
+  VALUES (v_owner, (SELECT u.id FROM "User" u WHERE lower(u.email) = v_owner AND NOT EXISTS (SELECT 1 FROM "UserPreference" x WHERE x."userId" = u.id AND x.owner <> v_owner)), p_lang, now())
+  ON CONFLICT (owner) DO UPDATE SET language = EXCLUDED.language, "updatedAt" = now();
+  RETURN jsonb_build_object('ok', true, 'form', 'lang', 'lang', p_lang);
 END;
 $$;
 

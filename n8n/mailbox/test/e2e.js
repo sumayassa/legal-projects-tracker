@@ -17,6 +17,10 @@ const psql = (sql, db = DB) => execFileSync('psql', [`${PGURL}/${db}`, '-qAt', '
 const psqlFile = (file, db = DB) => execFileSync('psql', [`${PGURL}/${db}`, '-q', '-v', 'ON_ERROR_STOP=1', '-f', file], { encoding: 'utf8', stdio: ['pipe', 'pipe', 'pipe'] });
 const q = (s) => "'" + String(s).replace(/'/g, "''") + "'";
 const one = (sql) => JSON.parse(psql(sql) || 'null');
+// The dashboard's data query with its parameters: $1 the opened feedback item, $2 the signed-in person, $3 the quality page's days (0 = off).
+const dashSql = (query = {}, user = 'tracker') => fs.readFileSync(path.join(ROOT, 'n8n', 'dashboard', 'dashboard-data.sql'), 'utf8').replace(/;\s*$/, '')
+  .replace(/\$1::int/g, String(Number(query.fb) || 0)).replace(/\$2::text/g, q(user))
+  .replace(/\$3::int/g, String(query.view === 'quality' ? ([7, 30, 90].includes(Number(query.qr)) ? Number(query.qr) : 30) : 0));
 
 async function runCode(name, nodes, input, json) {
   const $ = (n) => { const items = nodes[n]; if (!items) throw new Error(`Referenced node is unexecuted: ${n}`); return { first: () => items[0], all: () => items, item: items[0] }; };
@@ -301,7 +305,7 @@ test('Who works on what, and the target by department and request kind', async (
   assert.deepStrictEqual(team().map((m) => m.name), ['سارة محمد الكعبي']);
   one(`SELECT tracker_set_project_team(${pid}, ARRAY[${sara}, (SELECT id FROM "TeamMember" WHERE "nameAr" = 'خالد سعيد المنصوري')], ${sara}, 'tracker')`);
   // The dashboard: 20 working days for a legislation study in local legislation; other departments have none yet.
-  const dash = () => one(fs.readFileSync(path.join(ROOT, 'n8n', 'dashboard', 'dashboard-data.sql'), 'utf8').replace(/;\s*$/, '').replace(/\$1::int/g, '0'));
+  const dash = () => one(dashSql());
   let p = dash().projects.find((x) => x.ref === result.projectRef);
   assert.deepStrictEqual([p.targetDays, p.targetNote, p.rounds[0].target], [20, null, 20]);
   assert.strictEqual(p.team[0].task, 'دراسة المشروع وإعداد الرد');
@@ -340,7 +344,7 @@ test('Project page «تعديل البيانات»: wrong type, request kind, en
   assert.match(ev[0], /^FIELD_EDITED: عُدّلت البيانات يدوياً \(tracker\): الموضوع: «لائحه المنشات» ← «لائحة المنشآت الصحية» · النوع: «.+» ← «.+» · نوع الطلب: تشريعي ← غير تشريعي · الجهة: «—» ← «.+» · تاريخ الورود أول مرة: 2026-10-30 ← 2026-10-29 · السبب: حسب كتاب الجهة$/);
   assert.match(ev[1], /^TRANSFERRED: أُحيل المشروع من «إدارة التشريعات المحلية» إلى «.+» \(tracker\)$/);
   // The dashboard shows the new values (and the department's target, which this department does not have yet).
-  const dp = one(fs.readFileSync(path.join(ROOT, 'n8n', 'dashboard', 'dashboard-data.sql'), 'utf8').replace(/;\s*$/, '').replace(/\$1::int/g, '0')).projects.find((x) => x.ref === result.projectRef);
+  const dp = one(dashSql()).projects.find((x) => x.ref === result.projectRef);
   assert.deepStrictEqual([dp.typeCode, dp.officeCode, dp.entity, dp.targetNote], ['REGULATIONS', 'DEPT_DECISIONS', entity, 'NO_KPI']);
   // A first date after the first reply is refused.
   psql(`UPDATE "Round" SET "repliedAt" = '2026-11-05' WHERE "projectId" = ${id} AND number = 1`);
@@ -353,7 +357,7 @@ test('Subjects that arrive as «????»: the dashboard shows the readable subject
     model({ messages: roles('INTERNAL', 'REQUEST'), project: { title: '????? ??? ???? ??????', typeCode: 'LAWS', nature: 'LEGISLATIVE' } }));
   assert.strictEqual(result.status, 'APPLIED', JSON.stringify(result));
   assert.strictEqual(project(result.projectRef).title, 'مشروع قرار بشأن الرسوم الجمركية');
-  const dash = one(fs.readFileSync(path.join(ROOT, 'n8n', 'dashboard', 'dashboard-data.sql'), 'utf8').replace(/;\s*$/, '').replace(/\$1::int/g, '0'));
+  const dash = one(dashSql());
   assert.strictEqual(dash.emails.find((e) => e.ref === result.projectRef).subject, 'مشروع قرار بشأن الرسوم الجمركية');
   assert.strictEqual(one(`SELECT to_jsonb(tracker_unreadable('FW: مشروع قرار؟ (60)?'))`), false);
   // Projects saved earlier with a «????» title are renamed by the upgrade, and the change is logged.
@@ -392,7 +396,7 @@ test('«صناديق البريد المشتركة» on «فريق العمل»:
   assert.deepStrictEqual(await post({ team_action: 'mailbox', csrf: 'x', mailbox_id: String(added.id), switch: 'off' }), { ok: true, id: added.id, active: false, form: 'mailbox' });
   assert.strictEqual(row().active, false);
   // The page lists it as switched off, with «تفعيل».
-  const data = one(fs.readFileSync(path.join(ROOT, 'n8n', 'dashboard', 'dashboard-data.sql'), 'utf8').replace(/;\s*$/, '').replace(/\$1::int/g, '0'));
+  const data = one(dashSql());
   assert.ok(data.lists.mailboxes.some((m) => m.address === 'dg.office@ecouncil.ae' && !m.active));
   assert.strictEqual(data.lists.mailboxes.find((m) => m.role === 'OPERATIONS').address, 'legaloperations@ecouncil.ae');
   assert.ok((await post({ team_action: 'mailbox', csrf: 'x', mailbox_id: String(added.id), switch: 'on' })).ok);
@@ -411,7 +415,7 @@ test('«إرسال ملاحظة» from any page and «ملاحظات الاخت�
     return JSON.parse(psql(`PREPARE f(int, text, jsonb, boolean, text, text) AS ${sql}; EXECUTE f(${r.id}, ${q(r.decision)}, ${q(r.extraction)}, false, ${q(r.reviewer)}, '')`).split('\n').pop());
   };
   const page = async (query, body = {}, result) => {
-    const data = one(fs.readFileSync(path.join(ROOT, 'n8n', 'dashboard', 'dashboard-data.sql'), 'utf8').replace(/;\s*$/, '').replace(/\$1::int/g, String(Number(query.fb) || 0)));
+    const data = one(dashSql(query));
     const nodes = { ...login(body, query), 'Read tracker data': [{ json: { data } }] };
     if (result) nodes['Save review'] = [{ json: { result } }];
     return (await run('Build page', nodes))[0].json.html;
@@ -524,6 +528,55 @@ test('Dashboard chat: saved conversations, automatic title, rename, 30-day reten
   assert.ok(!chat({ owner: 'tracker' }).conversations.some((c) => c.id === id), 'deleted after 30 days');
   r = chat({ ...rec });
   assert.strictEqual(chat({ owner: 'tracker', action: 'delete', conv: String(r.current.id) }).conversations.length, 0);
+});
+
+test('English version and «جودة الوكيل»: the language switch is kept per person; the quality page counts reviews, corrections and rejections, hides confidential subjects', async () => {
+  const dwf = JSON.parse(fs.readFileSync(path.join(ROOT, 'n8n', 'dashboard.workflow.json'), 'utf8'));
+  const dcode = (n) => dwf.nodes.find((x) => x.name === n).parameters.jsCode;
+  const run = async (n, nodes) => { const $ = (k) => { if (!nodes[k]) throw new Error('Referenced node is unexecuted: ' + k); return { first: () => nodes[k][0], all: () => nodes[k] }; }; return (await new AsyncFunction('$', '$input', '$json', dcode(n))($, { all: () => [], first: () => null }, {})); };
+  const sql = fs.readFileSync(path.join(ROOT, 'n8n', 'dashboard', 'save-review.sql'), 'utf8').replace(/;\s*$/, '');
+  const login = (user, body, query) => ({ 'Login settings': [{ json: { body, query } }], 'Check login': [{ json: { user, csrf: 'x', ok: true } }] });
+  const page = async (user, query) => (await run('Build page', { ...login(user, {}, query), 'Read tracker data': [{ json: { data: one(dashSql(query, user)) } }] }))[0].json.html;
+  const setLang = async (user, lang) => {
+    const r = (await run('Prepare review', login(user, { lang_action: lang, csrf: 'x' }, {})))[0].json;
+    assert.strictEqual(r.decision, 'lang');
+    return JSON.parse(psql(`PREPARE l(int, text, jsonb, boolean, text, text) AS ${sql}; EXECUTE l(${r.id}, ${q(r.decision)}, ${q(r.extraction)}, false, ${q(r.reviewer)}, '')`).split('\n').pop());
+  };
+  // Arabic by default; English for the person who chose it only.
+  assert.match(await page('Sara@ecouncil.ae', {}), /<html lang="ar" dir="rtl">/);
+  assert.deepStrictEqual(await setLang('Sara@ecouncil.ae', 'en'), { ok: true, form: 'lang', lang: 'en' });
+  const en = await page('sara@ecouncil.ae', { view: 'projects' });
+  assert.match(en, /<html lang="en" dir="ltr">/);
+  assert.match(en, />Agent quality</); assert.match(en, />Send feedback</); assert.match(en, /aria-pressed="true" disabled>English</);
+  assert.doesNotMatch(en.replace(/<script[\s\S]*?<\/script>/g, ''), />(?:المشاريع|إرسال ملاحظة|جودة الوكيل)</, 'fixed labels are translated');
+  assert.match(await page('other@ecouncil.ae', {}), /<html lang="ar" dir="rtl">/, 'another person keeps Arabic');
+  // The quality page: a reviewed email with a corrected type, a rejected one, and an email about a confidential project.
+  const ids = one(`SELECT jsonb_agg(id ORDER BY id) FROM "InboundEmail" WHERE status = 'APPLIED' AND jsonb_typeof("finalExtraction") = 'object' AND "finalExtraction" #>> '{project,typeCode}' IS NOT NULL`);
+  assert.ok(ids.length >= 2, 'needs two applied emails from the earlier cases');
+  psql(`UPDATE "InboundEmail" SET "reviewedAt" = "createdAt" + interval '2 hours', reason = 'اعتمدها ريم الكعبي', edited = true,
+          extraction = jsonb_set(extraction, '{project,typeCode}', '"GUIDES"') WHERE id = ${ids[0]}`);
+  psql(`UPDATE "InboundEmail" SET "reviewedAt" = "createdAt" + interval '4 hours', reason = 'اعتمدها ريم الكعبي', extraction = "finalExtraction" WHERE id = ${ids[1]}`);
+  const rej = one(`SELECT to_jsonb(id) FROM "InboundEmail" WHERE id NOT IN (${ids.join(',')}) ORDER BY id DESC LIMIT 1`);
+  psql(`UPDATE "InboundEmail" SET status = 'DISMISSED', "reviewedAt" = now(), reason = 'استبعدها هند', "finalExtraction" = '{"rejectReason":"ليست عن مشروع"}' WHERE id = ${rej}`);
+  const qd = one(dashSql({ view: 'quality' })).quality;
+  assert.strictEqual(qd.periods.cur.reviewed, 2); assert.strictEqual(qd.periods.cur.edited, 1); assert.strictEqual(qd.periods.cur.rejected, 1);
+  assert.deepStrictEqual([qd.periods.cur.cls, qd.periods.cur.cls_ok], [2, 1]);
+  assert.ok(qd.corrections.some((c) => c.field === 'typeCode' && c.from === 'GUIDES' && c.by === 'ريم الكعبي'));
+  assert.deepStrictEqual(qd.rejectReasons, [{ reason: 'ليست عن مشروع', n: 1 }]);
+  assert.strictEqual(one(dashSql({ view: 'projects' })).quality, null, 'only computed on the quality page');
+  const secret = one(`SELECT to_jsonb(e.id) FROM "InboundEmail" e WHERE e."projectId" IS NOT NULL ORDER BY e.id DESC LIMIT 1`);
+  psql(`UPDATE "Project" SET confidential = true WHERE id = (SELECT "projectId" FROM "InboundEmail" WHERE id = ${secret})`);
+  const hidden = one(dashSql({ view: 'quality', qr: '90' })).quality.recent.find((r) => r.id === secret);
+  assert.ok(!hidden || (hidden.secret && hidden.subject === null && hidden.ref === null), 'a confidential project\'s email shows no subject or ref');
+  psql(`UPDATE "Project" SET confidential = false WHERE id = (SELECT "projectId" FROM "InboundEmail" WHERE id = ${secret})`);
+  const ar = await page('other@ecouncil.ae', { view: 'quality' });
+  assert.match(ar, /<h1>جودة الوكيل والاستخدام<\/h1>/); assert.match(ar, /دقة التصنيف<\/div><div class="kv">50%/); assert.match(ar, /رسائل يومياً \(متوسط\)/);
+  assert.doesNotMatch(ar, /وسيط/);
+  const enq = await page('sara@ecouncil.ae', { view: 'quality', qr: '7' });
+  assert.match(enq, />Classification accuracy</); assert.match(enq, />Emails per day \(average\)</); assert.match(enq, /aria-current="true">Last 7 days</);
+  assert.doesNotMatch(enq, /[Mm]edian/);
+  await setLang('Sara@ecouncil.ae', 'ar');
+  psql(`UPDATE "InboundEmail" SET "reviewedAt" = NULL, edited = false, extraction = "finalExtraction" WHERE id IN (${ids.join(',')})`);
 });
 
 (async () => {

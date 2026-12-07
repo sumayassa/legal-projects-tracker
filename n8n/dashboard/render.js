@@ -11,6 +11,8 @@ const review = D.review || [];
 const LISTS = D.lists || {};
 const CSRF = $('Check login').first().json.csrf || '';
 const USER = String($('Check login').first().json.user || req.username || '');
+// The person's language (عربي / English, kept per sign-in): the page is built in Arabic and translated at the end (i18n.js).
+const LANG = D.lang === 'en' ? 'en' : 'ar';
 
 const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const day = (v) => (v ? String(v).slice(0, 10) : '—');
@@ -20,7 +22,7 @@ const AR_MONTHS = ['يناير', 'فبراير', 'مارس', 'أبريل', 'ما
 const when = (v) => { if (!v) return '—'; const d = new Date(new Date(v).getTime() + 4 * 3600e3); const hh = String(d.getUTCHours()).padStart(2, '0'), mm = String(d.getUTCMinutes()).padStart(2, '0'); return `${d.getUTCDate()} ${AR_MONTHS[d.getUTCMonth()]} ${d.getUTCFullYear()}، ${hh}:${mm}`; };
 const href = (params) => '?' + Object.entries(params).filter(([, v]) => v !== undefined && v !== null && v !== '').map(([k, v]) => `${k}=${encodeURIComponent(v)}`).join('&');
 
-const VIEW = ['projects', 'review', 'project', 'team', 'chat', 'feedback'].includes(Q.view) ? Q.view : 'main';
+const VIEW = ['projects', 'review', 'project', 'team', 'chat', 'feedback', 'quality'].includes(Q.view) ? Q.view : 'main';
 // Result of a team change posted from this page (team page or project page), shown as a message.
 const teamFlash = () => {
   let r = null;
@@ -334,6 +336,7 @@ function feedbackPageOf() {
   if (VIEW === 'team') return { name: 'فريق العمل', detail: Q.tab === 'mailboxes' ? 'صناديق البريد المشتركة' : 'الأعضاء' };
   if (VIEW === 'chat') return { name: 'المحادثات', detail: '' };
   if (VIEW === 'feedback') return { name: 'متابعة الملاحظات', detail: '' };
+  if (VIEW === 'quality') return { name: 'جودة الوكيل', detail: Q_RANGES.some(([k]) => k === Q.qr) ? Q_RANGES.find(([k]) => k === Q.qr)[1] : 'آخر 30 يوماً' };
   return { name: 'لوحة المتابعة', detail: '' };
 }
 // The current page's address without the feedback panel's own parameters, to return to it and to open it again later.
@@ -455,10 +458,12 @@ function feedbackView() {
   const rows = [['#', 'الصفحة', 'المشكلة أو الاقتراح', 'النوع', 'الأولوية', 'مرجع لقطة الشاشة', 'اسم المختبِر', 'الحالة', 'بند الاختبار', 'التاريخ', 'الرد']]
     .concat(FEEDBACK.map((f) => [f.id, f.page, f.comment, FB_KIND[f.kind] || f.kind, (FB_PRIORITY[f.priority] || [f.priority])[0], f.hasShot ? `في المتتبع، ملاحظة #${f.id}` : '',
       f.author, (FB_STATUS[f.status] || [f.status])[0], f.checkNo ? `${f.checkNo} · ${CHECK_TEXT[f.checkNo] || ''}` : '', when(f.createdAt), f.reply || '']));
-  const csv = '﻿' + rows.map((r) => r.map(cell).join(',')).join('\r\n');
+  // In English the headings and fixed values are translated; what people wrote (comment, tester, reply) stays as written.
+  const enCell = (v, i) => (LANG === 'en' && ![2, 6, 10].includes(i) && typeof v === 'string' ? tr(v) : v);
+  const csv = '﻿' + rows.map((r) => r.map((v, i) => cell(enCell(v, i))).join(',')).join('\r\n');
   const DL = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg>';
   const PLUS = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>';
-  const actions = `<div class="pact">${FEEDBACK.length ? `<a class="btn" download="الملاحظات-${TODAY}.csv" href="data:text/csv;charset=utf-8,${encodeURIComponent(csv)}">${DL}<span>تنزيل Excel</span></a>` : ''}<a class="btn primary" href="${esc(FB_SEND_HREF)}">${PLUS}<span>إرسال ملاحظة</span></a></div>`;
+  const actions = `<div class="pact">${FEEDBACK.length ? `<a class="btn" download="${LANG === 'en' ? 'feedback' : 'الملاحظات'}-${TODAY}.csv" href="data:text/csv;charset=utf-8,${encodeURIComponent(csv)}">${DL}<span>تنزيل Excel</span></a>` : ''}<a class="btn primary" href="${esc(FB_SEND_HREF)}">${PLUS}<span>إرسال ملاحظة</span></a></div>`;
   const action = href({ view: 'feedback', f: Q.f });
   const next = (f) => { const [to, label] = FB_NEXT[f.status] || FB_NEXT.NEW; return `<form method="post" action="${esc(action)}" class="fbnext"><input type="hidden" name="csrf" value="${esc(CSRF)}"><input type="hidden" name="feedback_action" value="update"><input type="hidden" name="feedback_id" value="${f.id}"><button class="btn${to === 'DONE' ? ' primary' : ''}" name="status" value="${to}" aria-label="${label}: الملاحظة #${f.id}">${label}</button></form>`; };
   const table = list.length ? `<section class="card" style="padding:0"><div class="scroll"><table class="cards fbt"><thead><tr><th>الملاحظة</th><th>الصفحة</th><th>الأولوية</th><th>المرسل</th><th>الحالة</th><th><span class="sr">الإجراء</span></th></tr></thead><tbody>
@@ -506,11 +511,154 @@ function feedbackDetail() {
       <footer><button class="btn primary">حفظ</button><a class="btn" href="${esc(back)}">إلغاء</a></footer></form></aside></div>`;
 }
 
+// ---------- Agent quality («جودة الوكيل», 7 Dec 2026): how well the agent reads, classifies and links emails, what people corrected ----------
+// Matches the approved canvas page (Quality.dc.html) with real figures only: accuracy is measured on the emails a person reviewed.
+// Averages only («متوسط»), never medians. Targets are the canvas's starting values until the team sets its own.
+const Q_RANGES = [['7', 'آخر 7 أيام'], ['30', 'آخر 30 يوماً'], ['90', 'آخر 90 يوماً']];
+const Q_TARGETS = { auto: 80, fields: 90, cls: 95, links: 97 };
+const Q_FIELD = { intent: 'نوع الرسالة (جديد أو تحديث)', matchRef: 'المشروع المرتبط', typeCode: 'نوع المشروع', entityName: 'الجهة المعنية', nature: 'طابع المشروع',
+  departmentCode: 'الإدارة المسؤولة', statusCode: 'الحالة', receivedAt: 'تاريخ الورود', repliedAt: 'تاريخ الرد' };
+const Q_EDIT_FIELD = { title: 'عنوان المشروع', typeId: 'نوع المشروع', nature: 'طابع المشروع', entityId: 'الجهة المعنية', sectorId: 'القطاع المعني', firstReceivedAt: 'تاريخ الورود أول مرة', orgUnitId: 'الإدارة المسؤولة' };
+const Q_MATCH = [['OK', 'ربط صحيح', '#163F5F'], ['WRONG', 'رُبطت بمشروع خاطئ', '#86784E'], ['MISSED', 'ربط فائت (كانت ستُنشئ مشروعاً مكرراً)', '#9BC7CA'], ['WRONG_NEW', 'رُبطت بمشروع والصحيح مشروع جديد', '#A08EB9']];
+const Q_STATUS = { APPLIED: ['طُبّقت', '#E3F0F1', '#06626A'], PENDING_REVIEW: ['للمراجعة', '#EFEBE1', '#5C5236'], FAILED: ['تعذّرت', '#FDECEC', '#A3261F'], DISMISSED: ['استُبعدت', '#EEEAF4', '#5B4B78'], IGNORED: ['ليست عن مشروع', '#EFECE5', '#5A5A5A'] };
+
+// «من 6 رسائل», «من رسالتين», «من 12 رسالة»: Arabic counted noun after «من».
+const qMsgs = (n) => (n === 1 ? 'رسالة واحدة' : n === 2 ? 'رسالتين' : n >= 3 && n <= 10 ? `${n} رسائل` : `${n ?? 0} رسالة`);
+function qualityView() {
+  const QD = D.quality || {};
+  const qr = Q_RANGES.some(([k]) => k === Q.qr) ? Q.qr : '30';
+  const cur = (QD.periods || {}).cur || {}, prev = (QD.periods || {}).prev || {};
+  const pct = (n, d) => (d ? Math.round((n / d) * 100) : null);
+  const num = (n) => (n === null || n === undefined ? '—' : String(n));
+  const days = Number(qr);
+  const rangeWord = Q_RANGES.find(([k]) => k === qr)[1];
+  // Change from the period before, in points; «أفضل» / «أسوأ» says which way is good.
+  const trend = (a, b, unit = 'نقطة', lowerIsBetter = false) => {
+    if (a === null || b === null) return ['لا توجد بيانات للمقارنة بالفترة السابقة', 'var(--muted)'];
+    const d = Math.round((a - b) * 10) / 10;
+    if (!d) return ['دون تغيير عن الفترة السابقة', 'var(--muted)'];
+    const good = lowerIsBetter ? d < 0 : d > 0;
+    return [`${d > 0 ? '↑' : '↓'} ${Math.abs(d)} ${unit} عن الفترة السابقة`, good ? '#3C7855' : '#B4441B'];
+  };
+  const tiles = [
+    { l: 'رسائل عولجت', v: num(cur.total), s: `${rangeWord} · ${num(cur.pending)} بانتظار المراجعة`, t: trend(cur.total, prev.total || null, 'رسالة') },
+    { l: 'طُبّقت تلقائياً', p: pct(cur.auto, cur.relevant), pp: pct(prev.auto, prev.relevant), s: `${num(cur.auto)} من ${qMsgs(cur.relevant)} عن مشاريع طُبّقت دون مراجعة`, target: Q_TARGETS.auto },
+    { l: 'دقة الحقول', p: pct(cur.fields_ok, cur.fields), pp: pct(prev.fields_ok, prev.fields), s: `قيم لم يغيّرها المراجع، من ${qMsgs(cur.reviewed)} رُوجعت`, target: Q_TARGETS.fields },
+    { l: 'دقة التصنيف', p: pct(cur.cls_ok, cur.cls), pp: pct(prev.cls_ok, prev.cls), s: `نوع المشروع الصحيح، من ${qMsgs(cur.cls)}`, target: Q_TARGETS.cls },
+    { l: 'دقة الربط', p: pct(cur.links_ok, cur.links), pp: pct(prev.links_ok, prev.links), s: `ربط الرسالة بالمشروع الصحيح، من ${qMsgs(cur.links)}`, target: Q_TARGETS.links },
+    { l: 'متوسط زمن المراجعة', v: cur.review_hours === null || cur.review_hours === undefined ? '—' : `${cur.review_hours} س`, s: 'من ورود الرسالة حتى قرار المراجع', t: trend(cur.review_hours ?? null, prev.review_hours ?? null, 'س', true) },
+  ].map((x) => {
+    const v = x.v !== undefined ? x.v : x.p === null ? '—' : `${x.p}%`;
+    const [tt, tc] = x.t || trend(x.p, x.pp);
+    const meter = x.target ? `<div class="qmeter" role="img" aria-label="${esc(`${x.l}: ${v} والمستهدف ${x.target}%`)}"><i style="width:${x.p || 0}%"></i><b style="inset-inline-start:${x.target}%"></b></div><div class="kn">المستهدف ${x.target}%</div>` : '';
+    return `<div class="card gold kpi"><div class="kl">${x.l}</div><div class="kv">${v}</div><div class="kn">${x.s}</div><div class="qtrend" style="color:${tc}">${tt}</div>${meter}</div>`;
+  }).join('');
+
+  // Field accuracy, lowest first; under 90% in gold because the instructions need work there.
+  const byField = Object.entries(QD.byField || {}).map(([k, o]) => ({ k, n: o.n, p: pct(o.ok, o.n) })).sort((a, b) => a.p - b.p);
+  const fieldsCard = `<section class="card"><h2 class="h2">الفهم: دقة كل حقل</h2><p class="sub">نسبة القيم التي اعتمدها المراجع كما اقترحها الوكيل · ${rangeWord}</p>
+    ${byField.length ? `<div class="qbars">${byField.map((f) => `<div class="qbar" title="${esc(`${Q_FIELD[f.k] || f.k}: ${f.p}% من ${f.n}`)}"><span>${esc(Q_FIELD[f.k] || f.k)}</span><div class="qtrack"><i style="width:${f.p}%;background:${f.p < 90 ? 'var(--gold)' : 'var(--navy)'}"></i></div><b>${f.p}%</b></div>`).join('')}</div>
+      <p class="small" style="margin-top:14px">الأعمدة الأقل من 90% بلون مختلف لأنها تحتاج تحسين التعليمات.</p>`
+    : '<p class="empty">لا توجد رسائل رُوجعت واعتُمدت في هذه الفترة بعد. تظهر الدقة بعد أول مراجعة.</p>'}</section>`;
+
+  const match = QD.matching || {};
+  const mTotal = Q_MATCH.reduce((s, [k]) => s + (match[k] || 0), 0);
+  const typeErrors = QD.typeErrors || [];
+  const matchCard = `<section class="card"><h2 class="h2">الربط بالمشاريع</h2><p class="sub">نتيجة كل رسالة بعد المراجعة البشرية · ${qMsgs(mTotal)}</p>
+    ${mTotal ? `<div class="qstack" role="img" aria-label="${esc(Q_MATCH.map(([k, l]) => `${l}: ${match[k] || 0}`).join('، '))}">${Q_MATCH.filter(([k]) => match[k]).map(([k, l, c]) => `<i title="${esc(`${l}: ${match[k]}`)}" style="width:${(match[k] / mTotal) * 100}%;background:${c}"></i>`).join('')}</div>
+      <div class="qlegend">${Q_MATCH.map(([k, l, c]) => `<div><span><span class="sw" style="background:${c}"></span>${l}</span><span><b>${match[k] || 0}</b> <span class="small">(${pct(match[k] || 0, mTotal)}%)</span></span></div>`).join('')}</div>`
+    : '<p class="empty">لا توجد رسائل رُوجعت في هذه الفترة بعد.</p>'}
+    <h3 class="h3">أخطاء التصنيف الأكثر تكراراً</h3>
+    ${typeErrors.length ? `<div class="scroll"><table><thead><tr><th>اقترح الوكيل</th><th>النوع الصحيح</th><th class="num">مرات</th></tr></thead><tbody>${typeErrors.map((t) => `<tr><td>${esc(t.from || '—')}</td><td>${esc(t.to || '—')}</td><td class="num">${t.n}</td></tr>`).join('')}</tbody></table></div>`
+      : '<p class="small">لم يصحّح المراجعون نوع أي مشروع في هذه الفترة.</p>'}</section>`;
+
+  // Weekly field accuracy, last 8 weeks, with the 90% target. Axis from 50% so small changes show; said under the chart.
+  const weeks = []; { const t = new Date(TODAY + 'T00:00:00Z'); const dow = (t.getUTCDay() + 6) % 7; t.setUTCDate(t.getUTCDate() - dow); for (let i = 7; i >= 0; i--) { const d = new Date(t); d.setUTCDate(d.getUTCDate() - i * 7); weeks.push(d.toISOString().slice(0, 10)); } }
+  const wk = Object.fromEntries((QD.weekly || []).map((w) => [String(w.week).slice(0, 10), pct(w.ok, w.n)]));
+  const Y = (v) => 20 + ((100 - v) / 50) * 180, X = (i) => 90 + i * 95;
+  const pts = weeks.map((w, i) => ({ i, w, v: wk[w] ?? null })).filter((p) => p.v !== null);
+  const wkLabel = (w) => { const d = new Date(w + 'T00:00:00Z'); return `${d.getUTCDate()} ${AR_MONTHS[d.getUTCMonth()]}`; };
+  const chartSummary = pts.length ? `دقة الحقول أسبوعياً: ${pts.map((p) => `أسبوع ${wkLabel(p.w)} ${p.v}%`).join('، ')}؛ المستهدف 90%` : 'لا توجد مراجعات في آخر 8 أسابيع';
+  const chart = `<section class="card"><div class="chead"><div><h2 class="h2">دقة الحقول أسبوعياً</h2><p class="sub">النسبة المئوية، آخر 8 أسابيع، مع خط المستهدف 90%</p></div>
+      <div class="qkey"><span><span class="sw" style="background:var(--navy)"></span>دقة الحقول</span><span><span class="dash"></span>المستهدف</span></div></div>
+    ${pts.length ? `<svg viewBox="0 0 800 250" role="img" aria-label="${esc(chartSummary)}" class="qchart">
+      ${[100, 90, 75, 50].map((v) => `<line x1="50" x2="790" y1="${Y(v)}" y2="${Y(v)}" stroke="#EFECE5"/><text x="40" y="${Y(v) + 4}" font-size="12" fill="#5A5A5A" text-anchor="end">${v}%</text>`).join('')}
+      <line x1="50" x2="790" y1="${Y(90)}" y2="${Y(90)}" stroke="#B4441B" stroke-width="2" stroke-dasharray="6 5"/>
+      ${pts.length > 1 ? `<polyline points="${pts.map((p) => `${X(p.i)},${Y(Math.max(50, p.v))}`).join(' ')}" fill="none" stroke="#163F5F" stroke-width="3"/>` : ''}
+      ${pts.map((p) => `<circle cx="${X(p.i)}" cy="${Y(Math.max(50, p.v))}" r="5" fill="#163F5F"/><text x="${X(p.i)}" y="${Y(Math.max(50, p.v)) - 12}" font-size="12" font-weight="600" fill="#171717" text-anchor="middle">${p.v}%</text>`).join('')}
+      ${weeks.map((w, i) => `<text x="${X(i)}" y="242" font-size="12" fill="#5A5A5A" text-anchor="middle">${wkLabel(w)}</text>`).join('')}
+    </svg><p class="small">المحور يبدأ من 50%. كل نقطة أسبوع يبدأ يوم الاثنين؛ الأسابيع بلا مراجعات لا نقطة لها.</p>`
+      : '<p class="empty">لا توجد مراجعات في آخر 8 أسابيع بعد.</p>'}</section>`;
+
+  // People's corrections and rejections.
+  const people = QD.people || [];
+  const pe = QD.projectEdits || {};
+  const corrections = QD.corrections || [];
+  const rejects = QD.rejectReasons || [];
+  const fmtVal = (k, v) => { if (v === null || v === undefined || v === '') return '—'; if (k === 'typeCode') return ((LISTS.types || []).find((t) => t.code === v) || {}).name || v; if (k === 'departmentCode') return ((LISTS.departments || []).find((t) => t.code === v) || {}).name || v; if (k === 'intent') return { new_project: 'مشروع جديد', update_project: 'تحديث مشروع', not_relevant: 'ليست عن مشروع' }[v] || v; if (k === 'nature') return { LEGISLATIVE: 'تشريعي', NON_LEGISLATIVE: 'غير تشريعي' }[v] || v; return v; };
+  const editsCard = `<section class="card"><h2 class="h2">تعديلات المستخدمين ورفضهم</h2><p class="sub">${rangeWord} · من قائمة المراجعة ومن «تعديل المشروع»</p>
+    <div class="qmini">
+      <div><div class="small">عُدّلت قبل اعتمادها</div><b>${pct(cur.edited, cur.reviewed) ?? '—'}${cur.reviewed ? '%' : ''}</b><span class="small"> ${num(cur.edited)} من ${num(cur.reviewed)}</span></div>
+      <div><div class="small">رُفضت (استُبعدت)</div><b>${pct(cur.rejected, (cur.reviewed || 0) + (cur.rejected || 0)) ?? '—'}${(cur.reviewed || cur.rejected) ? '%' : ''}</b><span class="small"> ${num(cur.rejected)} من ${(cur.reviewed || 0) + (cur.rejected || 0)}</span></div>
+      <div><div class="small">تعديلات بعد الحفظ</div><b>${num(pe.edits || 0)}</b><span class="small"> على ${num(pe.projects || 0)} ${pe.projects === 1 ? 'مشروع' : 'مشاريع'}</span></div>
+    </div>
+    ${people.length ? `<div class="scroll"><table><thead><tr><th>المستخدم</th><th class="num">راجع</th><th class="num">عدّل</th><th class="num">استبعد</th><th class="num">تعديلات المشاريع</th><th>أكثر حقل عُدّل</th></tr></thead><tbody>
+      ${people.map((u) => `<tr><td>${esc(u.who)}</td><td class="num">${u.reviewed}</td><td class="num">${u.edited}</td><td class="num">${u.rejected}</td><td class="num">${u.projectEdits}</td><td>${esc(Q_FIELD[u.topField] || '—')}</td></tr>`).join('')}</tbody></table></div>` : '<p class="empty">لم يراجع أحد رسائل أو يعدّل مشاريع في هذه الفترة.</p>'}
+    ${Object.keys(pe.byField || {}).length ? `<p class="small">الحقول المعدّلة بعد الحفظ: ${Object.entries(pe.byField).sort((a, b) => b[1] - a[1]).map(([k, n]) => `${esc(Q_EDIT_FIELD[k] || k)} (${n})`).join('، ')}</p>` : ''}
+    <h3 class="h3">آخر التصحيحات في المراجعة</h3>
+    ${corrections.length ? `<div class="scroll"><table class="qcorr"><thead><tr><th>المشروع</th><th>الحقل</th><th>قبل</th><th>بعد</th><th>بواسطة</th></tr></thead><tbody>
+      ${corrections.map((c) => `<tr><td>${c.ref ? `<a href="${href({ view: 'project', ref: c.ref })}">${esc(c.ref)}</a>` : '—'}</td><td>${esc(Q_FIELD[c.field] || c.field)}</td><td style="color:#A3261F">${esc(fmtVal(c.field, c.from))}</td><td style="color:#06626A">${esc(fmtVal(c.field, c.to))}</td><td class="small">${esc(c.by || '—')}<br>${esc(when(c.at).split(/[،,]/)[0])}</td></tr>`).join('')}</tbody></table></div>`
+      : '<p class="small">لا توجد تصحيحات في هذه الفترة.</p>'}
+    ${rejects.length ? `<h3 class="h3">أسباب الرفض</h3><ul class="qlist">${rejects.map((r) => `<li><span>${esc(r.reason)}</span><b>${r.n}</b></li>`).join('')}</ul>` : ''}</section>`;
+
+  // Reading, chat and the feedback about what the agent read.
+  const rd = QD.reading || {};
+  const ch = QD.chat || {};
+  const fbx = QD.feedback || [];
+  const recent = QD.recent || [];
+  const perDay = cur.total ? Math.round((cur.total / days) * 10) / 10 : 0;
+  const box = (l, v, s = '') => `<div class="qbox"><div class="small">${l}</div><b>${v}</b>${s ? `<span class="small"> ${s}</span>` : ''}</div>`;
+  const healthCard = `<section class="card"><h2 class="h2">القراءة والاستخدام وصحة التشغيل</h2><p class="sub">سير عمل n8n ونموذج ${esc((QD.models || []).join('، ') || 'DeepSeek')}</p>
+    <div class="qboxes">
+      ${box('رسائل يومياً (متوسط)', perDay)}
+      ${box('قُرئت كاملة', rd.total ? `${pct(rd.complete, rd.total)}%` : '—', rd.total ? `${rd.complete} من ${rd.total}` : '')}
+      ${box('لم تُقرأ كاملة', num(rd.incomplete ?? 0), rd.reread ? `أُعيدت قراءة ${rd.reread}` : '')}
+      ${box('ملفات PDF قُرئ أولها فقط', num(rd.pdfPartial ?? 0), rd.pdfWaiting ? `${rd.pdfWaiting} بانتظار قرارك` : '')}
+      ${box('تعذّرت قراءتها أو تطبيقها', num(cur.failed ?? 0), `من ${num(cur.total)}`)}
+    </div>
+    <p class="small">زمن استجابة النموذج والرموز المستهلكة لا يسجلهما سير العمل بعد، فلا تظهر هنا.</p>
+    <h3 class="h3">آخر الرسائل</h3>
+    ${recent.length ? `<div class="scroll"><table><thead><tr><th>الوقت</th><th>الرسالة</th><th>النتيجة</th></tr></thead><tbody>
+      ${recent.map((r) => { const [l, bg, fg] = Q_STATUS[r.status] || [r.status, '#EFECE5', '#5A5A5A']; const label = r.status === 'APPLIED' && r.reviewed ? 'طُبّقت بعد المراجعة' : r.status === 'APPLIED' ? 'طُبّقت تلقائياً' : l;
+        return `<tr><td class="small nowrap">${esc(when(r.at))}</td><td>${r.secret ? '<span class="small">رسالة قد تخص مشروعاً سرياً</span>' : `${r.status === 'PENDING_REVIEW' || r.status === 'FAILED' ? `<a href="${href({ view: 'review', id: r.id })}">${esc(r.subject || '—')}</a>` : esc(r.subject || '—')}${r.ref ? ` <a class="small" href="${href({ view: 'project', ref: r.ref })}">${esc(r.ref)}</a>` : ''}`}${r.complete === false ? '<div class="small" style="color:#A3261F">لم تُقرأ كاملة</div>' : ''}</td><td><span class="chip" style="background:${bg};color:${fg}">${label}</span></td></tr>`; }).join('')}</tbody></table></div>`
+      : '<p class="small">لم تصل رسائل في هذه الفترة.</p>'}</section>`;
+
+  const chatCard = `<section class="card"><h2 class="h2">المساعد في المحادثات</h2><p class="sub">${rangeWord} · تقييم الإجابات بـ 👍 و 👎</p>
+    <div class="qboxes">
+      ${box('إجابات', num(ch.answers ?? 0))}
+      ${box('مفيدة', ch.helpful + ch.notHelpful ? `${pct(ch.helpful, ch.helpful + ch.notHelpful)}%` : '—', `👍 ${ch.helpful || 0} · 👎 ${ch.notHelpful || 0}`)}
+      ${box('تعذّرت الإجابة', ch.answers ? `${pct(ch.failed, ch.answers)}%` : '—', `${ch.failed || 0} من ${ch.answers || 0}`)}
+    </div>
+    <h3 class="h3">ملاحظات المختبرين عن الرسائل والمشاريع</h3>
+    ${fbx.length ? `<ul class="qlist">${fbx.slice(0, 6).map((f) => `<li><a href="${href({ view: 'feedback', fb: f.id })}">${esc(f.comment.length > 110 ? f.comment.slice(0, 110) + '…' : f.comment)}</a><span class="nowrap">${fbChip(FB_PRIORITY, f.priority)} ${fbChip(FB_STATUS, f.status)}</span></li>`).join('')}</ul>
+      <a class="small" href="${href({ view: 'feedback' })}">كل الملاحظات في «متابعة الملاحظات»</a>` : '<p class="small">لا توجد ملاحظات مفتوحة عن قائمة المراجعة أو صفحات المشاريع.</p>'}</section>`;
+
+  const pills = `<div class="pills" role="group" aria-label="الفترة">${Q_RANGES.map(([k, l]) => `<a class="pill${k === qr ? ' on' : ''}" href="${href({ view: 'quality', qr: k === '30' ? '' : k })}"${k === qr ? ' aria-current="true"' : ''}>${l}</a>`).join('')}</div>`;
+  return page('جودة الوكيل', `<div class="head"><div><h1>جودة الوكيل والاستخدام</h1><p class="sub">مدى فهم الوكيل للرسائل وتصنيفها وربطها بالمشاريع، وما صححه المستخدمون أو رفضوه</p></div>${pills}</div>
+    <div class="kpis qtiles">${tiles}</div>
+    <div class="grid2">${fieldsCard}${matchCard}</div>
+    ${chart}
+    ${editsCard}
+    <div class="grid2">${healthCard}${chatCard}</div>
+    <p class="note">الدقة تُحسب من الرسائل التي راجعها شخص: يُقارن ما اقترحه الوكيل بما اعتُمد. الرسائل التي طُبّقت تلقائياً لا تدخل في الدقة إلا إذا عُدّل المشروع بعدها («تعديلات بعد الحفظ»). المقارنة بالفترة السابقة للمدة نفسها. الرسائل التي قد تخص مشاريع سرية تُحسب في الأرقام ولا تظهر عناوينها.</p>`);
+}
+
 // ---------- Side menu and page frame ----------
 const ICON = {
   main: '<rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/>',
   projects: '<path d="M4 6h16M4 12h16M4 18h10"/>',
   review: '<path d="M4 6l8 6 8-6"/><rect x="3" y="5" width="18" height="14" rx="2"/>',
+  quality: '<path d="M4 19V9M10 19V5M16 19v-7M22 19H2"/>',
   chat: '<path d="M4 5h16v11H9l-5 4z"/><path d="M8 9.5h8M8 12.5h5"/>',
   feedback: '<path d="M9 11l3 3 8-8"/><path d="M20 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/>',
   team: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0M16 4.5a3.5 3.5 0 0 1 0 7M18 14a6.5 6.5 0 0 1 3.5 6"/>',
@@ -519,9 +667,11 @@ const navLink = (id, label, badge) => `<a class="${NAV_ON === id ? 'on' : ''}" h
 const nav = `<nav class="nav" aria-label="القائمة الرئيسية"><div class="stick">
   <div class="brand"><div class="bt">متتبع المشاريع القانونية</div><div class="bs">الشؤون القانونية والتشريعات</div></div>
   <input type="checkbox" id="menu" class="menu-t"><label for="menu" class="menu-b"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>القائمة${review.length ? `<span class="badge">${review.length}</span>` : ''}</label>
-  <div class="links">${navLink('main', 'لوحة المتابعة')}${navLink('projects', 'المشاريع')}${navLink('review', 'قائمة المراجعة', review.length || '')}${navLink('chat', 'المحادثات', (CHAT.conversations || []).length || '')}${navLink('team', 'فريق العمل')}${navLink('feedback', 'متابعة الملاحظات', FB_OPEN || '')}
+  <div class="links">${navLink('main', 'لوحة المتابعة')}${navLink('projects', 'المشاريع')}${navLink('review', 'قائمة المراجعة', review.length || '')}${navLink('quality', 'جودة الوكيل')}${navLink('chat', 'المحادثات', (CHAT.conversations || []).length || '')}${navLink('team', 'فريق العمل')}${navLink('feedback', 'متابعة الملاحظات', FB_OPEN || '')}
     <a class="fbbtn" href="${esc(FB_SEND_HREF)}"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M4 5h16v11H9l-5 4z"/><path d="M12 8v5M9.5 10.5h5"/></svg><span>إرسال ملاحظة</span></a></div>
-  <div class="who"><div class="wn">${esc(USER)}</div><a href="?logout=1">تسجيل الخروج</a></div>
+  <div class="who"><div class="wn">${esc(USER)}</div><a href="?logout=1">تسجيل الخروج</a>
+    <form class="langsw" method="post" action="${esc(href(FB_HERE) === '?' ? '?' : href(FB_HERE))}"><input type="hidden" name="csrf" value="${esc(CSRF)}"><span class="sr">اللغة</span>
+      <button name="lang_action" value="ar" lang="ar"${LANG === 'ar' ? ' aria-pressed="true" disabled' : ''}>عربي</button><button name="lang_action" value="en" lang="en"${LANG === 'en' ? ' aria-pressed="true" disabled' : ''}>English</button></form></div>
 </div></nav>`;
 
 // Progressive enhancement (the page works without it): when a question is sent, show it at once with a
@@ -561,7 +711,11 @@ a.kpi{display:block;text-decoration:none;color:var(--ink);position:relative}a.kp
 .go{display:block;margin-top:8px;font-size:12.5px;color:var(--navy)}
 .ptag{position:absolute;top:12px;left:12px;background:#E2E8EE;color:var(--navy);border-radius:999px;font-size:11.5px;padding:1px 8px;font-weight:500}
 .badge{margin-inline-start:auto;background:var(--gold);color:#fff;border-radius:999px;font-size:12px;padding:1px 8px;font-weight:500}
-.who{margin-top:auto;border-top:1px solid #2E5675;padding:16px 14px 0;color:#D5DEE5;font-size:13px}.who .wn{font-weight:600;color:#fff}.who a{color:#D5DEE5}
+.who{margin-top:auto;border-top:1px solid #2E5675;padding:16px 14px 0;color:#D5DEE5;font-size:13px}
+.langsw{display:inline-flex;margin-top:10px;border:1px solid #4A7393;border-radius:999px;padding:2px;gap:2px}.langsw button{font:inherit;font-size:13px;border:0;background:transparent;color:#D5DEE5;border-radius:999px;padding:4px 12px;min-height:32px;cursor:pointer}.langsw button[aria-pressed=true]{background:#fff;color:var(--navy);font-weight:600;cursor:default}.langsw button:not([disabled]):hover{background:var(--navy2);color:#fff}
+.who .langsw{display:flex;width:max-content}
+/* English (left to right): side panels and pop-ups open on the other side. */
+[dir=ltr] .drawer{left:auto;right:0}[dir=ltr] .stpop{left:auto;right:0}[dir=ltr] .ptag{left:auto;right:12px}[dir=ltr] .fbsteps li+li::before{content:'→'}[dir=ltr] [style*="text-align:right"]{text-align:left!important}[dir=ltr] details.chat{left:auto;right:24px}[dir=ltr] details.chat[open]>summary{left:auto;right:12px}[dir=ltr] .cbig{left:auto;right:60px}[dir=ltr] .kpop{right:auto;left:0}.who .wn{font-weight:600;color:#fff}.who a{color:#D5DEE5}
 main{flex:1;min-width:0;padding:clamp(16px,4vw,32px) clamp(16px,4vw,32px) 48px;display:flex;flex-direction:column;gap:20px}
 h1{margin:0;font-size:26px;font-weight:700}
 .sub{margin:4px 0 0;font-size:13px;color:var(--muted)}
@@ -575,6 +729,16 @@ h1{margin:0;font-size:26px;font-weight:700}
 .kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:16px}
 .kl{font-size:14px;color:var(--muted);display:flex;align-items:center;gap:6px}.kv{font-size:36px;font-weight:700;margin-top:6px;line-height:1.3}.kn{font-size:13px;color:var(--muted)}
 .card.alert{border-color:#F0B9A3;border-top:3px solid var(--warn)}.card.alert .kv{color:var(--warn)}
+.qtiles{grid-template-columns:repeat(3,minmax(0,1fr))}@media (max-width:1000px){.qtiles{grid-template-columns:repeat(2,minmax(0,1fr))}}@media (max-width:480px){.qtiles{grid-template-columns:1fr}}.qcorr td:last-child{white-space:nowrap}.qtrend{font-size:12.5px;font-weight:600;margin-top:6px}
+.qmeter{position:relative;height:6px;background:#EFECE5;border-radius:3px;margin-top:10px}.qmeter i{position:absolute;inset-inline-start:0;top:0;height:6px;border-radius:3px;background:var(--navy);max-width:100%}.qmeter b{position:absolute;top:-3px;width:2px;height:12px;background:var(--ink)}
+.qbars{display:flex;flex-direction:column;gap:12px;margin-top:18px}.qbar{display:grid;grid-template-columns:minmax(110px,150px) minmax(0,1fr) 48px;gap:12px;align-items:center;font-size:14px}.qbar b{text-align:end}
+.qtrack{height:12px;background:#EFECE5;border-radius:4px}.qtrack i{display:block;height:12px;border-radius:4px}
+.qstack{display:flex;gap:2px;height:28px;margin-top:18px}.qstack i{display:block;height:28px;border-radius:4px}
+.qlegend{display:flex;flex-direction:column;gap:10px;margin-top:16px;font-size:14px}.qlegend>div{display:flex;justify-content:space-between;gap:12px}.qlegend .sw{display:inline-block;width:10px;height:10px;border-radius:3px;margin-inline-end:8px}
+.h3{margin:22px 0 8px;font-size:15px;font-weight:600}
+.qchart{width:100%;height:auto;margin-top:14px;direction:ltr}.qkey{display:flex;gap:14px;font-size:13px;flex-wrap:wrap;align-items:center}.qkey .sw{display:inline-block;width:10px;height:10px;border-radius:3px;margin-inline-end:6px}.qkey .dash{display:inline-block;width:16px;border-top:2px dashed #B4441B;margin-inline-end:6px;vertical-align:middle}
+.qmini,.qboxes{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin:16px 0 12px}.qmini>div,.qbox{border:1px solid var(--line);border-radius:10px;padding:12px 14px}.qmini b,.qbox b{font-size:22px;font-weight:700}
+.qlist{list-style:none;margin:0 0 8px;padding:0}.qlist li{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:9px 0;border-top:1px solid var(--line2);font-size:14px}
 .grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(420px,100%),1fr));gap:16px}
 .row{display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px}
 .sw{display:inline-block;width:10px;height:10px;border-radius:3px}
@@ -598,8 +762,8 @@ details.drill>summary .hide{display:none}details.drill[open]>summary .hide{displ
 .mlabels{display:flex;gap:10px;padding-top:8px}.mlabels div{flex:1;text-align:center;font-size:12.5px;color:var(--muted)}
 .team{display:grid;grid-template-columns:minmax(100px,150px) minmax(0,1fr) 32px;align-items:center;gap:12px;font-size:14px}
 table{border-collapse:collapse;width:100%;font-size:14px}
-th{font-weight:500;color:var(--muted);text-align:right;padding:8px 10px;border-bottom:1px solid var(--line);white-space:nowrap}
-td{padding:10px;border-bottom:1px solid var(--line2);text-align:right;vertical-align:top}
+th{font-weight:500;color:var(--muted);text-align:start;padding:8px 10px;border-bottom:1px solid var(--line);white-space:nowrap}
+td{padding:10px;border-bottom:1px solid var(--line2);text-align:start;vertical-align:top}
 .scroll{overflow-x:auto}
 .chip{display:inline-block;border-radius:999px;padding:3px 10px;font-size:12.5px;font-weight:500;white-space:nowrap}
 .empty{text-align:center;color:var(--muted);padding:24px;font-size:14px}
@@ -734,7 +898,7 @@ details.chat[open] .cx{display:flex;width:40px;height:40px;align-items:center;ju
 .drawer footer{padding:14px 24px;border-top:1px solid var(--line);display:flex;gap:10px;background:#FAF9F6}.drawer footer .btn{flex:0 0 auto}
 body:has(.dov){overflow:hidden}
 .mbkinds{list-style:none;margin:12px 0 0;padding:0}.mbkinds li{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:10px 0;border-top:1px solid var(--line2)}.mbkinds li>div{display:flex;flex-direction:column;gap:2px;min-width:0}.mbkinds .num{font-size:18px;font-weight:700;color:var(--navy);flex:0 0 auto}
-@media (max-width:640px){.dgrid{grid-template-columns:1fr}.pact{width:100%}.pact>.btn{flex:1 1 auto}.stpop{left:auto;right:0}}
+@media (max-width:640px){.dgrid{grid-template-columns:1fr}.pact{width:100%}.pact>.btn{flex:1 1 auto}.stpop{left:auto;right:0}[dir=ltr] .stpop{right:auto;left:0}}
 .chead{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;margin-bottom:14px}.chead .h2{margin:0}
 .hact{display:flex;flex-wrap:wrap;gap:8px}.hact .btn{flex:0 0 auto;gap:6px;min-height:40px;padding:6px 14px;color:var(--navy)}.hact .btn:hover{background:#F1EFEA}
 .kinfo{display:inline-block;vertical-align:middle}.pkv:has(.kinfo){position:relative}.kinfo>summary{list-style:none;cursor:pointer;color:var(--navy);display:inline-flex;align-items:center;justify-content:center;width:28px;height:28px;border-radius:50%}.kinfo>summary::-webkit-details-marker{display:none}.kinfo>summary:hover,.kinfo[open]>summary{background:#E2E8EE}
@@ -743,7 +907,7 @@ body:has(.dov){overflow:hidden}
 .works{list-style:none;margin:8px 0 0;padding:0;display:flex;flex-direction:column;gap:10px}.works li{display:flex;flex-wrap:wrap;gap:4px 10px;align-items:baseline;font-size:14px;color:var(--ink)}
 .works .task{color:#424242}.works .ev{font-size:12.5px;color:var(--muted);flex-basis:100%}
 main{padding-bottom:96px!important}
-@media (max-width:860px){details.chat{left:16px;bottom:16px}}
+@media (max-width:860px){details.chat{left:16px;bottom:16px}[dir=ltr] details.chat{left:auto;right:16px}}
 /* Team */
 table.tedit{margin-top:8px}table.tedit td{vertical-align:middle;padding:6px 10px}table.tedit input[type=checkbox],table.tedit input[type=radio]{width:20px;height:20px}
 tr.off td{color:var(--muted)}
@@ -1405,5 +1569,6 @@ function mailboxTab(mailboxes, units) {
 }
 
 
-const html = VIEW === 'feedback' ? feedbackView() : VIEW === 'chat' ? chatView() : VIEW === 'projects' ? projectsView() : VIEW === 'project' ? projectView() : VIEW === 'review' ? reviewView() : VIEW === 'team' ? teamView() : mainView();
+const page_ = VIEW === 'quality' ? qualityView() : VIEW === 'feedback' ? feedbackView() : VIEW === 'chat' ? chatView() : VIEW === 'projects' ? projectsView() : VIEW === 'project' ? projectView() : VIEW === 'review' ? reviewView() : VIEW === 'team' ? teamView() : mainView();
+const html = LANG === 'en' ? toEnglish(page_) : page_;
 return [{ json: { html } }];

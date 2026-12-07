@@ -67,6 +67,7 @@ model User {
   reviewed   InboundEmail[]     @relation("EmailReviewer")
   chats      ChatConversation[]
   feedback   Feedback[]
+  preference UserPreference?
 }
 
 model ProjectType {
@@ -451,4 +452,14 @@ model Feedback {
   updatedAt      DateTime  @default(now())
 
   @@index([status, createdAt])
+}
+
+/// Each person's dashboard language (عربي / English, 7 Dec 2026). owner: the sign-in name on the n8n dashboard or the
+/// user's email in the app (lower case); userId links the tracker user when there is one.
+model UserPreference {
+  owner     String   @id
+  userId    Int?     @unique
+  user      User?    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  language  String   @default("ar") /// ar | en
+  updatedAt DateTime @default(now())
 }

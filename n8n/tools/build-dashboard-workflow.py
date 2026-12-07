@@ -4,10 +4,12 @@ import json, uuid, pathlib
 root = pathlib.Path(__file__).resolve().parent.parent
 def nid(s): return str(uuid.uuid5(uuid.NAMESPACE_URL, 'tracker-dashboard/' + s))
 sql = (root.parent / 'db/schema-check.sql').read_text() + (root / 'dashboard/dashboard-data.sql').read_text()
-js = (root / 'dashboard/render.js').read_text()
+i18n_js = (root / 'dashboard/i18n.js').read_text()
+# The English version: the translator (i18n.js) goes before the page code (render.js), which uses it at the end.
+js = i18n_js + '\n' + (root / 'dashboard/render.js').read_text()
 import secrets
 auth_js = (root / 'dashboard/auth.js').read_text()
-login_js = (root / 'dashboard/login.js').read_text()
+login_js = i18n_js + '\n' + (root / 'dashboard/login.js').read_text()
 prep_js = (root / 'dashboard/prepare-review.js').read_text()
 review_sql = (root / 'dashboard/save-review.sql').read_text()
 chat_js = (root / 'dashboard/prepare-chat.js').read_text()
@@ -71,7 +73,7 @@ nodes = [
      "onError": "continueRegularOutput", "alwaysOutputData": True},
     {"parameters": {"operation": "executeQuery", "query": sql,
                     # $1: the feedback item opened on «ملاحظات الاختبار» (?fb=), the only one whose screenshot is read.
-                    "options": {"queryReplacement": "={{ [ Number(($('Login settings').first().json.query || {}).fb) || 0 ] }}"}},
+                    "options": {"queryReplacement": "={{ [ Number(($('Login settings').first().json.query || {}).fb) || 0, String($('Check login').first().json.user || ''), (($('Login settings').first().json.query || {}).view === 'quality' ? ([7, 30, 90].includes(Number(($('Login settings').first().json.query || {}).qr)) ? Number(($('Login settings').first().json.query || {}).qr) : 30) : 0) ] }}"}},
      "id": nid('pg'), "name": "Read tracker data", "type": "n8n-nodes-base.postgres", "typeVersion": 2.5, "position": [1680, 300], "executeOnce": True},
     {"parameters": {"jsCode": chat_js}, "id": nid('chat-prep'), "name": "Prepare chat", "type": "n8n-nodes-base.code", "typeVersion": 2, "position": [1920, 300]},
     {"parameters": {"conditions": {"options": {"caseSensitive": True, "leftValue": "", "typeValidation": "loose", "version": 2},

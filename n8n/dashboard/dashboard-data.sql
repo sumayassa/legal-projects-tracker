@@ -170,5 +170,91 @@ SELECT jsonb_build_object(
                           'shot', CASE WHEN f.id = $1::int AND f.screenshot IS NOT NULL THEN 'data:' || f."screenshotType" || ';base64,' || translate(encode(f.screenshot, 'base64'), E'\n', '') END)
                           ORDER BY f.id DESC)
                         FROM (SELECT * FROM "Feedback" ORDER BY id DESC LIMIT 500) f), '[]'::jsonb),
+  -- Agent quality («جودة الوكيل», ?view=quality) over the last $3 days, with the period before it for the trend.
+  -- Accuracy is measured on the emails a person reviewed (approved or rejected); averages only, never medians.
+  'quality', CASE WHEN $3::int > 0 THEN (
+    WITH win AS (SELECT now() - make_interval(days => $3::int) AS cur, now() - make_interval(days => 2 * $3::int) AS prev),
+    em AS (
+      SELECT e.*, CASE WHEN e."createdAt" >= (SELECT cur FROM win) THEN 'cur' ELSE 'prev' END AS per,
+             e."reviewedAt" IS NOT NULL AND e.status = 'APPLIED' AND jsonb_typeof(e.extraction) = 'object' AND jsonb_typeof(e."finalExtraction") = 'object' AS rev,
+             NULLIF(regexp_replace(COALESCE(e.reason, ''), '^(اعتمدها|استبعدها) ', ''), e.reason) AS reviewer,
+             COALESCE(pr.confidential, false) OR COALESCE((e.extraction->>'confidentialHint')::boolean, false) AS secret, pr.ref
+      FROM "InboundEmail" e LEFT JOIN "Project" pr ON pr.id = e."projectId"
+      WHERE e."createdAt" >= (SELECT prev FROM win)
+    ),
+    fl(k, path) AS (VALUES ('intent', '{intent}'::text[]), ('matchRef', '{matchRef}'), ('typeCode', '{project,typeCode}'), ('entityName', '{project,entityName}'),
+                          ('nature', '{project,nature}'), ('departmentCode', '{project,departmentCode}'), ('statusCode', '{update,statusCode}'),
+                          ('receivedAt', '{update,receivedAt}'), ('repliedAt', '{update,repliedAt}')),
+    fv AS (SELECT em.id, em.per, em."reviewedAt", em.ref, em.reviewer, em.secret, fl.k, em.extraction #>> fl.path AS a, em."finalExtraction" #>> fl.path AS b
+           FROM em CROSS JOIN fl WHERE em.rev AND (em.extraction #>> fl.path IS NOT NULL OR em."finalExtraction" #>> fl.path IS NOT NULL)),
+    mt AS (SELECT em.per, CASE
+             WHEN em.extraction->>'intent' = em."finalExtraction"->>'intent' AND (em.extraction->>'intent' <> 'update_project' OR em.extraction->>'matchRef' IS NOT DISTINCT FROM em."finalExtraction"->>'matchRef') THEN 'OK'
+             WHEN em.extraction->>'intent' = 'update_project' AND em."finalExtraction"->>'intent' = 'update_project' THEN 'WRONG'
+             WHEN em.extraction->>'intent' = 'new_project' AND em."finalExtraction"->>'intent' = 'update_project' THEN 'MISSED'
+             ELSE 'WRONG_NEW' END AS m
+           FROM em WHERE em.rev),
+    per AS (SELECT p.per,
+      (SELECT count(*) FROM em WHERE em.per = p.per) AS total,
+      (SELECT count(*) FROM em WHERE em.per = p.per AND em.status <> 'IGNORED') AS relevant,
+      (SELECT count(*) FROM em WHERE em.per = p.per AND em.status = 'APPLIED' AND em."reviewedAt" IS NULL) AS auto,
+      (SELECT count(*) FROM em WHERE em.per = p.per AND em.rev) AS reviewed,
+      (SELECT count(*) FROM em WHERE em.per = p.per AND em.rev AND em.edited) AS edited,
+      (SELECT count(*) FROM em WHERE em.per = p.per AND em.status = 'DISMISSED' AND em."reviewedAt" IS NOT NULL) AS rejected,
+      (SELECT count(*) FROM em WHERE em.per = p.per AND em.status = 'PENDING_REVIEW') AS pending,
+      (SELECT count(*) FROM em WHERE em.per = p.per AND em.status = 'FAILED') AS failed,
+      (SELECT count(*) FROM fv WHERE fv.per = p.per) AS fields, (SELECT count(*) FROM fv WHERE fv.per = p.per AND fv.a IS NOT DISTINCT FROM fv.b) AS fields_ok,
+      (SELECT count(*) FROM fv WHERE fv.per = p.per AND fv.k = 'typeCode' AND fv.b IS NOT NULL) AS cls, (SELECT count(*) FROM fv WHERE fv.per = p.per AND fv.k = 'typeCode' AND fv.b IS NOT NULL AND fv.a IS NOT DISTINCT FROM fv.b) AS cls_ok,
+      (SELECT count(*) FROM mt WHERE mt.per = p.per) AS links, (SELECT count(*) FROM mt WHERE mt.per = p.per AND mt.m = 'OK') AS links_ok,
+      (SELECT round(avg(extract(epoch FROM em."reviewedAt" - em."createdAt")) / 3600, 1) FROM em WHERE em.per = p.per AND em."reviewedAt" IS NOT NULL) AS review_hours
+      FROM (VALUES ('cur'), ('prev')) p(per))
+    SELECT jsonb_build_object(
+      'days', $3::int,
+      'periods', (SELECT jsonb_object_agg(pp.per, to_jsonb(pp) - 'per') FROM per pp),
+      'byField', COALESCE((SELECT jsonb_object_agg(k, jsonb_build_object('n', n, 'ok', ok)) FROM (SELECT k, count(*) n, count(*) FILTER (WHERE a IS NOT DISTINCT FROM b) ok FROM fv WHERE per = 'cur' GROUP BY k) x), '{}'::jsonb),
+      'matching', COALESCE((SELECT jsonb_object_agg(m, n) FROM (SELECT m, count(*) n FROM mt WHERE per = 'cur' GROUP BY m) x), '{}'::jsonb),
+      'typeErrors', COALESCE((SELECT jsonb_agg(jsonb_build_object('from', COALESCE(ta."nameAr", x.a), 'to', COALESCE(tb."nameAr", x.b), 'n', x.n) ORDER BY x.n DESC)
+                    FROM (SELECT a, b, count(*) n FROM fv WHERE per = 'cur' AND k = 'typeCode' AND b IS NOT NULL AND a IS DISTINCT FROM b GROUP BY a, b ORDER BY count(*) DESC LIMIT 5) x
+                    LEFT JOIN "ProjectType" ta ON ta.code = x.a LEFT JOIN "ProjectType" tb ON tb.code = x.b), '[]'::jsonb),
+      'corrections', COALESCE((SELECT jsonb_agg(c ORDER BY c->>'at' DESC) FROM (
+                    SELECT jsonb_build_object('ref', ref, 'field', k, 'from', a, 'to', b, 'by', reviewer, 'at', "reviewedAt" AT TIME ZONE current_setting('TimeZone')) c
+                    FROM fv WHERE per = 'cur' AND NOT secret AND a IS DISTINCT FROM b ORDER BY "reviewedAt" DESC, id DESC LIMIT 8) x), '[]'::jsonb),
+      'rejectReasons', COALESCE((SELECT jsonb_agg(jsonb_build_object('reason', r, 'n', n) ORDER BY n DESC) FROM (
+                    SELECT COALESCE(NULLIF(btrim(em."finalExtraction"->>'rejectReason'), ''), '—') r, count(*) n FROM em
+                    WHERE em.per = 'cur' AND em.status = 'DISMISSED' AND em."reviewedAt" IS NOT NULL GROUP BY 1 ORDER BY 2 DESC LIMIT 5) x), '[]'::jsonb),
+      'people', COALESCE((SELECT jsonb_agg(jsonb_build_object('who', who, 'reviewed', rv, 'edited', ed, 'rejected', rj, 'projectEdits', pe, 'topField', tf) ORDER BY rv + rj + pe DESC) FROM (
+                    SELECT who, sum(rv) rv, sum(ed) ed, sum(rj) rj, sum(pe) pe, max(tf) tf FROM (
+                    SELECT em.reviewer who, count(*) FILTER (WHERE em.rev) rv, count(*) FILTER (WHERE em.rev AND em.edited) ed, count(*) FILTER (WHERE em.status = 'DISMISSED') rj, 0 pe,
+                           (SELECT fv.k FROM fv WHERE fv.reviewer = em.reviewer AND fv.per = 'cur' AND fv.a IS DISTINCT FROM fv.b GROUP BY fv.k ORDER BY count(*) DESC LIMIT 1) tf
+                    FROM em WHERE em.per = 'cur' AND em.reviewer IS NOT NULL AND em."reviewedAt" IS NOT NULL GROUP BY em.reviewer
+                    UNION ALL
+                    SELECT ev.data->>'by', 0, 0, 0, count(*), NULL FROM "ProjectEvent" ev
+                    WHERE ev.kind = 'FIELD_EDITED' AND ev.source = 'USER' AND ev.data->>'by' IS NOT NULL AND ev."createdAt" >= (SELECT cur FROM win) GROUP BY 1) x GROUP BY who) y), '[]'::jsonb),
+      'projectEdits', (SELECT jsonb_build_object('edits', count(*), 'projects', count(DISTINCT ev."projectId"),
+                         'byField', COALESCE((SELECT jsonb_object_agg(f, n) FROM (SELECT f, count(*) n FROM "ProjectEvent" e2, jsonb_array_elements_text(e2.data->'fields') f
+                                    WHERE e2.kind = 'FIELD_EDITED' AND e2.source = 'USER' AND jsonb_typeof(e2.data->'fields') = 'array' AND e2."createdAt" >= (SELECT cur FROM win) GROUP BY f) y), '{}'::jsonb))
+                       FROM "ProjectEvent" ev WHERE ev.kind = 'FIELD_EDITED' AND ev.source = 'USER' AND ev."createdAt" >= (SELECT cur FROM win)),
+      'reading', (SELECT jsonb_build_object('total', count(*) FILTER (WHERE em."readCheck" IS NOT NULL),
+                         'complete', count(*) FILTER (WHERE (em."readCheck"->>'emailComplete')::boolean),
+                         'incomplete', count(*) FILTER (WHERE (em."readCheck"->>'emailComplete')::boolean IS FALSE),
+                         'reread', count(*) FILTER (WHERE COALESCE((em."readCheck"->>'attempts')::int, 1) > 1),
+                         'pdfPartial', count(*) FILTER (WHERE em."pdfReview" IS NOT NULL), 'pdfWaiting', count(*) FILTER (WHERE em."pdfReview" = 'PENDING'),
+                         'withAttachments', count(*) FILTER (WHERE jsonb_array_length(CASE WHEN jsonb_typeof(em.attachments) = 'array' THEN em.attachments ELSE '[]' END) > 0))
+                  FROM em WHERE em.per = 'cur'),
+      'chat', (SELECT jsonb_build_object('answers', count(*), 'failed', count(*) FILTER (WHERE failed), 'helpful', count(*) FILTER (WHERE rating = 1), 'notHelpful', count(*) FILTER (WHERE rating = -1))
+               FROM "ChatMessage" WHERE "createdAt" >= (SELECT cur FROM win)),
+      'feedback', COALESCE((SELECT jsonb_agg(jsonb_build_object('id', f.id, 'kind', f.kind, 'priority', f.priority, 'status', f.status, 'comment', left(f.comment, 160), 'url', f.url, 'projectRef', f."projectRef") ORDER BY f.id DESC)
+                   FROM "Feedback" f WHERE f.status <> 'DONE' AND (f.url ~ 'view=(review|project)(&|$)' OR f."projectRef" IS NOT NULL)), '[]'::jsonb),
+      'weekly', COALESCE((SELECT jsonb_agg(jsonb_build_object('week', w, 'n', n, 'ok', ok) ORDER BY w) FROM (
+                   SELECT date_trunc('week', e."reviewedAt")::date w, count(*) n, count(*) FILTER (WHERE e.extraction #>> fl.path IS NOT DISTINCT FROM e."finalExtraction" #>> fl.path) ok
+                   FROM "InboundEmail" e CROSS JOIN fl
+                   WHERE e."reviewedAt" >= date_trunc('week', now()) - interval '7 weeks' AND e.status = 'APPLIED' AND jsonb_typeof(e.extraction) = 'object' AND jsonb_typeof(e."finalExtraction") = 'object'
+                     AND (e.extraction #>> fl.path IS NOT NULL OR e."finalExtraction" #>> fl.path IS NOT NULL) GROUP BY 1) x), '[]'::jsonb),
+      'recent', COALESCE((SELECT jsonb_agg(jsonb_build_object('id', id, 'at', "createdAt" AT TIME ZONE current_setting('TimeZone'), 'subject', CASE WHEN secret THEN NULL ELSE subject END,
+                   'status', status, 'reviewed', "reviewedAt" IS NOT NULL, 'complete', ("readCheck"->>'emailComplete')::boolean, 'ref', CASE WHEN secret THEN NULL ELSE ref END, 'secret', secret) ORDER BY "createdAt" DESC, id DESC)
+                   FROM (SELECT * FROM em WHERE per = 'cur' ORDER BY "createdAt" DESC, id DESC LIMIT 6) x), '[]'::jsonb),
+      'models', COALESCE((SELECT jsonb_agg(DISTINCT model) FROM em WHERE per = 'cur' AND model IS NOT NULL), '[]'::jsonb)
+    )) END,
+  -- The signed-in person's language ($2): ar (default) or en.
+  'lang', COALESCE((SELECT language FROM "UserPreference" WHERE owner = lower($2::text)), 'ar'),
   'emailCounts', COALESCE((SELECT jsonb_object_agg(status, n) FROM (SELECT status::text, count(*) n FROM "InboundEmail" GROUP BY status) c), '{}'::jsonb)
 ) AS data;

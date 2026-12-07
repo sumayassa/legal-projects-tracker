@@ -353,6 +353,15 @@ describe.skipIf(!DB)('API', () => {
     expect((await as('exec').get(`/api/chat/conversations/${conv}`).expect(200)).body.messages[0].rating).toBeNull();
   });
 
+  it('keeps each user\'s dashboard language (Arabic by default, English on request)', async () => {
+    expect((await as('exec').get('/api/me/preferences').expect(200)).body).toEqual({ language: 'ar' });
+    await as('exec').put('/api/me/preferences').send({ language: 'fr' }).expect(400);
+    expect((await as('exec').put('/api/me/preferences').send({ language: 'en' }).expect(200)).body).toEqual({ language: 'en' });
+    expect((await as('exec').get('/api/me/preferences').expect(200)).body).toEqual({ language: 'en' });
+    expect((await as('admin').get('/api/me/preferences').expect(200)).body).toEqual({ language: 'ar' });
+    await as('exec').put('/api/me/preferences').send({ language: 'ar' }).expect(200);
+  });
+
   it('records every change in the audit log', async () => {
     const count = await prisma.auditLog.count();
     expect(count).toBeGreaterThan(5);

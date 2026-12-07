@@ -853,6 +853,18 @@ CREATE TABLE public."User" (
 
 
 --
+-- Name: UserPreference; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public."UserPreference" (
+    owner text NOT NULL,
+    "userId" integer,
+    language text DEFAULT 'ar'::text NOT NULL,
+    "updatedAt" timestamp(3) without time zone DEFAULT CURRENT_TIMESTAMP NOT NULL
+);
+
+
+--
 -- Name: User_id_seq; Type: SEQUENCE; Schema: public; Owner: -
 --
 
@@ -1344,26 +1356,33 @@ INSERT INTO public."Status" VALUES (8, 'FINISHED', 'انتهى', 'CLOSED', 8);
 -- Data for Name: User; Type: TABLE DATA; Schema: public; Owner: -
 --
 
-INSERT INTO public."User" VALUES (1, NULL, 'agent@system.local', 'المساعد الذكي', 'ASSISTANT', true, '2026-12-07 08:40:46.271');
+INSERT INTO public."User" VALUES (1, NULL, 'agent@system.local', 'المساعد الذكي', 'ASSISTANT', true, '2026-12-07 11:32:51.284');
+
+
+--
+-- Data for Name: UserPreference; Type: TABLE DATA; Schema: public; Owner: -
+--
+
 
 
 --
 -- Data for Name: _prisma_migrations; Type: TABLE DATA; Schema: public; Owner: -
 --
 
-INSERT INTO public._prisma_migrations VALUES ('45c92e14-5efe-48a1-a744-bb90dff97cda', 'efe475cfd673b24c69c372f6ccaea4ff334cbee95d11583eef807117b56381cc', '2026-12-07 08:40:45.515126+00', '20261105095210_init', NULL, NULL, '2026-12-07 08:40:45.470808+00', 1);
-INSERT INTO public._prisma_migrations VALUES ('702b4707-e846-418a-8aaf-9850526d044c', 'e4406aa0fa3f7b5003327dfd00dd3cccb91a0e55844532d102220f235ae0a427', '2026-12-07 08:40:45.521048+00', '20261106053011_inbound_email', NULL, NULL, '2026-12-07 08:40:45.515609+00', 1);
-INSERT INTO public._prisma_migrations VALUES ('63dc4f7e-fb68-4de9-8055-c4f7fdad9910', 'fa8744cee8124c093c830d879de39870931f2e5fca34b263ba5a00e52796ee5b', '2026-12-07 08:40:45.527748+00', '20261109094455_org_units', NULL, NULL, '2026-12-07 08:40:45.521657+00', 1);
-INSERT INTO public._prisma_migrations VALUES ('00f5a863-acbe-4713-a5ec-813eab4cbe47', '3988e535b49fec62544fc4e265c9ca8a94061fbcd892f18f1b7971ea53161075', '2026-12-07 08:40:45.53271+00', '20261109100343_sector_tree', NULL, NULL, '2026-12-07 08:40:45.528906+00', 1);
-INSERT INTO public._prisma_migrations VALUES ('05fa9492-7db4-485e-8b79-ed83636d7b9f', 'ff9ba4a610709ceb62608db675e5dc545cc7e0bff30fa099aff0141be48c1260', '2026-12-07 08:40:45.535227+00', '20261110080000_email_outlook_link', NULL, NULL, '2026-12-07 08:40:45.533402+00', 1);
-INSERT INTO public._prisma_migrations VALUES ('1d1035cd-4974-4621-9149-47719dfddb75', '02132717dd480fe48c5400f6c9ed972d4d1dd8ad576bd3b67b723793193d102b', '2026-12-07 08:40:45.538556+00', '20261111060000_team_assignment', NULL, NULL, '2026-12-07 08:40:45.535719+00', 1);
-INSERT INTO public._prisma_migrations VALUES ('7d8e58e2-b84c-49d8-9147-839e3653697d', '7c21c04b98d9f97e6526c9367500d1c6e383bfa10b051869de7d23e9c20f5389', '2026-12-07 08:40:45.545401+00', '20261124060000_email_reading', NULL, NULL, '2026-12-07 08:40:45.538959+00', 1);
-INSERT INTO public._prisma_migrations VALUES ('b1c36081-9005-49f2-96dc-755cea976189', 'c8db814c784aa772de5e47502c808c15a293c7504c8ffbafe41bdc64b0d466a2', '2026-12-07 08:40:45.552185+00', '20261126060000_department_targets', NULL, NULL, '2026-12-07 08:40:45.545972+00', 1);
-INSERT INTO public._prisma_migrations VALUES ('aee64a01-3cac-4559-974a-3df7219d785d', '04a15c2b99cebf1816f7edb208b5f226ca65e379690b182291a91940630ca378', '2026-12-07 08:40:45.558513+00', '20261126080000_chat_history', NULL, NULL, '2026-12-07 08:40:45.552804+00', 1);
-INSERT INTO public._prisma_migrations VALUES ('a96acb58-00d7-4d6e-8de4-e5fd512ab988', '15da7fe968572b3a85b444a1bc811180584d9a9c6634e4f6be1ba2e992d87e5f', '2026-12-07 08:40:45.561817+00', '20261126100000_chat_owner', NULL, NULL, '2026-12-07 08:40:45.55887+00', 1);
-INSERT INTO public._prisma_migrations VALUES ('2fb48029-18bc-427e-b643-74927664ae18', '50d86b1a732dd37fbb5b7a34a611677c252ed8f63603658d1a666a7f9f5b9fe2', '2026-12-07 08:40:45.564071+00', '20261126120000_chat_feedback', NULL, NULL, '2026-12-07 08:40:45.562389+00', 1);
-INSERT INTO public._prisma_migrations VALUES ('6ab73bd1-696c-4719-9103-cf3696ebfe53', '014d6e7aeff5d657e8696e420e3930291acf25f43dcb806f7645147bbaea2324', '2026-12-07 08:40:45.568279+00', '20261207080000_feedback', NULL, NULL, '2026-12-07 08:40:45.564551+00', 1);
-INSERT INTO public._prisma_migrations VALUES ('f46fb4ac-cfed-4c01-8764-f1ad0df4628d', '989886324d9467eda77f028490a245fb900a7829ee75175e47ee247c46f41441', '2026-12-07 08:40:45.571058+00', '20261207100000_feedback_itsd', NULL, NULL, '2026-12-07 08:40:45.568961+00', 1);
+INSERT INTO public._prisma_migrations VALUES ('e7a16a3c-ae8a-47e1-809b-819586e88844', 'fe40e55d495698511b63d98a316bf9a90893e32488faa397327bd430c5fd5805', '2026-12-07 11:32:50.348429+00', '20261207120000_user_language', NULL, NULL, '2026-12-07 11:32:50.345073+00', 1);
+INSERT INTO public._prisma_migrations VALUES ('8573ac46-56a4-41b2-a48f-e71e27cf6a44', 'efe475cfd673b24c69c372f6ccaea4ff334cbee95d11583eef807117b56381cc', '2026-12-07 11:32:50.304283+00', '20261105095210_init', NULL, NULL, '2026-12-07 11:32:50.272039+00', 1);
+INSERT INTO public._prisma_migrations VALUES ('78d990cb-684a-4d1b-ba18-e3204110ca04', 'e4406aa0fa3f7b5003327dfd00dd3cccb91a0e55844532d102220f235ae0a427', '2026-12-07 11:32:50.308946+00', '20261106053011_inbound_email', NULL, NULL, '2026-12-07 11:32:50.304614+00', 1);
+INSERT INTO public._prisma_migrations VALUES ('d289b20d-1c9b-4899-bef2-e68ce9450cc8', 'fa8744cee8124c093c830d879de39870931f2e5fca34b263ba5a00e52796ee5b', '2026-12-07 11:32:50.313484+00', '20261109094455_org_units', NULL, NULL, '2026-12-07 11:32:50.309268+00', 1);
+INSERT INTO public._prisma_migrations VALUES ('61b91390-7c93-4eb3-bf9c-4a2d06cb1d69', '3988e535b49fec62544fc4e265c9ca8a94061fbcd892f18f1b7971ea53161075', '2026-12-07 11:32:50.315937+00', '20261109100343_sector_tree', NULL, NULL, '2026-12-07 11:32:50.313871+00', 1);
+INSERT INTO public._prisma_migrations VALUES ('4e54d5c2-4f20-4310-826a-0dfb7992d211', 'ff9ba4a610709ceb62608db675e5dc545cc7e0bff30fa099aff0141be48c1260', '2026-12-07 11:32:50.317499+00', '20261110080000_email_outlook_link', NULL, NULL, '2026-12-07 11:32:50.316289+00', 1);
+INSERT INTO public._prisma_migrations VALUES ('8f1ef6d8-cde6-4999-929b-6e0c3d082cb4', '02132717dd480fe48c5400f6c9ed972d4d1dd8ad576bd3b67b723793193d102b', '2026-12-07 11:32:50.320089+00', '20261111060000_team_assignment', NULL, NULL, '2026-12-07 11:32:50.317813+00', 1);
+INSERT INTO public._prisma_migrations VALUES ('5e216555-354b-4a40-8b74-f9f5af8671f3', '7c21c04b98d9f97e6526c9367500d1c6e383bfa10b051869de7d23e9c20f5389', '2026-12-07 11:32:50.325086+00', '20261124060000_email_reading', NULL, NULL, '2026-12-07 11:32:50.320421+00', 1);
+INSERT INTO public._prisma_migrations VALUES ('dc52d641-6bca-4d47-a815-14003c61fdc8', 'c8db814c784aa772de5e47502c808c15a293c7504c8ffbafe41bdc64b0d466a2', '2026-12-07 11:32:50.329368+00', '20261126060000_department_targets', NULL, NULL, '2026-12-07 11:32:50.325428+00', 1);
+INSERT INTO public._prisma_migrations VALUES ('b4ec534f-3da3-4736-942b-56957ffd4c95', '04a15c2b99cebf1816f7edb208b5f226ca65e379690b182291a91940630ca378', '2026-12-07 11:32:50.334495+00', '20261126080000_chat_history', NULL, NULL, '2026-12-07 11:32:50.329704+00', 1);
+INSERT INTO public._prisma_migrations VALUES ('5f5ee025-ec86-4a30-a38d-4ffc6ebeccc8', '15da7fe968572b3a85b444a1bc811180584d9a9c6634e4f6be1ba2e992d87e5f', '2026-12-07 11:32:50.33719+00', '20261126100000_chat_owner', NULL, NULL, '2026-12-07 11:32:50.334813+00', 1);
+INSERT INTO public._prisma_migrations VALUES ('334a5c67-cbd7-44ce-bcb2-20d5a8ad6e1d', '50d86b1a732dd37fbb5b7a34a611677c252ed8f63603658d1a666a7f9f5b9fe2', '2026-12-07 11:32:50.338813+00', '20261126120000_chat_feedback', NULL, NULL, '2026-12-07 11:32:50.337573+00', 1);
+INSERT INTO public._prisma_migrations VALUES ('bd2b9ebb-b6bb-4e63-8071-c14ed0704dd3', '014d6e7aeff5d657e8696e420e3930291acf25f43dcb806f7645147bbaea2324', '2026-12-07 11:32:50.343085+00', '20261207080000_feedback', NULL, NULL, '2026-12-07 11:32:50.339338+00', 1);
+INSERT INTO public._prisma_migrations VALUES ('a8134639-9fa3-4fbf-9421-d758e3d15957', '989886324d9467eda77f028490a245fb900a7829ee75175e47ee247c46f41441', '2026-12-07 11:32:50.344781+00', '20261207100000_feedback_itsd', NULL, NULL, '2026-12-07 11:32:50.343471+00', 1);
 
 
 --
@@ -1676,6 +1695,14 @@ ALTER TABLE ONLY public."TeamMember"
 
 
 --
+-- Name: UserPreference UserPreference_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public."UserPreference"
+    ADD CONSTRAINT "UserPreference_pkey" PRIMARY KEY (owner);
+
+
+--
 -- Name: User User_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -1902,6 +1929,13 @@ CREATE UNIQUE INDEX "TeamMember_userId_key" ON public."TeamMember" USING btree (
 
 
 --
+-- Name: UserPreference_userId_key; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX "UserPreference_userId_key" ON public."UserPreference" USING btree ("userId");
+
+
+--
 -- Name: User_email_key; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -2121,6 +2155,14 @@ ALTER TABLE ONLY public."TeamMember"
 
 ALTER TABLE ONLY public."TeamMember"
     ADD CONSTRAINT "TeamMember_userId_fkey" FOREIGN KEY ("userId") REFERENCES public."User"(id) ON UPDATE CASCADE ON DELETE SET NULL;
+
+
+--
+-- Name: UserPreference UserPreference_userId_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public."UserPreference"
+    ADD CONSTRAINT "UserPreference_userId_fkey" FOREIGN KEY ("userId") REFERENCES public."User"(id) ON UPDATE CASCADE ON DELETE CASCADE;
 
 
 --
@@ -3200,5 +3242,18 @@ BEGIN
    WHERE id = p_id;
   IF NOT FOUND THEN RETURN jsonb_build_object('ok', false, 'id', p_id); END IF;
   RETURN jsonb_build_object('ok', true, 'id', p_id, 'sent', p_ok, 'to', p_to, 'error', CASE WHEN p_ok THEN NULL ELSE p_error END);
+END;
+$$;
+
+-- The dashboard language of one person (عربي / English, 7 Dec 2026), from the switch in the side menu.
+CREATE OR REPLACE FUNCTION tracker_set_language(p_owner text, p_lang text) RETURNS jsonb
+LANGUAGE plpgsql AS $$
+DECLARE v_owner text := lower(NULLIF(btrim(p_owner), ''));
+BEGIN
+  IF v_owner IS NULL OR p_lang NOT IN ('ar', 'en') THEN RETURN jsonb_build_object('ok', false, 'form', 'lang'); END IF;
+  INSERT INTO "UserPreference" (owner, "userId", language, "updatedAt")
+  VALUES (v_owner, (SELECT u.id FROM "User" u WHERE lower(u.email) = v_owner AND NOT EXISTS (SELECT 1 FROM "UserPreference" x WHERE x."userId" = u.id AND x.owner <> v_owner)), p_lang, now())
+  ON CONFLICT (owner) DO UPDATE SET language = EXCLUDED.language, "updatedAt" = now();
+  RETURN jsonb_build_object('ok', true, 'form', 'lang', 'lang', p_lang);
 END;
 $$;

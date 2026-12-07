@@ -10,6 +10,10 @@ const extraction = {
   // Kept with the dismissed email (finalExtraction) for the agent quality report.
   rejectReason: b.decision === 'dismiss' ? v('rejectReason') : null,
 };
+// «عربي / English» in the side menu: the person's language, kept for their sign-in.
+if (b.lang_action === 'ar' || b.lang_action === 'en') {
+  return [{ json: { id: 0, decision: 'lang', error: '', extraction: JSON.stringify({ lang: b.lang_action }), confidential: false, reviewer: String($('Check login').first().json.user || req.username || '') } }];
+}
 // «إرسال ملاحظة» (any page) and «ملاحظات الاختبار» (status and reply). The page's script shrinks a chosen or pasted
 // screenshot and sends it as a data URL in `shot`; where scripts are blocked the file itself arrives as the webhook's binary.
 if (b.feedback_action === 'new' || b.feedback_action === 'update') {

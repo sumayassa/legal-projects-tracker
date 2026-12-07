@@ -17,6 +17,8 @@ SELECT CASE
   WHEN $2::text = 'mailbox' THEN tracker_save_mailbox(NULLIF($3::jsonb->>'id', '')::int, NULLIF($3::jsonb->>'address', ''),
                                   ARRAY(SELECT jsonb_array_elements_text(COALESCE($3::jsonb->'names', '[]'::jsonb))), NULLIF($3::jsonb->>'role', ''),
                                   $3::jsonb->>'unit', COALESCE(($3::jsonb->>'active')::boolean, true), NULL) || jsonb_build_object('form', 'mailbox')
+  -- «عربي / English» in the side menu.
+  WHEN $2::text = 'lang' THEN tracker_set_language($5::text, $3::jsonb->>'lang')
   -- «إرسال ملاحظة» from any page, or a status / reply on «ملاحظات الاختبار».
   WHEN $2::text = 'feedback' THEN tracker_save_feedback($3::jsonb, $5::text)
   -- Project page: set the team. Confidential projects are not on this dashboard, so they cannot be changed here.

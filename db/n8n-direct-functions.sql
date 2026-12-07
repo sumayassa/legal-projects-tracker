@@ -1071,3 +1071,16 @@ BEGIN
   RETURN jsonb_build_object('ok', true, 'id', p_id, 'sent', p_ok, 'to', p_to, 'error', CASE WHEN p_ok THEN NULL ELSE p_error END);
 END;
 $$;
+
+-- The dashboard language of one person (عربي / English, 7 Dec 2026), from the switch in the side menu.
+CREATE OR REPLACE FUNCTION tracker_set_language(p_owner text, p_lang text) RETURNS jsonb
+LANGUAGE plpgsql AS $$
+DECLARE v_owner text := lower(NULLIF(btrim(p_owner), ''));
+BEGIN
+  IF v_owner IS NULL OR p_lang NOT IN ('ar', 'en') THEN RETURN jsonb_build_object('ok', false, 'form', 'lang'); END IF;
+  INSERT INTO "UserPreference" (owner, "userId", language, "updatedAt")
+  VALUES (v_owner, (SELECT u.id FROM "User" u WHERE lower(u.email) = v_owner AND NOT EXISTS (SELECT 1 FROM "UserPreference" x WHERE x."userId" = u.id AND x.owner <> v_owner)), p_lang, now())
+  ON CONFLICT (owner) DO UPDATE SET language = EXCLUDED.language, "updatedAt" = now();
+  RETURN jsonb_build_object('ok', true, 'form', 'lang', 'lang', p_lang);
+END;
+$$;
