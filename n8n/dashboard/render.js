@@ -664,14 +664,18 @@ const ICON = {
   team: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0M16 4.5a3.5 3.5 0 0 1 0 7M18 14a6.5 6.5 0 0 1 3.5 6"/>',
 };
 const navLink = (id, label, badge) => `<a class="${NAV_ON === id ? 'on' : ''}" href="${href({ view: id === 'main' ? '' : id })}"${VIEW === id ? ' aria-current="page"' : ''}><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">${ICON[id]}</svg><span>${label}</span>${badge ? `<span class="badge">${badge}</span>` : ''}</a>`;
+// Language switch (7 Dec 2026): one button naming the other language in that language, with a globe, in the top corner
+// at the end of the line (top left in Arabic, top right in English) on every page; on phones in the top bar next to «القائمة».
+const GLOBE = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.7 3.8 5.7 3.8 9s-1.3 6.3-3.8 9c-2.5-2.7-3.8-5.7-3.8-9s1.3-6.3 3.8-9z"/></svg>';
+const langSwitch = (cls) => `<form class="langsw ${cls}" method="post" action="${esc(href(FB_HERE) === '?' ? '?' : href(FB_HERE))}"><input type="hidden" name="csrf" value="${esc(CSRF)}">
+  <button name="lang_action" value="${LANG === 'en' ? 'ar' : 'en'}" title="${LANG === 'en' ? 'عرض اللوحة بالعربية' : 'عرض اللوحة بالإنجليزية'}">${GLOBE}<span lang="${LANG === 'en' ? 'ar' : 'en'}" class="lfull">${LANG === 'en' ? 'العربية' : 'English'}</span><span lang="${LANG === 'en' ? 'ar' : 'en'}" class="lshort" aria-hidden="true">${LANG === 'en' ? 'ع' : 'EN'}</span></button></form>`;
 const nav = `<nav class="nav" aria-label="القائمة الرئيسية"><div class="stick">
   <div class="brand"><div class="bt">متتبع المشاريع القانونية</div><div class="bs">الشؤون القانونية والتشريعات</div></div>
+  ${langSwitch('lang-nav')}
   <input type="checkbox" id="menu" class="menu-t"><label for="menu" class="menu-b"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>القائمة${review.length ? `<span class="badge">${review.length}</span>` : ''}</label>
   <div class="links">${navLink('main', 'لوحة المتابعة')}${navLink('projects', 'المشاريع')}${navLink('review', 'قائمة المراجعة', review.length || '')}${navLink('quality', 'جودة الوكيل')}${navLink('chat', 'المحادثات', (CHAT.conversations || []).length || '')}${navLink('team', 'فريق العمل')}${navLink('feedback', 'متابعة الملاحظات', FB_OPEN || '')}
     <a class="fbbtn" href="${esc(FB_SEND_HREF)}"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M4 5h16v11H9l-5 4z"/><path d="M12 8v5M9.5 10.5h5"/></svg><span>إرسال ملاحظة</span></a></div>
-  <div class="who"><div class="wn">${esc(USER)}</div><a href="?logout=1">تسجيل الخروج</a>
-    <form class="langsw" method="post" action="${esc(href(FB_HERE) === '?' ? '?' : href(FB_HERE))}"><input type="hidden" name="csrf" value="${esc(CSRF)}"><span class="sr">اللغة</span>
-      <button name="lang_action" value="ar" lang="ar"${LANG === 'ar' ? ' aria-pressed="true" disabled' : ''}>عربي</button><button name="lang_action" value="en" lang="en"${LANG === 'en' ? ' aria-pressed="true" disabled' : ''}>English</button></form></div>
+  <div class="who"><div class="wn">${esc(USER)}</div><a href="?logout=1">تسجيل الخروج</a></div>
 </div></nav>`;
 
 // Progressive enhancement (the page works without it): when a question is sent, show it at once with a
@@ -712,8 +716,11 @@ a.kpi{display:block;text-decoration:none;color:var(--ink);position:relative}a.kp
 .ptag{position:absolute;top:12px;left:12px;background:#E2E8EE;color:var(--navy);border-radius:999px;font-size:11.5px;padding:1px 8px;font-weight:500}
 .badge{margin-inline-start:auto;background:var(--gold);color:#fff;border-radius:999px;font-size:12px;padding:1px 8px;font-weight:500}
 .who{margin-top:auto;border-top:1px solid #2E5675;padding:16px 14px 0;color:#D5DEE5;font-size:13px}
-.langsw{display:inline-flex;margin-top:10px;border:1px solid #4A7393;border-radius:999px;padding:2px;gap:2px}.langsw button{font:inherit;font-size:13px;border:0;background:transparent;color:#D5DEE5;border-radius:999px;padding:4px 12px;min-height:32px;cursor:pointer}.langsw button[aria-pressed=true]{background:#fff;color:var(--navy);font-weight:600;cursor:default}.langsw button:not([disabled]):hover{background:var(--navy2);color:#fff}
-.who .langsw{display:flex;width:max-content}
+.topbar{display:flex;justify-content:flex-end;margin-bottom:-8px}.langsw{margin:0}
+.langsw button{font:inherit;font-size:14px;display:inline-flex;align-items:center;gap:8px;min-height:40px;padding:6px 14px;border-radius:999px;cursor:pointer}
+.lang-top button{border:1px solid #CFC9BA;background:#fff;color:var(--navy)}.lang-top button:hover{background:#F1EFEA;border-color:#B9C5CF}
+.lang-nav{display:none}.lang-nav button{border:1px solid #5C7A92;background:transparent;color:#fff;border-radius:8px;min-height:44px}.lang-nav button:hover{background:var(--navy2)}
+.langsw button:focus-visible{outline:3px solid var(--gold);outline-offset:2px}.lshort{display:none}@media (max-width:480px){.lang-nav .lfull{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}.lang-nav .lshort{display:inline}.lang-nav button{padding:6px 10px}.bt{font-size:16px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.nav .brand{flex:1 1 0;min-width:0}}
 /* English (left to right): side panels and pop-ups open on the other side. */
 [dir=ltr] .drawer{left:auto;right:0}[dir=ltr] .stpop{left:auto;right:0}[dir=ltr] .ptag{left:auto;right:12px}[dir=ltr] .fbsteps li+li::before{content:'→'}[dir=ltr] [style*="text-align:right"]{text-align:left!important}[dir=ltr] details.chat{left:auto;right:24px}[dir=ltr] details.chat[open]>summary{left:auto;right:12px}[dir=ltr] .cbig{left:auto;right:60px}[dir=ltr] .kpop{right:auto;left:0}.who .wn{font-weight:600;color:#fff}.who a{color:#D5DEE5}
 main{flex:1;min-width:0;padding:clamp(16px,4vw,32px) clamp(16px,4vw,32px) 48px;display:flex;flex-direction:column;gap:20px}
@@ -948,6 +955,7 @@ tr.off td{color:var(--muted)}
   .shell{flex-direction:column}
   .nav{flex:none;padding:14px 16px}.nav .stick{position:static;min-height:0;gap:10px}
   .nav .stick{flex-direction:row;flex-wrap:wrap;align-items:center;justify-content:space-between}
+  .topbar{display:none}.lang-nav{display:block;margin-inline-start:auto}
   .brand{padding:0}.brand .bs{display:none}.menu-b{display:flex}.links,.who{display:none!important;flex-basis:100%}
   .menu-t:checked~.links,.menu-t:checked~.who{display:flex!important}.links{flex-direction:column}
   .who{margin-top:0;border-top:none;padding:0;display:flex;gap:12px;align-items:center}
@@ -955,7 +963,7 @@ tr.off td{color:var(--muted)}
   .tbl{max-height:none}
   table.cards td{display:block;border:none;padding:2px 4px}table.cards td[data-l]::before{content:attr(data-l) ": ";color:var(--muted);font-size:12.5px}
 }
-${FB_CSS}</style></head><body><div class="shell">${nav}<main>${feedbackFlash()}${body}</main></div>${VIEW === 'chat' ? '' : chatPanel()}${feedbackSendDrawer()}<script>${CHAT_SCRIPT}${FB_SCRIPT}</script></body></html>`;
+${FB_CSS}</style></head><body><div class="shell">${nav}<main><div class="topbar">${langSwitch('lang-top')}</div>${feedbackFlash()}${body}</main></div>${VIEW === 'chat' ? '' : chatPanel()}${feedbackSendDrawer()}<script>${CHAT_SCRIPT}${FB_SCRIPT}</script></body></html>`;
 
 // ---------- Landing page (لوحة المتابعة) ----------
 function mainView() {

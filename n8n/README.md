@@ -207,7 +207,7 @@ PUT /api/admin/mailboxes/:id (admins). Needs today's upgrade.
 
 ## English version (7 Dec 2026)
 
-- «عربي / English» at the bottom of the side menu (and on the sign-in page). Arabic, right to left, stays the default; the choice is kept per person in `UserPreference` (`tracker_set_language`; backend `GET/PUT /api/me/preferences`).
+- A language button (globe + the other language's name, «English» or «العربية») in the top corner at the end of the line on every page and on the sign-in page; on phones it sits in the top bar next to «القائمة» (shortened to EN / ع on narrow screens). Arabic, right to left, stays the default; the choice is kept per person in `UserPreference` (`tracker_set_language`; backend `GET/PUT /api/me/preferences`).
 - `n8n/dashboard/i18n.js` is put in front of the page code by the builder. `toEnglish()` turns the finished page left to right and translates the fixed text (labels, statuses, types, messages, dates). What came from emails and people stays as written; Arabic parts inside English lines are kept in order with right-to-left isolates. «تنزيل Excel» has English headings in English.
 - The chat answers in English when English is chosen, and says "average", never "median".
 - New fixed text on a page needs an entry in `I18N_EXACT` (or a pattern in `I18N_PATTERNS` when it holds numbers). The e2e test fails if a page's main labels stay in Arabic in English.

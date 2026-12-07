@@ -52,7 +52,7 @@ const I18N_EXACT = {
   'تم تسجيل الخروج.': 'You have signed out.', 'اسم المستخدم أو كلمة المرور غير صحيحة.': 'The username or password is incorrect.',
   'انتهت الجلسة، يرجى تسجيل الدخول مجدداً.': 'Your session has ended. Please sign in again.',
   'لم تُضبط كلمة المرور بعد: عدّل عقدة «Login settings» في n8n.': 'No password has been set yet: edit the «Login settings» node in n8n.',
-  'اللغة': 'Language',
+  'اللغة': 'Language', 'عرض اللوحة بالعربية': 'Show the dashboard in Arabic',
   // Waiting places, statuses, kinds, types, departments
   'لدى الشؤون القانونية والتشريعات': 'With Legal Affairs and Legislation', 'لدى الشؤون القانونية': 'With Legal Affairs', 'مع الجهة': 'With the entity',
   'مع القطاع': 'With the sector', 'موقوف': 'On hold', 'موقوفة': 'On hold', 'منجز': 'Completed', 'قيد الدراسة': 'Under study', 'قيد الإجراء': 'In progress',

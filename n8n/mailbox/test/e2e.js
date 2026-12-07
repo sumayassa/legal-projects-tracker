@@ -547,7 +547,7 @@ test('English version and «جودة الوكيل»: the language switch is kept
   assert.deepStrictEqual(await setLang('Sara@ecouncil.ae', 'en'), { ok: true, form: 'lang', lang: 'en' });
   const en = await page('sara@ecouncil.ae', { view: 'projects' });
   assert.match(en, /<html lang="en" dir="ltr">/);
-  assert.match(en, />Agent quality</); assert.match(en, />Send feedback</); assert.match(en, /aria-pressed="true" disabled>English</);
+  assert.match(en, />Agent quality</); assert.match(en, />Send feedback</); assert.match(en, /<div class="topbar"><form class="langsw lang-top"[\s\S]*?value="ar" title="Show the dashboard in Arabic">[\s\S]*?<span lang="ar" class="lfull">العربية<\/span>/);
   assert.doesNotMatch(en.replace(/<script[\s\S]*?<\/script>/g, ''), />(?:المشاريع|إرسال ملاحظة|جودة الوكيل)</, 'fixed labels are translated');
   assert.match(await page('other@ecouncil.ae', {}), /<html lang="ar" dir="rtl">/, 'another person keeps Arabic');
   // The quality page: a reviewed email with a corrected type, a rejected one, and an email about a confidential project.
