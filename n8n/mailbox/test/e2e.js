@@ -277,7 +277,10 @@ test('Who works on what, and the target by department and request kind', async (
   const { result } = await ingest(email({ subject: 'مشروع قانون الصحة العامة', body }), answer([
     { name: 'الأستاذة سارة الكعبي', email: null, task: 'دراسة المشروع وإعداد الرد', lead: true, evidence: 'الرسالة 2: يرجى من الأستاذة سارة الكعبي دراسة المشروع' },
     { name: 'خالد المنصوري', email: null, task: 'مراجعة الصياغة', lead: false, evidence: 'الرسالة 2' },
+    { name: 'Legal Operations', email: 'LegalOperations@ECOUNCIL.AE', task: 'استلام الطلب', lead: false, evidence: 'الرسالة 2' },
   ]));
+  // A shared mailbox is never a team member.
+  assert.match(one(`SELECT tracker_save_team_member(NULL, 'العمليات القانونية', 'legaloperations@ecouncil.ae', NULL)`).error, /بريد مشترك/);
   assert.strictEqual(result.status, 'APPLIED', JSON.stringify(result));
   const team = () => one(`SELECT jsonb_agg(jsonb_build_object('name', t."nameAr", 'lead', m."isLead", 'task', m.task) ORDER BY t."nameAr") FROM "ProjectMember" m JOIN "TeamMember" t ON t.id = m."teamMemberId" JOIN "Project" p ON p.id = m."projectId" WHERE p.ref = ${q(result.projectRef)}`);
   assert.deepStrictEqual(team(), [{ name: 'سارة محمد الكعبي', lead: true, task: 'دراسة المشروع وإعداد الرد' }]);

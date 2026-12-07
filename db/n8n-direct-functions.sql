@@ -644,6 +644,9 @@ DECLARE
 BEGIN
   IF v_name IS NULL THEN RETURN jsonb_build_object('ok', false, 'error', 'الاسم مطلوب'); END IF;
   IF v_email IS NOT NULL AND v_email !~ '^[^@\s]+@[^@\s]+\.[^@\s]+$' THEN RETURN jsonb_build_object('ok', false, 'error', 'البريد الإلكتروني غير صالح'); END IF;
+  IF v_email IS NOT NULL AND EXISTS (SELECT 1 FROM "MailboxRole" WHERE active AND lower(address) = v_email) THEN
+    RETURN jsonb_build_object('ok', false, 'error', 'هذا عنوان بريد مشترك (صندوق بريد إدارة أو العمليات القانونية)، وليس عضواً في الفريق');
+  END IF;
   IF NULLIF(p_unit_code, '') IS NOT NULL THEN
     SELECT id INTO v_unit FROM "OrgUnit" WHERE code = p_unit_code AND active;
     IF NOT FOUND THEN RETURN jsonb_build_object('ok', false, 'error', 'الإدارة غير معروفة: ' || p_unit_code); END IF;
@@ -749,7 +752,11 @@ BEGIN
   -- The people the model read as working on the project.
   FOR a IN SELECT e FROM jsonb_array_elements(CASE WHEN jsonb_typeof(COALESCE(v_email."finalExtraction", v_email.extraction)->'assignees') = 'array'
                                                     THEN COALESCE(v_email."finalExtraction", v_email.extraction)->'assignees' ELSE '[]' END) e
-                    WHERE NULLIF(btrim(e->>'name'), '') IS NOT NULL LIMIT 10 LOOP
+                    WHERE NULLIF(btrim(e->>'name'), '') IS NOT NULL
+                      -- a shared mailbox (Legal Operations, a department's mailbox, the DG office) is not a person
+                      AND NOT EXISTS (SELECT 1 FROM "MailboxRole" mr WHERE mr.active AND (lower(mr.address) = lower(btrim(COALESCE(e->>'email', '')))
+                                      OR EXISTS (SELECT 1 FROM unnest(mr.names || mr.address) n WHERE tracker_norm_ar(n) = tracker_norm_ar(e->>'name'))))
+                    LIMIT 10 LOOP
     v_mid := tracker_match_member(a->>'name', a->>'email');
     v_people := v_people || jsonb_build_array(jsonb_build_object('name', btrim(a->>'name'), 'email', NULLIF(lower(btrim(COALESCE(a->>'email', ''))), ''),
       'task', NULLIF(btrim(COALESCE(a->>'task', '')), ''), 'lead', COALESCE((a->>'lead')::boolean, false), 'evidence', NULLIF(btrim(COALESCE(a->>'evidence', '')), ''),
