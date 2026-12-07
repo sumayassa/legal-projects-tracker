@@ -283,6 +283,20 @@ test('Who works on what, and the target by department and request kind', async (
   assert.deepStrictEqual(team(), [{ name: 'سارة محمد الكعبي', lead: true, task: 'دراسة المشروع وإعداد الرد' }]);
   const workers = one(`SELECT workers FROM "Project" WHERE ref = ${q(result.projectRef)}`);
   assert.deepStrictEqual(workers.map((w) => [w.name, w.task, w.memberId != null]), [['الأستاذة سارة الكعبي', 'دراسة المشروع وإعداد الرد', true], ['خالد المنصوري', 'مراجعة الصياغة', false]]);
+  // خالد added to «فريق العمل» later: saving him puts him on the project, with his task, and links his name.
+  const pid = psql(`SELECT id FROM "Project" WHERE ref = ${q(result.projectRef)}`);
+  const saved = one(`SELECT tracker_save_team_member(NULL, 'خالد سعيد المنصوري', 'khaled@ecouncil.ae', 'DEPT_LOCAL_LEGISLATION')`);
+  assert.ok(saved.ok && saved.projectsAdded >= 1, JSON.stringify(saved));
+  assert.deepStrictEqual(team().map((m) => [m.name, m.task]), [['خالد سعيد المنصوري', 'مراجعة الصياغة'], ['سارة محمد الكعبي', 'دراسة المشروع وإعداد الرد']]);
+  const linked = one(`SELECT workers FROM "Project" WHERE ref = ${q(result.projectRef)}`);
+  assert.strictEqual(linked.length, 2, JSON.stringify(linked));
+  assert.ok(linked.every((w) => w.memberId != null), JSON.stringify(linked));
+  // Someone taken off by hand is not put back by a later run.
+  const sara = psql(`SELECT id FROM "TeamMember" WHERE "nameAr" = 'سارة محمد الكعبي'`);
+  one(`SELECT tracker_set_project_team(${pid}, ARRAY[${sara}], ${sara}, 'tracker')`);
+  one('SELECT tracker_reassign_projects()');
+  assert.deepStrictEqual(team().map((m) => m.name), ['سارة محمد الكعبي']);
+  one(`SELECT tracker_set_project_team(${pid}, ARRAY[${sara}, (SELECT id FROM "TeamMember" WHERE "nameAr" = 'خالد سعيد المنصوري')], ${sara}, 'tracker')`);
   // The dashboard: 20 working days for a legislation study in local legislation; other departments have none yet.
   const dash = () => one(fs.readFileSync(path.join(ROOT, 'n8n', 'dashboard', 'dashboard-data.sql'), 'utf8').replace(/;\s*$/, ''));
   let p = dash().projects.find((x) => x.ref === result.projectRef);

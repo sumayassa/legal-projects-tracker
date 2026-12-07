@@ -175,3 +175,11 @@ project log says «أُعيدت قراءة الرسالة كاملة». Needs to
 Attached files whose name arrives as «????» are shown under their own title (read from the file: the first line near
 the top naming a kind of document, else its first Arabic line), with the file type; the upgrade adds titles to files
 saved before.
+
+### Team members added after their emails were read (7 Dec 2026)
+
+Saving a member on «فريق العمل» (new, or a new name, alias or address) runs the team assignment again over the
+emails already saved (`tracker_reassign_projects()`): the member is put on every project whose emails show them (on
+the email, named in it, or named by the model as working on it), with their task, and a name shown as «ليس في قائمة
+الفريق» is linked to them. Nobody is removed, and someone a person took off a project by hand is not put back. The
+upgrade runs it once for members already on the list.

@@ -111,6 +111,10 @@ UPDATE "InboundEmail" e SET attachments = (
  WHERE jsonb_typeof(e.attachments) = 'array' AND COALESCE(e."attachmentText", '') <> ''
    AND EXISTS (SELECT 1 FROM jsonb_array_elements(e.attachments) a WHERE NOT a ? 'title' AND tracker_unreadable(regexp_replace(a->>'name', '\\.[A-Za-z0-9]{2,5}$', '')));
 """)
+sql.append("""
+-- 7 Dec 2026: members added to «فريق العمل» after their emails were read are put on those projects now.
+SELECT tracker_reassign_projects();
+""")
 text = "\n".join(sql)
 (ROOT / "db/upgrades/2026-11-26-department-targets.sql").write_text(text, encoding="utf-8")
 

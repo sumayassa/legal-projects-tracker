@@ -1282,24 +1282,24 @@ INSERT INTO public."Status" VALUES (8, 'FINISHED', 'انتهى', 'CLOSED', 8);
 -- Data for Name: User; Type: TABLE DATA; Schema: public; Owner: -
 --
 
-INSERT INTO public."User" VALUES (1, NULL, 'agent@system.local', 'المساعد الذكي', 'ASSISTANT', true, '2026-12-01 13:50:41.08');
+INSERT INTO public."User" VALUES (1, NULL, 'agent@system.local', 'المساعد الذكي', 'ASSISTANT', true, '2026-12-07 07:15:26.103');
 
 
 --
 -- Data for Name: _prisma_migrations; Type: TABLE DATA; Schema: public; Owner: -
 --
 
-INSERT INTO public._prisma_migrations VALUES ('c2b2ed61-fb88-41d2-963d-026580ad2977', 'efe475cfd673b24c69c372f6ccaea4ff334cbee95d11583eef807117b56381cc', '2026-12-01 13:50:40.380711+00', '20261105095210_init', NULL, NULL, '2026-12-01 13:50:40.346598+00', 1);
-INSERT INTO public._prisma_migrations VALUES ('6648137d-b2fc-4593-bbd9-afc9638742cd', 'e4406aa0fa3f7b5003327dfd00dd3cccb91a0e55844532d102220f235ae0a427', '2026-12-01 13:50:40.387703+00', '20261106053011_inbound_email', NULL, NULL, '2026-12-01 13:50:40.381088+00', 1);
-INSERT INTO public._prisma_migrations VALUES ('5cf4fc12-4bf7-4016-ae12-49ac25337302', 'fa8744cee8124c093c830d879de39870931f2e5fca34b263ba5a00e52796ee5b', '2026-12-01 13:50:40.393334+00', '20261109094455_org_units', NULL, NULL, '2026-12-01 13:50:40.388291+00', 1);
-INSERT INTO public._prisma_migrations VALUES ('bee4546a-a8c2-4f1e-a99b-b4fd0b6b85a1', '3988e535b49fec62544fc4e265c9ca8a94061fbcd892f18f1b7971ea53161075', '2026-12-01 13:50:40.396214+00', '20261109100343_sector_tree', NULL, NULL, '2026-12-01 13:50:40.393935+00', 1);
-INSERT INTO public._prisma_migrations VALUES ('f79ccabc-c832-40a4-9940-83dc70f39fc3', 'ff9ba4a610709ceb62608db675e5dc545cc7e0bff30fa099aff0141be48c1260', '2026-12-01 13:50:40.398083+00', '20261110080000_email_outlook_link', NULL, NULL, '2026-12-01 13:50:40.396575+00', 1);
-INSERT INTO public._prisma_migrations VALUES ('da3f52fb-3104-4251-b5a0-d0f831f7d2dc', '02132717dd480fe48c5400f6c9ed972d4d1dd8ad576bd3b67b723793193d102b', '2026-12-01 13:50:40.401335+00', '20261111060000_team_assignment', NULL, NULL, '2026-12-01 13:50:40.398648+00', 1);
-INSERT INTO public._prisma_migrations VALUES ('3a05cd8a-bfac-42c9-b487-d3bc4ced070d', '7c21c04b98d9f97e6526c9367500d1c6e383bfa10b051869de7d23e9c20f5389', '2026-12-01 13:50:40.408756+00', '20261124060000_email_reading', NULL, NULL, '2026-12-01 13:50:40.401743+00', 1);
-INSERT INTO public._prisma_migrations VALUES ('dfde893f-79d5-4af5-808a-d5f695ae2503', 'c8db814c784aa772de5e47502c808c15a293c7504c8ffbafe41bdc64b0d466a2', '2026-12-01 13:50:40.414116+00', '20261126060000_department_targets', NULL, NULL, '2026-12-01 13:50:40.409211+00', 1);
-INSERT INTO public._prisma_migrations VALUES ('29bb7435-48c2-42a1-adea-8afcdc3146e2', '04a15c2b99cebf1816f7edb208b5f226ca65e379690b182291a91940630ca378', '2026-12-01 13:50:40.419897+00', '20261126080000_chat_history', NULL, NULL, '2026-12-01 13:50:40.414562+00', 1);
-INSERT INTO public._prisma_migrations VALUES ('eaa0fbf5-49fb-4a49-8357-760d249a80f7', '15da7fe968572b3a85b444a1bc811180584d9a9c6634e4f6be1ba2e992d87e5f', '2026-12-01 13:50:40.422906+00', '20261126100000_chat_owner', NULL, NULL, '2026-12-01 13:50:40.420247+00', 1);
-INSERT INTO public._prisma_migrations VALUES ('3fb46195-986d-4f88-9be1-fbfa5a08d399', '50d86b1a732dd37fbb5b7a34a611677c252ed8f63603658d1a666a7f9f5b9fe2', '2026-12-01 13:50:40.424941+00', '20261126120000_chat_feedback', NULL, NULL, '2026-12-01 13:50:40.423304+00', 1);
+INSERT INTO public._prisma_migrations VALUES ('3af15646-34de-469f-a901-945ebccb04c9', 'efe475cfd673b24c69c372f6ccaea4ff334cbee95d11583eef807117b56381cc', '2026-12-07 07:15:24.533934+00', '20261105095210_init', NULL, NULL, '2026-12-07 07:15:24.444208+00', 1);
+INSERT INTO public._prisma_migrations VALUES ('d914b41e-4b46-4bf5-9614-7ab072d0df38', 'e4406aa0fa3f7b5003327dfd00dd3cccb91a0e55844532d102220f235ae0a427', '2026-12-07 07:15:24.544877+00', '20261106053011_inbound_email', NULL, NULL, '2026-12-07 07:15:24.535002+00', 1);
+INSERT INTO public._prisma_migrations VALUES ('b7749a59-3086-44b6-8216-fcae563133d5', 'fa8744cee8124c093c830d879de39870931f2e5fca34b263ba5a00e52796ee5b', '2026-12-07 07:15:24.553+00', '20261109094455_org_units', NULL, NULL, '2026-12-07 07:15:24.545794+00', 1);
+INSERT INTO public._prisma_migrations VALUES ('18ebfdea-57a7-4706-b1a7-fa0f95089180', '3988e535b49fec62544fc4e265c9ca8a94061fbcd892f18f1b7971ea53161075', '2026-12-07 07:15:24.557108+00', '20261109100343_sector_tree', NULL, NULL, '2026-12-07 07:15:24.553778+00', 1);
+INSERT INTO public._prisma_migrations VALUES ('21b79382-7ff3-4740-bf90-3f930227f2e9', 'ff9ba4a610709ceb62608db675e5dc545cc7e0bff30fa099aff0141be48c1260', '2026-12-07 07:15:24.560476+00', '20261110080000_email_outlook_link', NULL, NULL, '2026-12-07 07:15:24.557721+00', 1);
+INSERT INTO public._prisma_migrations VALUES ('a6689494-347a-4d46-955f-c5bc57f6a041', '02132717dd480fe48c5400f6c9ed972d4d1dd8ad576bd3b67b723793193d102b', '2026-12-07 07:15:24.565261+00', '20261111060000_team_assignment', NULL, NULL, '2026-12-07 07:15:24.561174+00', 1);
+INSERT INTO public._prisma_migrations VALUES ('e498295d-f84f-4ca0-a888-432db6b8e97f', '7c21c04b98d9f97e6526c9367500d1c6e383bfa10b051869de7d23e9c20f5389', '2026-12-07 07:15:24.573709+00', '20261124060000_email_reading', NULL, NULL, '2026-12-07 07:15:24.565928+00', 1);
+INSERT INTO public._prisma_migrations VALUES ('9a84da57-5991-4058-9d11-5bfb29417103', 'c8db814c784aa772de5e47502c808c15a293c7504c8ffbafe41bdc64b0d466a2', '2026-12-07 07:15:24.582281+00', '20261126060000_department_targets', NULL, NULL, '2026-12-07 07:15:24.57451+00', 1);
+INSERT INTO public._prisma_migrations VALUES ('fcf84e44-a1e2-4f14-98e0-a03f76e7bd1f', '04a15c2b99cebf1816f7edb208b5f226ca65e379690b182291a91940630ca378', '2026-12-07 07:15:24.592112+00', '20261126080000_chat_history', NULL, NULL, '2026-12-07 07:15:24.583746+00', 1);
+INSERT INTO public._prisma_migrations VALUES ('ecf6248d-5326-4786-b52d-201e63b374e2', '15da7fe968572b3a85b444a1bc811180584d9a9c6634e4f6be1ba2e992d87e5f', '2026-12-07 07:15:24.598248+00', '20261126100000_chat_owner', NULL, NULL, '2026-12-07 07:15:24.592717+00', 1);
+INSERT INTO public._prisma_migrations VALUES ('8881343e-2a60-4b49-85bb-a9ddaa3ebd6a', '50d86b1a732dd37fbb5b7a34a611677c252ed8f63603658d1a666a7f9f5b9fe2', '2026-12-07 07:15:24.602044+00', '20261126120000_chat_feedback', NULL, NULL, '2026-12-07 07:15:24.599258+00', 1);
 
 
 --
@@ -2701,6 +2701,10 @@ BEGIN
   -- A member heads at most their own department, and only while active.
   UPDATE "OrgUnit" SET "leadMemberId" = NULL WHERE "leadMemberId" = v_id AND (id IS DISTINCT FROM v_unit OR NOT p_is_dept_lead OR NOT COALESCE(p_active, true));
   IF p_is_dept_lead AND COALESCE(p_active, true) THEN UPDATE "OrgUnit" SET "leadMemberId" = v_id WHERE id = v_unit; END IF;
+  -- A member added (or given a new name, alias or address) is put on the projects whose emails show them.
+  IF COALESCE(p_active, true) THEN
+    RETURN jsonb_build_object('ok', true, 'id', v_id) || jsonb_build_object('projectsAdded', (tracker_reassign_projects(NULL))->'added');
+  END IF;
   RETURN jsonb_build_object('ok', true, 'id', v_id);
 END;
 $$;
@@ -2798,7 +2802,10 @@ BEGIN
       lower(t.email) = ANY (v_addresses)
       OR EXISTS (SELECT 1 FROM unnest(t.aliases || t."nameAr") n
                  WHERE length(tracker_norm_ar(n)) >= 5 AND position(' ' || tracker_norm_ar(n) || ' ' IN v_text) > 0)));
-  v_added := ARRAY(SELECT unnest(v_found) EXCEPT SELECT "teamMemberId" FROM "ProjectMember" WHERE "projectId" = p_project_id);
+  v_added := ARRAY(SELECT unnest(v_found) EXCEPT SELECT "teamMemberId" FROM "ProjectMember" WHERE "projectId" = p_project_id
+                   -- someone a person took off the project by hand is not put back automatically
+                   EXCEPT SELECT (r)::int FROM "ProjectEvent" ev, jsonb_array_elements_text(CASE WHEN jsonb_typeof(ev.data->'removed') = 'array' THEN ev.data->'removed' ELSE '[]' END) r
+                           WHERE ev."projectId" = p_project_id AND ev.kind = 'TEAM_CHANGED' AND ev.source = 'USER');
   v_why := 'من الرسالة';
   IF cardinality(v_found) = 0 AND NOT EXISTS (SELECT 1 FROM "ProjectMember" WHERE "projectId" = p_project_id) THEN
     SELECT u."leadMemberId" INTO v_dept_lead FROM "Project" p JOIN "OrgUnit" u ON u.id = p."orgUnitId"
@@ -2825,9 +2832,10 @@ BEGIN
     FOR a IN SELECT e FROM jsonb_array_elements(v_people) e LOOP
       v_key := COALESCE('m' || (a->>'memberId'), 'n' || tracker_norm_ar(a->>'name'));
       SELECT o - 1 INTO v_pos FROM jsonb_array_elements(v_workers) WITH ORDINALITY x(w, o)
-       WHERE COALESCE('m' || (w->>'memberId'), 'n' || tracker_norm_ar(w->>'name')) = v_key LIMIT 1;
+       WHERE COALESCE('m' || (w->>'memberId'), 'n' || tracker_norm_ar(w->>'name')) = v_key
+          OR (w->>'memberId' IS NULL AND tracker_norm_ar(w->>'name') = tracker_norm_ar(a->>'name')) LIMIT 1;
       IF v_pos IS NULL THEN v_workers := v_workers || jsonb_build_array(a);
-      ELSIF COALESCE(v_workers->v_pos->>'at', '') <= COALESCE(a->>'at', '') THEN
+      ELSIF COALESCE(v_workers->v_pos->>'at', '') <= COALESCE(a->>'at', '') OR (v_workers->v_pos->>'memberId' IS NULL AND a->>'memberId' IS NOT NULL) THEN
         v_workers := jsonb_set(v_workers, ARRAY[v_pos::text], a || jsonb_build_object('task', COALESCE(a->>'task', v_workers->v_pos->>'task'), 'evidence', COALESCE(a->>'evidence', v_workers->v_pos->>'evidence')));
       END IF;
       v_pos := NULL;
@@ -2840,6 +2848,25 @@ BEGIN
           format('فريق العمل: أُضيف %s (%s)', (SELECT string_agg("nameAr", '، ' ORDER BY "nameAr") FROM "TeamMember" WHERE id = ANY (v_added)), v_why),
           jsonb_build_object('added', to_jsonb(v_added), 'reason', CASE WHEN v_dept_lead IS NOT NULL THEN 'department_lead' ELSE 'email' END),
           p_source, p_actor, p_email_id);
+END;
+$$;
+
+-- Runs the team assignment again over the emails already saved, oldest first, so members added to «فريق العمل» after
+-- an email was read are put on the projects where they appear (on the email, named in it, or named by the model as
+-- working on it), and names kept as «ليس في قائمة الفريق» are linked to them. p_project_id NULL = every project.
+-- Never removes anyone, and never puts back someone a person removed by hand. Returns how many members were added.
+CREATE OR REPLACE FUNCTION tracker_reassign_projects(p_project_id int DEFAULT NULL) RETURNS jsonb
+LANGUAGE plpgsql AS $$
+DECLARE r record; v_before int; v_after int;
+BEGIN
+  SELECT count(*) INTO v_before FROM "ProjectMember" WHERE p_project_id IS NULL OR "projectId" = p_project_id;
+  FOR r IN SELECT e.id, e."projectId" FROM "InboundEmail" e JOIN "Project" p ON p.id = e."projectId"
+            WHERE e.status = 'APPLIED' AND (p_project_id IS NULL OR e."projectId" = p_project_id)
+            ORDER BY e."receivedAt", e.id LOOP
+    PERFORM tracker_auto_assign(r."projectId", r.id, 'AGENT', NULL);
+  END LOOP;
+  SELECT count(*) INTO v_after FROM "ProjectMember" WHERE p_project_id IS NULL OR "projectId" = p_project_id;
+  RETURN jsonb_build_object('ok', true, 'added', v_after - v_before);
 END;
 $$;
 

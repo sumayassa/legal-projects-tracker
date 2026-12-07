@@ -664,6 +664,10 @@ BEGIN
   -- A member heads at most their own department, and only while active.
   UPDATE "OrgUnit" SET "leadMemberId" = NULL WHERE "leadMemberId" = v_id AND (id IS DISTINCT FROM v_unit OR NOT p_is_dept_lead OR NOT COALESCE(p_active, true));
   IF p_is_dept_lead AND COALESCE(p_active, true) THEN UPDATE "OrgUnit" SET "leadMemberId" = v_id WHERE id = v_unit; END IF;
+  -- A member added (or given a new name, alias or address) is put on the projects whose emails show them.
+  IF COALESCE(p_active, true) THEN
+    RETURN jsonb_build_object('ok', true, 'id', v_id) || jsonb_build_object('projectsAdded', (tracker_reassign_projects(NULL))->'added');
+  END IF;
   RETURN jsonb_build_object('ok', true, 'id', v_id);
 END;
 $$;
@@ -761,7 +765,10 @@ BEGIN
       lower(t.email) = ANY (v_addresses)
       OR EXISTS (SELECT 1 FROM unnest(t.aliases || t."nameAr") n
                  WHERE length(tracker_norm_ar(n)) >= 5 AND position(' ' || tracker_norm_ar(n) || ' ' IN v_text) > 0)));
-  v_added := ARRAY(SELECT unnest(v_found) EXCEPT SELECT "teamMemberId" FROM "ProjectMember" WHERE "projectId" = p_project_id);
+  v_added := ARRAY(SELECT unnest(v_found) EXCEPT SELECT "teamMemberId" FROM "ProjectMember" WHERE "projectId" = p_project_id
+                   -- someone a person took off the project by hand is not put back automatically
+                   EXCEPT SELECT (r)::int FROM "ProjectEvent" ev, jsonb_array_elements_text(CASE WHEN jsonb_typeof(ev.data->'removed') = 'array' THEN ev.data->'removed' ELSE '[]' END) r
+                           WHERE ev."projectId" = p_project_id AND ev.kind = 'TEAM_CHANGED' AND ev.source = 'USER');
   v_why := 'من الرسالة';
   IF cardinality(v_found) = 0 AND NOT EXISTS (SELECT 1 FROM "ProjectMember" WHERE "projectId" = p_project_id) THEN
     SELECT u."leadMemberId" INTO v_dept_lead FROM "Project" p JOIN "OrgUnit" u ON u.id = p."orgUnitId"
@@ -788,9 +795,10 @@ BEGIN
     FOR a IN SELECT e FROM jsonb_array_elements(v_people) e LOOP
       v_key := COALESCE('m' || (a->>'memberId'), 'n' || tracker_norm_ar(a->>'name'));
       SELECT o - 1 INTO v_pos FROM jsonb_array_elements(v_workers) WITH ORDINALITY x(w, o)
-       WHERE COALESCE('m' || (w->>'memberId'), 'n' || tracker_norm_ar(w->>'name')) = v_key LIMIT 1;
+       WHERE COALESCE('m' || (w->>'memberId'), 'n' || tracker_norm_ar(w->>'name')) = v_key
+          OR (w->>'memberId' IS NULL AND tracker_norm_ar(w->>'name') = tracker_norm_ar(a->>'name')) LIMIT 1;
       IF v_pos IS NULL THEN v_workers := v_workers || jsonb_build_array(a);
-      ELSIF COALESCE(v_workers->v_pos->>'at', '') <= COALESCE(a->>'at', '') THEN
+      ELSIF COALESCE(v_workers->v_pos->>'at', '') <= COALESCE(a->>'at', '') OR (v_workers->v_pos->>'memberId' IS NULL AND a->>'memberId' IS NOT NULL) THEN
         v_workers := jsonb_set(v_workers, ARRAY[v_pos::text], a || jsonb_build_object('task', COALESCE(a->>'task', v_workers->v_pos->>'task'), 'evidence', COALESCE(a->>'evidence', v_workers->v_pos->>'evidence')));
       END IF;
       v_pos := NULL;
@@ -803,6 +811,25 @@ BEGIN
           format('فريق العمل: أُضيف %s (%s)', (SELECT string_agg("nameAr", '، ' ORDER BY "nameAr") FROM "TeamMember" WHERE id = ANY (v_added)), v_why),
           jsonb_build_object('added', to_jsonb(v_added), 'reason', CASE WHEN v_dept_lead IS NOT NULL THEN 'department_lead' ELSE 'email' END),
           p_source, p_actor, p_email_id);
+END;
+$$;
+
+-- Runs the team assignment again over the emails already saved, oldest first, so members added to «فريق العمل» after
+-- an email was read are put on the projects where they appear (on the email, named in it, or named by the model as
+-- working on it), and names kept as «ليس في قائمة الفريق» are linked to them. p_project_id NULL = every project.
+-- Never removes anyone, and never puts back someone a person removed by hand. Returns how many members were added.
+CREATE OR REPLACE FUNCTION tracker_reassign_projects(p_project_id int DEFAULT NULL) RETURNS jsonb
+LANGUAGE plpgsql AS $$
+DECLARE r record; v_before int; v_after int;
+BEGIN
+  SELECT count(*) INTO v_before FROM "ProjectMember" WHERE p_project_id IS NULL OR "projectId" = p_project_id;
+  FOR r IN SELECT e.id, e."projectId" FROM "InboundEmail" e JOIN "Project" p ON p.id = e."projectId"
+            WHERE e.status = 'APPLIED' AND (p_project_id IS NULL OR e."projectId" = p_project_id)
+            ORDER BY e."receivedAt", e.id LOOP
+    PERFORM tracker_auto_assign(r."projectId", r.id, 'AGENT', NULL);
+  END LOOP;
+  SELECT count(*) INTO v_after FROM "ProjectMember" WHERE p_project_id IS NULL OR "projectId" = p_project_id;
+  RETURN jsonb_build_object('ok', true, 'added', v_after - v_before);
 END;
 $$;
 
