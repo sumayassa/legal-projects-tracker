@@ -11,6 +11,14 @@ const extraction = {
   rejectReason: b.decision === 'dismiss' ? v('rejectReason') : null,
 };
 // Team changes from the «فريق العمل» page and the project page's team editor use the same path.
+// «صناديق البريد المشتركة» on the same page.
+if (b.team_action === 'mailbox') {
+  const onOff = String(b.switch ?? '');
+  const data = onOff ? { id: v('mailbox_id'), active: onOff === 'on' }
+    : { id: v('mailbox_id'), address: v('address'), role: v('role'), unit: v('unit'), active: true,
+        names: String(b.names ?? '').split(/[،,\n]/).map((x) => x.trim()).filter(Boolean).slice(0, 10) };
+  return [{ json: { id: 0, decision: 'mailbox', error: '', extraction: JSON.stringify(data), confidential: false, reviewer: String($('Check login').first().json.user || req.username || '') } }];
+}
 if (b.team_action === 'member' || b.team_action === 'team') {
   const list = (k) => [].concat(b[k] ?? []).map((x) => String(x).trim()).filter(Boolean);
   const data = b.team_action === 'member'

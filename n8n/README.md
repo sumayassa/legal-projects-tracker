@@ -183,3 +183,12 @@ emails already saved (`tracker_reassign_projects()`): the member is put on every
 the email, named in it, or named by the model as working on it), with their task, and a name shown as «ليس في قائمة
 الفريق» is linked to them. Nobody is removed, and someone a person took off a project by hand is not put back. The
 upgrade runs it once for members already on the list.
+
+### Shared mailboxes on «فريق العمل» (7 Dec 2026)
+
+«صناديق البريد المشتركة» on the «فريق العمل» page lists the legal affairs' shared mailboxes (Legal Operations, a
+department's team mailbox with its department, the DG office). Add or edit one there, or switch it off and on (never
+deleted). Emails to or from them count as inside the legal affairs for the «منجز» rule; they are never team members
+or workers, and a team member cannot use one of their addresses. Backend: GET/POST /api/admin/mailboxes,
+PUT /api/admin/mailboxes/:id (admins). Needs today's upgrade.
+

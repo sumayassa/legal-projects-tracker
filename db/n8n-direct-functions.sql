@@ -675,6 +675,48 @@ BEGIN
 END;
 $$;
 
+-- Adds or edits a shared mailbox («صناديق البريد المشتركة» on the «فريق العمل» page): the legal affairs' own mailboxes
+-- (Legal Operations, a department's team mailbox, the DG office). Emails to or from them count as inside the legal
+-- affairs (the «منجز» rule); they are never team members. A mailbox is switched off, not deleted, so history stays.
+CREATE OR REPLACE FUNCTION tracker_save_mailbox(p_id int, p_address text, p_names text[], p_role text, p_unit_code text,
+                                                p_active boolean DEFAULT true, p_note text DEFAULT NULL) RETURNS jsonb
+LANGUAGE plpgsql AS $$
+DECLARE
+  v_address text := NULLIF(lower(btrim(COALESCE(p_address, ''))), '');
+  v_names text[] := ARRAY(SELECT DISTINCT btrim(n) FROM unnest(COALESCE(p_names, '{}')) n WHERE btrim(n) <> '');
+  v_unit text := NULLIF(btrim(COALESCE(p_unit_code, '')), ''); v_id int;
+BEGIN
+  IF p_id IS NOT NULL AND v_address IS NULL AND p_role IS NULL THEN
+    -- Switch on or off only.
+    UPDATE "MailboxRole" SET active = COALESCE(p_active, true) WHERE id = p_id RETURNING id INTO v_id;
+    IF v_id IS NULL THEN RETURN jsonb_build_object('ok', false, 'error', 'صندوق البريد غير موجود'); END IF;
+    RETURN jsonb_build_object('ok', true, 'id', v_id, 'active', COALESCE(p_active, true));
+  END IF;
+  IF v_address IS NULL OR v_address !~ '^[^@\s]+@[^@\s]+\.[^@\s]+$' THEN RETURN jsonb_build_object('ok', false, 'error', 'أدخل عنوان بريد صالحاً'); END IF;
+  IF p_role IS NULL OR p_role NOT IN ('OPERATIONS', 'DEPARTMENT_TEAM', 'DG_OFFICE') THEN RETURN jsonb_build_object('ok', false, 'error', 'اختر نوع صندوق البريد'); END IF;
+  IF p_role = 'DEPARTMENT_TEAM' AND v_unit IS NULL THEN RETURN jsonb_build_object('ok', false, 'error', 'اختر الإدارة التي يتبعها صندوق البريد'); END IF;
+  IF v_unit IS NOT NULL AND NOT EXISTS (SELECT 1 FROM "OrgUnit" WHERE code = v_unit AND active) THEN RETURN jsonb_build_object('ok', false, 'error', 'الإدارة غير معروفة'); END IF;
+  IF EXISTS (SELECT 1 FROM "TeamMember" WHERE lower(email) = v_address) THEN
+    RETURN jsonb_build_object('ok', false, 'error', 'هذا البريد مسجّل لعضو في الفريق؛ صندوق البريد المشترك لا يكون عضواً');
+  END IF;
+  BEGIN
+    IF p_id IS NULL THEN
+      INSERT INTO "MailboxRole" (address, names, role, "orgUnitCode", note, active)
+      VALUES (v_address, v_names, p_role, CASE WHEN p_role = 'DEPARTMENT_TEAM' THEN v_unit END, NULLIF(btrim(COALESCE(p_note, '')), ''), COALESCE(p_active, true))
+      RETURNING id INTO v_id;
+    ELSE
+      UPDATE "MailboxRole" SET address = v_address, names = v_names, role = p_role, "orgUnitCode" = CASE WHEN p_role = 'DEPARTMENT_TEAM' THEN v_unit END,
+        note = COALESCE(NULLIF(btrim(COALESCE(p_note, '')), ''), note), active = COALESCE(p_active, true)
+      WHERE id = p_id RETURNING id INTO v_id;
+      IF v_id IS NULL THEN RETURN jsonb_build_object('ok', false, 'error', 'صندوق البريد غير موجود'); END IF;
+    END IF;
+  EXCEPTION WHEN unique_violation THEN
+    RETURN jsonb_build_object('ok', false, 'error', 'هذا العنوان مسجّل مسبقاً');
+  END;
+  RETURN jsonb_build_object('ok', true, 'id', v_id);
+END;
+$$;
+
 -- Sets a project's team as chosen by a person: exactly these members, p_lead_id as lead (added if missing).
 CREATE OR REPLACE FUNCTION tracker_set_project_team(p_project_id int, p_member_ids int[], p_lead_id int DEFAULT NULL, p_actor text DEFAULT NULL) RETURNS jsonb
 LANGUAGE plpgsql AS $$

@@ -367,6 +367,38 @@ test('Subjects that arrive as «????»: the dashboard shows the readable subject
   assert.match(p.events[p.events.length - 1], /^FIELD_EDITED: أُصلح عنوان المشروع/);
 });
 
+test('«صناديق البريد المشتركة» on «فريق العمل»: add, refuse wrong input, edit, switch off and on, shown on the page', async () => {
+  const dwf = JSON.parse(fs.readFileSync(path.join(ROOT, 'n8n', 'dashboard.workflow.json'), 'utf8'));
+  const dcode = (n) => dwf.nodes.find((x) => x.name === n).parameters.jsCode;
+  const run = async (n, nodes) => { const $ = (k) => ({ first: () => nodes[k][0], all: () => nodes[k] }); return (await new AsyncFunction('$', '$input', '$json', dcode(n))($, { all: () => [], first: () => null }, {})); };
+  const sql = fs.readFileSync(path.join(ROOT, 'n8n', 'dashboard', 'save-review.sql'), 'utf8').replace(/;\s*$/, '');
+  const post = async (body) => {
+    const nodes = { 'Login settings': [{ json: { body, query: { view: 'team' } } }], 'Check login': [{ json: { user: 'tracker', csrf: 'x' } }] };
+    const r = (await run('Prepare review', nodes))[0].json;
+    return JSON.parse(psql(`PREPARE m(int, text, jsonb, boolean, text, text) AS ${sql}; EXECUTE m(${r.id}, ${q(r.decision)}, ${q(r.extraction)}, false, 'tracker', '')`).split('\n').pop());
+  };
+  const form = { team_action: 'mailbox', csrf: 'x', address: 'Federal.Legislations@ECOUNCIL.AE', role: 'DEPARTMENT_TEAM', unit: 'DEPT_FEDERAL_LEGISLATION', names: 'Federal Legislations، إدارة التشريعات الاتحادية' };
+  const added = await post(form);
+  assert.ok(added.ok, JSON.stringify(added));
+  assert.match((await post({ ...form, unit: '' })).error, /اختر الإدارة/);
+  assert.match((await post(form)).error, /مسجّل مسبقاً/);
+  assert.match((await post({ ...form, address: 'mariam@ecouncil.ae' })).error, /مسجّل لعضو في الفريق/);
+  assert.match((await post({ ...form, address: 'not-an-address' })).error, /عنوان بريد صالح/);
+  const row = () => one(`SELECT to_jsonb(m) FROM "MailboxRole" m WHERE id = ${added.id}`);
+  assert.deepStrictEqual([row().address, row().role, row().orgUnitCode, row().names], ['federal.legislations@ecouncil.ae', 'DEPARTMENT_TEAM', 'DEPT_FEDERAL_LEGISLATION', ['Federal Legislations', 'إدارة التشريعات الاتحادية']]);
+  // The DG office has no department.
+  assert.ok((await post({ ...form, mailbox_id: String(added.id), role: 'DG_OFFICE', address: 'dg.office@ecouncil.ae' })).ok);
+  assert.deepStrictEqual([row().role, row().orgUnitCode], ['DG_OFFICE', null]);
+  assert.deepStrictEqual(await post({ team_action: 'mailbox', csrf: 'x', mailbox_id: String(added.id), switch: 'off' }), { ok: true, id: added.id, active: false, form: 'mailbox' });
+  assert.strictEqual(row().active, false);
+  // The page lists it as switched off, with «تفعيل».
+  const data = one(fs.readFileSync(path.join(ROOT, 'n8n', 'dashboard', 'dashboard-data.sql'), 'utf8').replace(/;\s*$/, ''));
+  assert.ok(data.lists.mailboxes.some((m) => m.address === 'dg.office@ecouncil.ae' && !m.active));
+  assert.strictEqual(data.lists.mailboxes.find((m) => m.role === 'OPERATIONS').address, 'legaloperations@ecouncil.ae');
+  assert.ok((await post({ team_action: 'mailbox', csrf: 'x', mailbox_id: String(added.id), switch: 'on' })).ok);
+  assert.strictEqual(row().active, true);
+});
+
 test('Dashboard chat: saved conversations, automatic title, rename, 30-day retention', async () => {
   // «Chat record» turns the assistant's answer into a saved turn, taking the title line off the answer.
   const code = fs.readFileSync(path.join(ROOT, 'n8n', 'dashboard', 'chat-record.js'), 'utf8');

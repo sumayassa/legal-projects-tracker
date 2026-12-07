@@ -28,6 +28,8 @@ const teamFlash = () => {
   // Only for a team change (a status or details change has its own message in «بيانات المشروع»).
   if (!r || r.ok === undefined || !String((req.body || {}).team_action || '')) return '';
   if (!r.ok) return `<div class="flash err">لم يُحفظ: ${esc(r.error || 'خطأ غير معروف')}</div>`;
+  if (r.form === 'mailbox' && r.active !== undefined) return `<div class="flash ok">${r.active ? 'فُعّل صندوق البريد، وتُحتسب رسائله من داخل الشؤون القانونية من الآن.' : 'أُوقف صندوق البريد. يمكن تفعيله مرة أخرى في أي وقت.'}</div>`;
+  if (r.form === 'mailbox') return '<div class="flash ok">حُفظ صندوق البريد. يُطبَّق على الرسائل التي تُقرأ من الآن.</div>';
   return `<div class="flash ok">${r.changed === false ? 'لم يتغير شيء' : 'تم الحفظ'}</div>`;
 };
 const NAV_ON = VIEW === 'project' ? 'projects' : VIEW;
@@ -1109,11 +1111,32 @@ function teamView() {
       <td data-l="البريد" dir="ltr" style="text-align:right">${esc(m.email || '—')}</td><td data-l="الإدارة">${esc(m.unitName || '—')}</td><td data-l="مشاريع مفتوحة" class="num">${m.open ?? 0}</td>
       <td><details class="more"><summary>تعديل</summary><form method="post" action="${href({ view: 'team' })}">${hidden}<input type="hidden" name="member_id" value="${m.id}">${fields(m)}<div class="actions"><button class="btn primary">حفظ</button></div></form></details></td></tr>`).join('')
     || '<tr><td colspan="5" class="empty">لا يوجد أعضاء بعد. أضف أول عضو من الأعلى.</td></tr>';
+  // Shared mailboxes: inside the legal affairs for the «منجز» rule, never team members.
+  const MB_ROLES = [['OPERATIONS', 'العمليات القانونية'], ['DEPARTMENT_TEAM', 'صندوق بريد إدارة'], ['DG_OFFICE', 'مكتب المدير العام']];
+  const mbRole = (r) => (MB_ROLES.find(([c]) => c === r) || [r, r])[1];
+  const mailboxes = LISTS.mailboxes || [];
+  const mbHidden = `<input type="hidden" name="team_action" value="mailbox"><input type="hidden" name="csrf" value="${esc(CSRF)}">`;
+  const mbFields = (m) => `<div class="frow">
+      <label class="field" style="flex:1 1 240px">عنوان البريد<input name="address" type="email" dir="ltr" required value="${esc(m.address || '')}" placeholder="name@example.ae"></label>
+      <label class="field">النوع<select name="role" required>${MB_ROLES.map(([c, n]) => `<option value="${c}"${c === (m.role || 'DEPARTMENT_TEAM') ? ' selected' : ''}>${n}</option>`).join('')}</select></label>
+      <label class="field">الإدارة (لصندوق بريد إدارة)${unitSel(m.unitCode || '')}</label></div>
+    <div class="frow" style="margin-top:10px"><label class="field" style="flex:1 1 320px">الأسماء التي يظهر بها في Outlook (مفصولة بفاصلة)<input name="names" value="${esc((m.names || []).join('، '))}" placeholder="مثال: Legislations Department، إدارة التشريعات"></label></div>`;
+  const mbRows = mailboxes.map((m) => `<tr${m.active ? '' : ' class="off"'}><td dir="ltr" style="text-align:right"><b>${esc(m.address)}</b>${m.active ? '' : ' <span class="chip" style="background:#EEE;color:#555">موقوف</span>'}${(m.names || []).length ? `<div class="small" dir="rtl">يظهر باسم: ${esc(m.names.join('، '))}</div>` : ''}</td>
+      <td data-l="النوع">${esc(mbRole(m.role))}</td><td data-l="الإدارة">${esc(m.unitName || '—')}</td>
+      <td><div class="row" style="gap:8px;justify-content:flex-end"><details class="more"><summary>تعديل</summary><form method="post" action="${href({ view: 'team' })}">${mbHidden}<input type="hidden" name="mailbox_id" value="${m.id}">${mbFields(m)}<div class="actions"><button class="btn primary">حفظ</button></div></form></details>
+        <form method="post" action="${href({ view: 'team' })}" style="margin:0">${mbHidden}<input type="hidden" name="mailbox_id" value="${m.id}"><input type="hidden" name="switch" value="${m.active ? 'off' : 'on'}"><button class="btn" title="${m.active ? 'لن تُحتسب رسائله من داخل الشؤون القانونية' : ''}">${m.active ? 'إيقاف' : 'تفعيل'}</button></form></div></td></tr>`).join('')
+    || '<tr><td colspan="4" class="empty">لا توجد صناديق بريد مشتركة بعد.</td></tr>';
+  const mbErr = (() => { try { const r = $('Save review').first().json.result; return r && r.form === 'mailbox' && !r.ok; } catch (e) { return false; } })();
+  const mbSection = `<section class="card" id="mailboxes"><div class="row" style="align-items:baseline"><h2 class="h2">صناديق البريد المشتركة</h2><span class="small">${mailboxes.filter((m) => m.active).length} مفعّل</span></div>
+    <p class="sub">صناديق بريد الشؤون القانونية والتشريعات (العمليات القانونية، صناديق الإدارات، مكتب المدير العام). الرسائل منها وإليها تُحتسب من داخل الشؤون القانونية، فيُعدّ المشروع «منجزاً» عندما يُرسل أحدها النتيجة إلى الجهة. لا تُضاف إلى فريق العمل ولا تظهر فيمن يعمل على المشروع.</p>
+    <details class="more"${mbErr || !mailboxes.length ? ' open' : ''}><summary>+ إضافة صندوق بريد</summary><form method="post" action="${href({ view: 'team' })}">${mbHidden}${mbFields({})}<div class="actions"><button class="btn primary">إضافة</button></div></form></details>
+    <div class="scroll" style="margin-top:12px"><table class="cards"><thead><tr><th>العنوان</th><th>النوع</th><th>الإدارة</th><th></th></tr></thead><tbody>${mbRows}</tbody></table></div></section>`;
   const leads = (LISTS.unitLeads || []).map((u) => `<div class="pkv"><span>${esc(u.name)}</span><b>${esc(u.lead || 'لم يُحدَّد')}</b></div>`).join('');
   return page('فريق العمل', `<div><h1>فريق العمل</h1><p class="sub">أعضاء الشؤون القانونية والتشريعات · ${list.filter((m) => m.active).length} عضواً نشطاً</p></div>
     ${teamFlash()}${add}
     <section class="card"><h2 class="h2">رؤساء الإدارات</h2><p class="sub">يُسند إليهم المشروع الجديد من البريد عندما لا يكون أي عضو في الرسالة.</p><div class="grp">${leads || '<p class="empty">لا توجد إدارات</p>'}</div></section>
     <section class="card" style="padding:0"><div class="scroll"><table class="cards"><thead><tr><th>العضو</th><th>البريد</th><th>الإدارة</th><th class="num">مشاريع مفتوحة</th><th></th></tr></thead><tbody>${rows}</tbody></table></div></section>
+    ${mbSection}
     <p class="note">يُضاف العضو إلى المشروع تلقائياً من البريد إذا كان مرسل الرسالة أو مستلمها أو في نسخة منها (حسب بريده)، أو ذُكر اسمه أو أحد أسمائه الأخرى في الموضوع أو النص. إن لم يكن أي عضو في الرسالة يُسند المشروع إلى رئيس الإدارة المختصة. لا يُزال أحد تلقائياً.</p>`);
 }
 

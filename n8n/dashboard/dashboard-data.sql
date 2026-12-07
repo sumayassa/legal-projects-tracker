@@ -147,6 +147,11 @@ SELECT jsonb_build_object(
                                  WHERE pm."teamMemberId" = tm.id AND NOT pr.confidential AND st.holder <> 'CLOSED'))
                         ORDER BY tm.active DESC, tm."nameAr")
                       FROM "TeamMember" tm LEFT JOIN "OrgUnit" u ON u.id = tm."orgUnitId"), '[]'::jsonb),
+    -- Shared mailboxes of the legal affairs (Legal Operations, department team mailboxes, the DG office).
+    'mailboxes', COALESCE((SELECT jsonb_agg(jsonb_build_object('id', m.id, 'address', m.address, 'names', to_jsonb(COALESCE(m.names, '{}')), 'role', m.role,
+                        'unitCode', m."orgUnitCode", 'unitName', u."nameAr", 'active', m.active) ORDER BY m.active DESC, m.role, m.address)
+                      FROM "MailboxRole" m LEFT JOIN "OrgUnit" u ON u.code = m."orgUnitCode"
+                     WHERE m.role IN ('OPERATIONS', 'DEPARTMENT_TEAM', 'DG_OFFICE')), '[]'::jsonb),
     'unitLeads', COALESCE((SELECT jsonb_agg(jsonb_build_object('code', u.code, 'name', u."nameAr", 'lead', l."nameAr") ORDER BY u."sortOrder")
                            FROM "OrgUnit" u LEFT JOIN "TeamMember" l ON l.id = u."leadMemberId" WHERE u.active AND u.level <> 'GENERAL'), '[]'::jsonb),
     'departments', (SELECT jsonb_agg(jsonb_build_object('code', u.code, 'name', u."nameAr") ORDER BY u."sortOrder") FROM "OrgUnit" u WHERE u.active AND u.level <> 'GENERAL'),

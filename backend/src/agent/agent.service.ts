@@ -324,6 +324,11 @@ export class AgentService {
   private async autoAssign(projectId: number, emailId: number, actor: ActorContext, assignees: Assignee[] = []) {
     const email = await this.prisma.inboundEmail.findUnique({ where: { id: emailId } });
     if (!email) return;
+    // A shared mailbox (Legal Operations, a department's mailbox, the DG office) is not a person.
+    const boxes = await this.prisma.mailboxRole.findMany({ where: { active: true } });
+    const isBox = (a: Assignee) => boxes.some((b) => (a.email && b.address.toLowerCase() === a.email.trim().toLowerCase()) ||
+      [...b.names, b.address].some((n) => normArabic(n) === normArabic(a.name ?? '')));
+    assignees = assignees.filter((a) => !isBox(a));
     const recipients = Array.isArray(email.recipients) ? (email.recipients as { address?: string }[]) : [];
     const addresses = new Set([email.fromAddress, ...recipients.map((r) => r.address ?? '')].map((a) => a.trim().toLowerCase()).filter(Boolean));
     const text = ` ${normArabic(`${email.subject} ${email.bodyText ?? ''}`)} `;

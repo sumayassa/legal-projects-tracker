@@ -13,6 +13,10 @@ SELECT CASE
   WHEN $2::text = 'member' THEN tracker_save_team_member(NULLIF($3::jsonb->>'id', '')::int, $3::jsonb->>'name', $3::jsonb->>'email', $3::jsonb->>'unit',
                                   COALESCE(($3::jsonb->>'lead')::boolean, false), COALESCE(($3::jsonb->>'active')::boolean, true),
                                   ARRAY(SELECT jsonb_array_elements_text(COALESCE($3::jsonb->'aliases', '[]'::jsonb))))
+  -- Team page: add, edit, switch off or on a shared mailbox.
+  WHEN $2::text = 'mailbox' THEN tracker_save_mailbox(NULLIF($3::jsonb->>'id', '')::int, NULLIF($3::jsonb->>'address', ''),
+                                  ARRAY(SELECT jsonb_array_elements_text(COALESCE($3::jsonb->'names', '[]'::jsonb))), NULLIF($3::jsonb->>'role', ''),
+                                  $3::jsonb->>'unit', COALESCE(($3::jsonb->>'active')::boolean, true), NULL) || jsonb_build_object('form', 'mailbox')
   -- Project page: set the team. Confidential projects are not on this dashboard, so they cannot be changed here.
   WHEN $2::text = 'team' THEN CASE WHEN EXISTS (SELECT 1 FROM "Project" WHERE id = $1::int AND NOT confidential)
                                    THEN tracker_set_project_team($1::int, ARRAY(SELECT jsonb_array_elements_text(COALESCE($3::jsonb->'members', '[]'::jsonb))::int),

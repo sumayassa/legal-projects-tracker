@@ -184,6 +184,20 @@ describe.skipIf(!DB)('API', () => {
     expect(dash.body.byUnit.unassigned.open).toBe(dash.body.byUnit.open - 4);
   });
 
+  it('keeps shared mailboxes: add, refuse a duplicate or a team member address, switch off, never a team member', async () => {
+    const mb = { address: 'Federal.Leg@ECOUNCIL.AE', role: 'DEPARTMENT_TEAM', orgUnitCode: 'DEPT_FEDERAL_LEGISLATION', names: ['Federal Legislations'] };
+    await as('assistant').post('/api/admin/mailboxes').send(mb).expect(403);
+    await as('admin').post('/api/admin/mailboxes').send({ ...mb, orgUnitCode: null }).expect(400);
+    const added = await as('admin').post('/api/admin/mailboxes').send(mb).expect(201);
+    expect(added.body).toMatchObject({ address: 'federal.leg@ecouncil.ae', role: 'DEPARTMENT_TEAM', orgUnitCode: 'DEPT_FEDERAL_LEGISLATION', active: true });
+    await as('admin').post('/api/admin/mailboxes').send(mb).expect(400);
+    await as('admin').post('/api/admin/team-members').send({ nameAr: 'صندوق', email: 'federal.leg@ecouncil.ae' }).expect(400);
+    const off = await as('admin').put(`/api/admin/mailboxes/${added.body.id}`).send({ ...mb, role: 'DG_OFFICE', active: false }).expect(200);
+    expect(off.body).toMatchObject({ role: 'DG_OFFICE', orgUnitCode: null, active: false });
+    const list = await as('exec').get('/api/admin/mailboxes').expect(200);
+    expect(list.body.find((m: { id: number }) => m.id === added.body.id).active).toBe(false);
+  });
+
   it('imports external sectors with departments and breaks «مع القطاع» down by them', async () => {
     const tree = [{ nameAr: 'قطاع الشؤون التشغيلية', departments: ['إدارة جودة الحياة', ' إدارة   الخدمات المساندة '] }];
     await as('assistant').put('/api/admin/sectors').send(tree).expect(403);
