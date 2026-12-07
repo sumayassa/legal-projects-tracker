@@ -673,7 +673,9 @@ const nav = `<nav class="nav" aria-label="القائمة الرئيسية"><div 
   <div class="brand"><div class="bt">متتبع المشاريع القانونية</div><div class="bs">الشؤون القانونية والتشريعات</div></div>
   ${langSwitch('lang-nav')}
   <input type="checkbox" id="menu" class="menu-t"><label for="menu" class="menu-b"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>القائمة${review.length ? `<span class="badge">${review.length}</span>` : ''}</label>
-  <div class="links">${navLink('main', 'لوحة المتابعة')}${navLink('projects', 'المشاريع')}${navLink('review', 'قائمة المراجعة', review.length || '')}${navLink('quality', 'جودة الوكيل')}${navLink('chat', 'المحادثات', (CHAT.conversations || []).length || '')}${navLink('team', 'فريق العمل')}${navLink('feedback', 'متابعة الملاحظات', FB_OPEN || '')}
+  <div class="links">
+    <div class="ngroup" role="group" aria-labelledby="ng1"><div class="nghead" id="ng1">${LANG === 'en' ? 'Daily work' : 'العمل اليومي'}</div>${navLink('main', 'لوحة المتابعة')}${navLink('projects', 'المشاريع')}${navLink('review', 'قائمة المراجعة', review.length || '')}${navLink('chat', 'المحادثات', (CHAT.conversations || []).length || '')}</div>
+    <div class="ngroup" role="group" aria-labelledby="ng2"><div class="nghead" id="ng2">${LANG === 'en' ? 'Administration' : 'الإدارة'}</div>${navLink('team', 'فريق العمل')}${navLink('quality', 'جودة الوكيل')}${navLink('feedback', 'متابعة الملاحظات', FB_OPEN || '')}</div>
     <a class="fbbtn" href="${esc(FB_SEND_HREF)}"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M4 5h16v11H9l-5 4z"/><path d="M12 8v5M9.5 10.5h5"/></svg><span>إرسال ملاحظة</span></a></div>
   <div class="who"><div class="wn">${esc(USER)}</div><a href="?logout=1">تسجيل الخروج</a></div>
 </div></nav>`;
@@ -706,7 +708,7 @@ a{color:var(--navy)}a:hover{color:#0F2C43}
 .nav{flex:0 0 240px;background:var(--navy);padding:24px 16px;display:flex;flex-direction:column;gap:6px}
 .nav .stick{position:sticky;top:24px;display:flex;flex-direction:column;gap:6px;min-height:calc(100vh - 48px)}
 .brand{padding:4px 14px 18px}.bt{color:#fff;font-size:18px;font-weight:700}.bs{color:#B9C5CF;font-size:13px}
-.links{display:flex;flex-direction:column;gap:6px}
+.links{display:flex;flex-direction:column;gap:6px}.ngroup{display:flex;flex-direction:column;gap:6px}.ngroup+.ngroup{margin-top:14px;padding-top:14px;border-top:1px solid #2E5675}.nghead{color:#9FB3C4;font-size:12px;font-weight:600;letter-spacing:.02em;padding:0 14px 2px}[dir=ltr] .nghead{text-transform:uppercase;letter-spacing:.06em}
 .nav .links a{display:flex;align-items:center;gap:10px;padding:10px 14px;border-radius:8px;text-decoration:none;color:#D5DEE5;font-size:15px;min-height:44px}
 .nav .links a:hover{background:var(--navy2);color:#fff}
 .nav .links a.on{background:#fff;color:var(--navy);font-weight:600}
