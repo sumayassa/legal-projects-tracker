@@ -331,6 +331,51 @@ ALTER SEQUENCE public."Entity_id_seq" OWNED BY public."Entity".id;
 
 
 --
+-- Name: Feedback; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public."Feedback" (
+    id integer NOT NULL,
+    author text NOT NULL,
+    "userId" integer,
+    kind text NOT NULL,
+    priority text NOT NULL,
+    status text DEFAULT 'NEW'::text NOT NULL,
+    page text NOT NULL,
+    url text,
+    "projectRef" text,
+    "checkNo" integer,
+    comment text NOT NULL,
+    screenshot bytea,
+    "screenshotType" text,
+    reply text,
+    "updatedBy" text,
+    "createdAt" timestamp(3) without time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
+    "updatedAt" timestamp(3) without time zone DEFAULT CURRENT_TIMESTAMP NOT NULL
+);
+
+
+--
+-- Name: Feedback_id_seq; Type: SEQUENCE; Schema: public; Owner: -
+--
+
+CREATE SEQUENCE public."Feedback_id_seq"
+    AS integer
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1;
+
+
+--
+-- Name: Feedback_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: -
+--
+
+ALTER SEQUENCE public."Feedback_id_seq" OWNED BY public."Feedback".id;
+
+
+--
 -- Name: Holiday; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -882,6 +927,13 @@ ALTER TABLE ONLY public."Entity" ALTER COLUMN id SET DEFAULT nextval('public."En
 
 
 --
+-- Name: Feedback id; Type: DEFAULT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public."Feedback" ALTER COLUMN id SET DEFAULT nextval('public."Feedback_id_seq"'::regclass);
+
+
+--
 -- Name: InboundEmail id; Type: DEFAULT; Schema: public; Owner: -
 --
 
@@ -1156,6 +1208,12 @@ INSERT INTO public."Entity" VALUES (75, 'هيئة حديقة العلوم - أب
 
 
 --
+-- Data for Name: Feedback; Type: TABLE DATA; Schema: public; Owner: -
+--
+
+
+
+--
 -- Data for Name: Holiday; Type: TABLE DATA; Schema: public; Owner: -
 --
 
@@ -1282,24 +1340,25 @@ INSERT INTO public."Status" VALUES (8, 'FINISHED', 'انتهى', 'CLOSED', 8);
 -- Data for Name: User; Type: TABLE DATA; Schema: public; Owner: -
 --
 
-INSERT INTO public."User" VALUES (1, NULL, 'agent@system.local', 'المساعد الذكي', 'ASSISTANT', true, '2026-12-07 07:33:27.153');
+INSERT INTO public."User" VALUES (1, NULL, 'agent@system.local', 'المساعد الذكي', 'ASSISTANT', true, '2026-12-07 08:15:43.196');
 
 
 --
 -- Data for Name: _prisma_migrations; Type: TABLE DATA; Schema: public; Owner: -
 --
 
-INSERT INTO public._prisma_migrations VALUES ('d507e848-1b49-4555-ad91-cb7bbfe27496', 'efe475cfd673b24c69c372f6ccaea4ff334cbee95d11583eef807117b56381cc', '2026-12-07 07:33:26.298105+00', '20261105095210_init', NULL, NULL, '2026-12-07 07:33:26.217515+00', 1);
-INSERT INTO public._prisma_migrations VALUES ('e04d6733-4e4d-47e7-b3bc-ef674f3ff257', 'e4406aa0fa3f7b5003327dfd00dd3cccb91a0e55844532d102220f235ae0a427', '2026-12-07 07:33:26.306974+00', '20261106053011_inbound_email', NULL, NULL, '2026-12-07 07:33:26.299089+00', 1);
-INSERT INTO public._prisma_migrations VALUES ('6be25cc7-daea-4f2e-a45c-ba3ddfbb4841', 'fa8744cee8124c093c830d879de39870931f2e5fca34b263ba5a00e52796ee5b', '2026-12-07 07:33:26.315298+00', '20261109094455_org_units', NULL, NULL, '2026-12-07 07:33:26.307515+00', 1);
-INSERT INTO public._prisma_migrations VALUES ('77f9252f-f716-4ff5-898c-657856e5e1ad', '3988e535b49fec62544fc4e265c9ca8a94061fbcd892f18f1b7971ea53161075', '2026-12-07 07:33:26.319223+00', '20261109100343_sector_tree', NULL, NULL, '2026-12-07 07:33:26.316054+00', 1);
-INSERT INTO public._prisma_migrations VALUES ('9aeb6b6f-1d86-46eb-8987-74426726ce94', 'ff9ba4a610709ceb62608db675e5dc545cc7e0bff30fa099aff0141be48c1260', '2026-12-07 07:33:26.32208+00', '20261110080000_email_outlook_link', NULL, NULL, '2026-12-07 07:33:26.319915+00', 1);
-INSERT INTO public._prisma_migrations VALUES ('91e7fe2e-43af-4c17-a6e4-d3fa2fa05a28', '02132717dd480fe48c5400f6c9ed972d4d1dd8ad576bd3b67b723793193d102b', '2026-12-07 07:33:26.325986+00', '20261111060000_team_assignment', NULL, NULL, '2026-12-07 07:33:26.322494+00', 1);
-INSERT INTO public._prisma_migrations VALUES ('255e9a3a-23fc-4693-ab48-b39bbd6d122c', '7c21c04b98d9f97e6526c9367500d1c6e383bfa10b051869de7d23e9c20f5389', '2026-12-07 07:33:26.334935+00', '20261124060000_email_reading', NULL, NULL, '2026-12-07 07:33:26.326531+00', 1);
-INSERT INTO public._prisma_migrations VALUES ('e331ac48-3a74-4c1f-8bbb-8fcaeadd7900', 'c8db814c784aa772de5e47502c808c15a293c7504c8ffbafe41bdc64b0d466a2', '2026-12-07 07:33:26.342621+00', '20261126060000_department_targets', NULL, NULL, '2026-12-07 07:33:26.335538+00', 1);
-INSERT INTO public._prisma_migrations VALUES ('1d60442b-1a69-42f6-9429-4790101b6f4b', '04a15c2b99cebf1816f7edb208b5f226ca65e379690b182291a91940630ca378', '2026-12-07 07:33:26.354395+00', '20261126080000_chat_history', NULL, NULL, '2026-12-07 07:33:26.343546+00', 1);
-INSERT INTO public._prisma_migrations VALUES ('2c414593-d486-48c1-bace-9c6b9af5f7d4', '15da7fe968572b3a85b444a1bc811180584d9a9c6634e4f6be1ba2e992d87e5f', '2026-12-07 07:33:26.366008+00', '20261126100000_chat_owner', NULL, NULL, '2026-12-07 07:33:26.355174+00', 1);
-INSERT INTO public._prisma_migrations VALUES ('a3282eb7-23ea-4214-8ff7-0a9ccaa45b81', '50d86b1a732dd37fbb5b7a34a611677c252ed8f63603658d1a666a7f9f5b9fe2', '2026-12-07 07:33:26.376474+00', '20261126120000_chat_feedback', NULL, NULL, '2026-12-07 07:33:26.36659+00', 1);
+INSERT INTO public._prisma_migrations VALUES ('2d40a8e8-9df6-452b-b366-16692c3810f6', 'efe475cfd673b24c69c372f6ccaea4ff334cbee95d11583eef807117b56381cc', '2026-12-07 08:15:42.064647+00', '20261105095210_init', NULL, NULL, '2026-12-07 08:15:42.000025+00', 1);
+INSERT INTO public._prisma_migrations VALUES ('c24c58a5-62ca-4877-aa4e-769175465892', 'e4406aa0fa3f7b5003327dfd00dd3cccb91a0e55844532d102220f235ae0a427', '2026-12-07 08:15:42.074374+00', '20261106053011_inbound_email', NULL, NULL, '2026-12-07 08:15:42.065995+00', 1);
+INSERT INTO public._prisma_migrations VALUES ('1de26e8a-a5e5-4342-91ee-ba57dc8ec10b', 'fa8744cee8124c093c830d879de39870931f2e5fca34b263ba5a00e52796ee5b', '2026-12-07 08:15:42.082268+00', '20261109094455_org_units', NULL, NULL, '2026-12-07 08:15:42.075211+00', 1);
+INSERT INTO public._prisma_migrations VALUES ('9f9c3f8c-82bb-4ebf-bd61-ce5daa92ad7e', '3988e535b49fec62544fc4e265c9ca8a94061fbcd892f18f1b7971ea53161075', '2026-12-07 08:15:42.086414+00', '20261109100343_sector_tree', NULL, NULL, '2026-12-07 08:15:42.082717+00', 1);
+INSERT INTO public._prisma_migrations VALUES ('c06fe8e3-0082-4f66-b930-df206321b29a', 'ff9ba4a610709ceb62608db675e5dc545cc7e0bff30fa099aff0141be48c1260', '2026-12-07 08:15:42.089377+00', '20261110080000_email_outlook_link', NULL, NULL, '2026-12-07 08:15:42.087322+00', 1);
+INSERT INTO public._prisma_migrations VALUES ('5c8c91b4-ff04-440f-ad5f-9a2115008a6f', '02132717dd480fe48c5400f6c9ed972d4d1dd8ad576bd3b67b723793193d102b', '2026-12-07 08:15:42.093039+00', '20261111060000_team_assignment', NULL, NULL, '2026-12-07 08:15:42.089937+00', 1);
+INSERT INTO public._prisma_migrations VALUES ('a5be9b08-c75c-411e-89f9-f540d9fc9b3d', '7c21c04b98d9f97e6526c9367500d1c6e383bfa10b051869de7d23e9c20f5389', '2026-12-07 08:15:42.101506+00', '20261124060000_email_reading', NULL, NULL, '2026-12-07 08:15:42.093646+00', 1);
+INSERT INTO public._prisma_migrations VALUES ('a5ddbd2d-f580-4085-b894-adf77982528e', 'c8db814c784aa772de5e47502c808c15a293c7504c8ffbafe41bdc64b0d466a2', '2026-12-07 08:15:42.107675+00', '20261126060000_department_targets', NULL, NULL, '2026-12-07 08:15:42.10203+00', 1);
+INSERT INTO public._prisma_migrations VALUES ('cdbe4d76-c9ef-49bd-b869-161f7716b133', '04a15c2b99cebf1816f7edb208b5f226ca65e379690b182291a91940630ca378', '2026-12-07 08:15:42.115738+00', '20261126080000_chat_history', NULL, NULL, '2026-12-07 08:15:42.108103+00', 1);
+INSERT INTO public._prisma_migrations VALUES ('7c16d444-7c91-475a-951a-8e8f32d0c41e', '15da7fe968572b3a85b444a1bc811180584d9a9c6634e4f6be1ba2e992d87e5f', '2026-12-07 08:15:42.120015+00', '20261126100000_chat_owner', NULL, NULL, '2026-12-07 08:15:42.116502+00', 1);
+INSERT INTO public._prisma_migrations VALUES ('7150b707-6ba4-47aa-9178-5ff3eeac4a8e', '50d86b1a732dd37fbb5b7a34a611677c252ed8f63603658d1a666a7f9f5b9fe2', '2026-12-07 08:15:42.122744+00', '20261126120000_chat_feedback', NULL, NULL, '2026-12-07 08:15:42.120497+00', 1);
+INSERT INTO public._prisma_migrations VALUES ('fc882b8a-b685-44e7-9a6e-a2da301bd9ea', '014d6e7aeff5d657e8696e420e3930291acf25f43dcb806f7645147bbaea2324', '2026-12-07 08:15:42.129814+00', '20261207080000_feedback', NULL, NULL, '2026-12-07 08:15:42.123624+00', 1);
 
 
 --
@@ -1342,6 +1401,13 @@ SELECT pg_catalog.setval('public."ClassificationRule_id_seq"', 73, true);
 --
 
 SELECT pg_catalog.setval('public."Entity_id_seq"', 75, true);
+
+
+--
+-- Name: Feedback_id_seq; Type: SEQUENCE SET; Schema: public; Owner: -
+--
+
+SELECT pg_catalog.setval('public."Feedback_id_seq"', 1, false);
 
 
 --
@@ -1474,6 +1540,14 @@ ALTER TABLE ONLY public."ClassificationRule"
 
 ALTER TABLE ONLY public."Entity"
     ADD CONSTRAINT "Entity_pkey" PRIMARY KEY (id);
+
+
+--
+-- Name: Feedback Feedback_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public."Feedback"
+    ADD CONSTRAINT "Feedback_pkey" PRIMARY KEY (id);
 
 
 --
@@ -1659,6 +1733,13 @@ CREATE UNIQUE INDEX "ClassificationRule_phrase_target_value_scope_key" ON public
 --
 
 CREATE UNIQUE INDEX "Entity_nameAr_key" ON public."Entity" USING btree ("nameAr");
+
+
+--
+-- Name: Feedback_status_createdAt_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX "Feedback_status_createdAt_idx" ON public."Feedback" USING btree (status, "createdAt");
 
 
 --
@@ -1851,6 +1932,14 @@ ALTER TABLE ONLY public."ChatConversation"
 
 ALTER TABLE ONLY public."ChatMessage"
     ADD CONSTRAINT "ChatMessage_conversationId_fkey" FOREIGN KEY ("conversationId") REFERENCES public."ChatConversation"(id) ON UPDATE CASCADE ON DELETE CASCADE;
+
+
+--
+-- Name: Feedback Feedback_userId_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public."Feedback"
+    ADD CONSTRAINT "Feedback_userId_fkey" FOREIGN KEY ("userId") REFERENCES public."User"(id) ON UPDATE CASCADE ON DELETE SET NULL;
 
 
 --
@@ -3008,5 +3097,72 @@ BEGIN
     'conversations', COALESCE((SELECT jsonb_agg(jsonb_build_object('id', c.id, 'title', c.title, 'updatedAt', c."updatedAt" AT TIME ZONE current_setting('TimeZone'),
                                  'count', (SELECT count(*) FROM "ChatMessage" m WHERE m."conversationId" = c.id)) ORDER BY c."updatedAt" DESC)
                                FROM (SELECT * FROM "ChatConversation" WHERE owner = v_owner ORDER BY "updatedAt" DESC LIMIT 100) c), '[]'::jsonb));
+END;
+$$;
+
+-- In-app feedback from testers (7 Dec 2026): «إرسال ملاحظة» on every page of the dashboard, triaged on «ملاحظات الاختبار».
+-- p.action 'new': kind PROBLEM|SUGGESTION, priority HIGH|MEDIUM|LOW, page, url, projectRef, checkNo (1-33), comment,
+-- shot (base64, PNG/JPEG/WEBP up to 5 MB) and shotType. p.action 'update': id, status NEW|IN_PROGRESS|DONE, reply.
+-- p_user is the sign-in name; it is linked to the tracker user with the same email when there is one.
+CREATE OR REPLACE FUNCTION tracker_save_feedback(p jsonb, p_user text) RETURNS jsonb
+LANGUAGE plpgsql AS $$
+DECLARE
+  v_action text := COALESCE(p->>'action', 'new');
+  v_comment text := btrim(COALESCE(p->>'comment', ''));
+  v_reply text := NULLIF(btrim(COALESCE(p->>'reply', '')), '');
+  v_check int; v_shot bytea; v_type text := lower(COALESCE(p->>'shotType', '')); v_id int; v_old record;
+BEGIN
+  IF v_action = 'update' THEN
+    IF COALESCE(p->>'status', '') NOT IN ('NEW', 'IN_PROGRESS', 'DONE') THEN
+      RETURN jsonb_build_object('ok', false, 'form', 'feedback', 'action', 'update', 'error', 'اختر حالة الملاحظة');
+    END IF;
+    IF length(COALESCE(v_reply, '')) > 2000 THEN
+      RETURN jsonb_build_object('ok', false, 'form', 'feedback', 'action', 'update', 'error', 'الرد أطول من 2000 حرف');
+    END IF;
+    SELECT id, status, reply INTO v_old FROM "Feedback" WHERE id = NULLIF(p->>'id', '')::int;
+    IF v_old.id IS NULL THEN RETURN jsonb_build_object('ok', false, 'form', 'feedback', 'action', 'update', 'error', 'الملاحظة غير موجودة'); END IF;
+    IF v_old.status = p->>'status' AND v_old.reply IS NOT DISTINCT FROM v_reply THEN
+      RETURN jsonb_build_object('ok', true, 'form', 'feedback', 'action', 'update', 'id', v_old.id, 'changed', false);
+    END IF;
+    UPDATE "Feedback" SET status = p->>'status', reply = v_reply, "updatedBy" = NULLIF(p_user, ''), "updatedAt" = now() WHERE id = v_old.id;
+    RETURN jsonb_build_object('ok', true, 'form', 'feedback', 'action', 'update', 'id', v_old.id, 'changed', true, 'status', p->>'status');
+  END IF;
+
+  IF COALESCE(p->>'kind', '') NOT IN ('PROBLEM', 'SUGGESTION') THEN
+    RETURN jsonb_build_object('ok', false, 'form', 'feedback', 'action', 'new', 'error', 'اختر نوع الملاحظة: مشكلة أو اقتراح');
+  END IF;
+  IF COALESCE(p->>'priority', '') NOT IN ('HIGH', 'MEDIUM', 'LOW') THEN
+    RETURN jsonb_build_object('ok', false, 'form', 'feedback', 'action', 'new', 'error', 'اختر الأولوية');
+  END IF;
+  IF length(v_comment) < 3 THEN
+    RETURN jsonb_build_object('ok', false, 'form', 'feedback', 'action', 'new', 'error', 'اكتب الملاحظة');
+  END IF;
+  IF length(v_comment) > 4000 THEN
+    RETURN jsonb_build_object('ok', false, 'form', 'feedback', 'action', 'new', 'error', 'الملاحظة أطول من 4000 حرف');
+  END IF;
+  IF COALESCE(p->>'checkNo', '') ~ '^\d{1,3}$' THEN
+    v_check := (p->>'checkNo')::int;
+    IF v_check NOT BETWEEN 1 AND 33 THEN v_check := NULL; END IF;
+  END IF;
+  IF COALESCE(p->>'shot', '') <> '' THEN
+    IF v_type NOT IN ('image/png', 'image/jpeg', 'image/webp') THEN
+      RETURN jsonb_build_object('ok', false, 'form', 'feedback', 'action', 'new', 'error', 'لقطة الشاشة يجب أن تكون صورة PNG أو JPG');
+    END IF;
+    BEGIN
+      v_shot := decode(regexp_replace(p->>'shot', '\s', '', 'g'), 'base64');
+    EXCEPTION WHEN others THEN
+      RETURN jsonb_build_object('ok', false, 'form', 'feedback', 'action', 'new', 'error', 'تعذّرت قراءة لقطة الشاشة، أرفقها مرة أخرى');
+    END;
+    IF length(v_shot) > 5 * 1024 * 1024 THEN
+      RETURN jsonb_build_object('ok', false, 'form', 'feedback', 'action', 'new', 'error', 'لقطة الشاشة أكبر من 5 ميغابايت');
+    END IF;
+  END IF;
+  INSERT INTO "Feedback" (author, "userId", kind, priority, page, url, "projectRef", "checkNo", comment, screenshot, "screenshotType")
+  VALUES (COALESCE(NULLIF(btrim(p_user), ''), 'غير معروف'),
+          (SELECT id FROM "User" WHERE lower(email) = lower(btrim(p_user)) LIMIT 1),
+          p->>'kind', p->>'priority', left(COALESCE(NULLIF(btrim(p->>'page'), ''), 'غير محددة'), 300), left(NULLIF(btrim(p->>'url'), ''), 1000),
+          NULLIF(btrim(COALESCE(p->>'projectRef', '')), ''), v_check, v_comment, v_shot, CASE WHEN v_shot IS NULL THEN NULL ELSE v_type END)
+  RETURNING id INTO v_id;
+  RETURN jsonb_build_object('ok', true, 'form', 'feedback', 'action', 'new', 'id', v_id, 'screenshot', v_shot IS NOT NULL);
 END;
 $$;

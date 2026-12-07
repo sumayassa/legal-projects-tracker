@@ -198,6 +198,29 @@ describe.skipIf(!DB)('API', () => {
     expect(list.body.find((m: { id: number }) => m.id === added.body.id).active).toBe(false);
   });
 
+  it('takes testers\' feedback with the page and a screenshot; the team sets its status and reply', async () => {
+    const png = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8DwHwAFBQIAX8jx0gAAAABJRU5ErkJggg==';
+    const fb = { kind: 'PROBLEM', priority: 'HIGH', page: 'قائمة المشاريع · تصفية: بحث: الجمارك', url: '?view=projects&q=الجمارك', checkNo: 6, comment: 'التصفية لا تعمل', screenshot: `data:image/png;base64,${png}` };
+    await as('exec').post('/api/feedback').send({ ...fb, kind: 'BUG' }).expect(400);
+    await as('exec').post('/api/feedback').send({ ...fb, comment: 'x' }).expect(400);
+    await as('exec').post('/api/feedback').send({ ...fb, screenshot: 'data:text/html;base64,PGI+' }).expect(400);
+    const big = await as('exec').post('/api/feedback').send({ ...fb, screenshot: `data:image/jpeg;base64,${'A'.repeat(1_000_000)}` }).expect(201);
+    expect(big.body.hasScreenshot).toBe(true);
+    const sent = await as('exec').post('/api/feedback').send(fb).expect(201);
+    expect(sent.body).toMatchObject({ kind: 'PROBLEM', priority: 'HIGH', status: 'NEW', checkNo: 6, hasScreenshot: true });
+    const shot = await as('exec').get(`/api/feedback/${sent.body.id}/screenshot`).expect(200);
+    expect(shot.headers['content-type']).toBe('image/png');
+    expect(shot.body.length).toBe(70);
+    await as('exec').patch(`/api/feedback/${sent.body.id}`).send({ status: 'DONE' }).expect(403);
+    await as('assistant').patch(`/api/feedback/${sent.body.id}`).send({ status: 'MAYBE' }).expect(400);
+    const done = await as('assistant').patch(`/api/feedback/${sent.body.id}`).send({ status: 'DONE', reply: 'أُصلح' }).expect(200);
+    expect(done.body).toMatchObject({ status: 'DONE', reply: 'أُصلح' });
+    const open = await as('exec').get('/api/feedback?status=open').expect(200);
+    expect(open.body.some((f: { id: number }) => f.id === sent.body.id)).toBe(false);
+    const mine = await as('exec').get('/api/feedback?mine=1').expect(200);
+    expect(mine.body.find((f: { id: number }) => f.id === sent.body.id)).toMatchObject({ reply: 'أُصلح', screenshotUrl: `/api/feedback/${sent.body.id}/screenshot` });
+  });
+
   it('imports external sectors with departments and breaks «مع القطاع» down by them', async () => {
     const tree = [{ nameAr: 'قطاع الشؤون التشغيلية', departments: ['إدارة جودة الحياة', ' إدارة   الخدمات المساندة '] }];
     await as('assistant').put('/api/admin/sectors').send(tree).expect(403);

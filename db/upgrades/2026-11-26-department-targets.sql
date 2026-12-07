@@ -152,6 +152,19 @@ END $$;
 ALTER TABLE "ChatMessage" ADD COLUMN IF NOT EXISTS "rating" SMALLINT;
 ALTER TABLE "ChatMessage" ADD COLUMN IF NOT EXISTS "ratedAt" TIMESTAMP(3);
 ALTER TABLE "ChatMessage" ADD COLUMN IF NOT EXISTS "suggestions" JSONB;
+-- 7 Dec 2026: testers' feedback from the dashboard («إرسال ملاحظة», «ملاحظات الاختبار»).
+CREATE TABLE IF NOT EXISTS "Feedback" (
+    "id" SERIAL NOT NULL, "author" TEXT NOT NULL, "userId" INTEGER, "kind" TEXT NOT NULL, "priority" TEXT NOT NULL,
+    "status" TEXT NOT NULL DEFAULT 'NEW', "page" TEXT NOT NULL, "url" TEXT, "projectRef" TEXT, "checkNo" INTEGER,
+    "comment" TEXT NOT NULL, "screenshot" BYTEA, "screenshotType" TEXT, "reply" TEXT, "updatedBy" TEXT,
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP, "updatedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT "Feedback_pkey" PRIMARY KEY ("id"));
+CREATE INDEX IF NOT EXISTS "Feedback_status_createdAt_idx" ON "Feedback"("status", "createdAt");
+DO $$ BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'Feedback_userId_fkey') THEN
+    ALTER TABLE "Feedback" ADD CONSTRAINT "Feedback_userId_fkey" FOREIGN KEY ("userId") REFERENCES "User"("id") ON DELETE SET NULL ON UPDATE CASCADE;
+  END IF;
+END $$;
 -- The request kind is now about what is asked (study vs opinion / documents): old wording rules out, new ones in.
 
 DELETE FROM "ClassificationRule" WHERE target = 'NATURE' AND phrase IN ('تشكيل مجلس إدارة', 'إعادة تشكيل مجلس إدارة', 'تشكيل مجلس أمناء', 'تشكيل مجلس الأمناء', 'إعادة تشكيل مجلس أمناء', 'إعادة تشكيل مجلس الأمناء', 'تشكيل لجنة', 'تعيين', 'بتعيين', 'إعفاء', 'ندب', 'تسمية ممثل', 'ترقية', 'اعتماد دليل', 'تنظيم إجراءات', 'اعتماد لائحة', 'اعتماد سياسة', 'اعتماد إجراءات', 'الرسوم', 'احتساب', 'تحصيل', 'تفويض الصلاحيات', 'تفويض صلاحيات', 'تعديل بعض أحكام', 'بشأن تنظيم');
@@ -201,7 +214,7 @@ DO $$ BEGIN
   IF to_regclass('"_prisma_migrations"') IS NOT NULL THEN
     INSERT INTO "_prisma_migrations" (id, checksum, finished_at, migration_name, started_at, applied_steps_count)
     SELECT gen_random_uuid()::text, 'n8n-upgrade-2026-11-26', now(), m, now(), 1
-    FROM unnest(ARRAY['20261126060000_department_targets', '20261126080000_chat_history', '20261126100000_chat_owner', '20261126120000_chat_feedback']) m
+    FROM unnest(ARRAY['20261126060000_department_targets', '20261126080000_chat_history', '20261126100000_chat_owner', '20261126120000_chat_feedback', '20261207080000_feedback']) m
     WHERE NOT EXISTS (SELECT 1 FROM "_prisma_migrations" WHERE migration_name = m);
   END IF;
 END $$;
@@ -1179,6 +1192,73 @@ BEGIN
     'conversations', COALESCE((SELECT jsonb_agg(jsonb_build_object('id', c.id, 'title', c.title, 'updatedAt', c."updatedAt" AT TIME ZONE current_setting('TimeZone'),
                                  'count', (SELECT count(*) FROM "ChatMessage" m WHERE m."conversationId" = c.id)) ORDER BY c."updatedAt" DESC)
                                FROM (SELECT * FROM "ChatConversation" WHERE owner = v_owner ORDER BY "updatedAt" DESC LIMIT 100) c), '[]'::jsonb));
+END;
+$$;
+
+-- In-app feedback from testers (7 Dec 2026): «إرسال ملاحظة» on every page of the dashboard, triaged on «ملاحظات الاختبار».
+-- p.action 'new': kind PROBLEM|SUGGESTION, priority HIGH|MEDIUM|LOW, page, url, projectRef, checkNo (1-33), comment,
+-- shot (base64, PNG/JPEG/WEBP up to 5 MB) and shotType. p.action 'update': id, status NEW|IN_PROGRESS|DONE, reply.
+-- p_user is the sign-in name; it is linked to the tracker user with the same email when there is one.
+CREATE OR REPLACE FUNCTION tracker_save_feedback(p jsonb, p_user text) RETURNS jsonb
+LANGUAGE plpgsql AS $$
+DECLARE
+  v_action text := COALESCE(p->>'action', 'new');
+  v_comment text := btrim(COALESCE(p->>'comment', ''));
+  v_reply text := NULLIF(btrim(COALESCE(p->>'reply', '')), '');
+  v_check int; v_shot bytea; v_type text := lower(COALESCE(p->>'shotType', '')); v_id int; v_old record;
+BEGIN
+  IF v_action = 'update' THEN
+    IF COALESCE(p->>'status', '') NOT IN ('NEW', 'IN_PROGRESS', 'DONE') THEN
+      RETURN jsonb_build_object('ok', false, 'form', 'feedback', 'action', 'update', 'error', 'اختر حالة الملاحظة');
+    END IF;
+    IF length(COALESCE(v_reply, '')) > 2000 THEN
+      RETURN jsonb_build_object('ok', false, 'form', 'feedback', 'action', 'update', 'error', 'الرد أطول من 2000 حرف');
+    END IF;
+    SELECT id, status, reply INTO v_old FROM "Feedback" WHERE id = NULLIF(p->>'id', '')::int;
+    IF v_old.id IS NULL THEN RETURN jsonb_build_object('ok', false, 'form', 'feedback', 'action', 'update', 'error', 'الملاحظة غير موجودة'); END IF;
+    IF v_old.status = p->>'status' AND v_old.reply IS NOT DISTINCT FROM v_reply THEN
+      RETURN jsonb_build_object('ok', true, 'form', 'feedback', 'action', 'update', 'id', v_old.id, 'changed', false);
+    END IF;
+    UPDATE "Feedback" SET status = p->>'status', reply = v_reply, "updatedBy" = NULLIF(p_user, ''), "updatedAt" = now() WHERE id = v_old.id;
+    RETURN jsonb_build_object('ok', true, 'form', 'feedback', 'action', 'update', 'id', v_old.id, 'changed', true, 'status', p->>'status');
+  END IF;
+
+  IF COALESCE(p->>'kind', '') NOT IN ('PROBLEM', 'SUGGESTION') THEN
+    RETURN jsonb_build_object('ok', false, 'form', 'feedback', 'action', 'new', 'error', 'اختر نوع الملاحظة: مشكلة أو اقتراح');
+  END IF;
+  IF COALESCE(p->>'priority', '') NOT IN ('HIGH', 'MEDIUM', 'LOW') THEN
+    RETURN jsonb_build_object('ok', false, 'form', 'feedback', 'action', 'new', 'error', 'اختر الأولوية');
+  END IF;
+  IF length(v_comment) < 3 THEN
+    RETURN jsonb_build_object('ok', false, 'form', 'feedback', 'action', 'new', 'error', 'اكتب الملاحظة');
+  END IF;
+  IF length(v_comment) > 4000 THEN
+    RETURN jsonb_build_object('ok', false, 'form', 'feedback', 'action', 'new', 'error', 'الملاحظة أطول من 4000 حرف');
+  END IF;
+  IF COALESCE(p->>'checkNo', '') ~ '^\d{1,3}$' THEN
+    v_check := (p->>'checkNo')::int;
+    IF v_check NOT BETWEEN 1 AND 33 THEN v_check := NULL; END IF;
+  END IF;
+  IF COALESCE(p->>'shot', '') <> '' THEN
+    IF v_type NOT IN ('image/png', 'image/jpeg', 'image/webp') THEN
+      RETURN jsonb_build_object('ok', false, 'form', 'feedback', 'action', 'new', 'error', 'لقطة الشاشة يجب أن تكون صورة PNG أو JPG');
+    END IF;
+    BEGIN
+      v_shot := decode(regexp_replace(p->>'shot', '\s', '', 'g'), 'base64');
+    EXCEPTION WHEN others THEN
+      RETURN jsonb_build_object('ok', false, 'form', 'feedback', 'action', 'new', 'error', 'تعذّرت قراءة لقطة الشاشة، أرفقها مرة أخرى');
+    END;
+    IF length(v_shot) > 5 * 1024 * 1024 THEN
+      RETURN jsonb_build_object('ok', false, 'form', 'feedback', 'action', 'new', 'error', 'لقطة الشاشة أكبر من 5 ميغابايت');
+    END IF;
+  END IF;
+  INSERT INTO "Feedback" (author, "userId", kind, priority, page, url, "projectRef", "checkNo", comment, screenshot, "screenshotType")
+  VALUES (COALESCE(NULLIF(btrim(p_user), ''), 'غير معروف'),
+          (SELECT id FROM "User" WHERE lower(email) = lower(btrim(p_user)) LIMIT 1),
+          p->>'kind', p->>'priority', left(COALESCE(NULLIF(btrim(p->>'page'), ''), 'غير محددة'), 300), left(NULLIF(btrim(p->>'url'), ''), 1000),
+          NULLIF(btrim(COALESCE(p->>'projectRef', '')), ''), v_check, v_comment, v_shot, CASE WHEN v_shot IS NULL THEN NULL ELSE v_type END)
+  RETURNING id INTO v_id;
+  RETURN jsonb_build_object('ok', true, 'form', 'feedback', 'action', 'new', 'id', v_id, 'screenshot', v_shot IS NOT NULL);
 END;
 $$;
 

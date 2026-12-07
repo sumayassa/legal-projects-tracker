@@ -48,7 +48,9 @@ nodes = [
                     "query": review_sql,
                     "options": {"queryReplacement": "={{ [$json.id, $json.decision, $json.extraction, $json.confidential, $json.reviewer, $json.error] }}"}},
      "id": nid('pg-review'), "name": "Save review", "type": "n8n-nodes-base.postgres", "typeVersion": 2.5, "position": [1440, 160]},
-    {"parameters": {"operation": "executeQuery", "query": sql, "options": {}},
+    {"parameters": {"operation": "executeQuery", "query": sql,
+                    # $1: the feedback item opened on «ملاحظات الاختبار» (?fb=), the only one whose screenshot is read.
+                    "options": {"queryReplacement": "={{ [ Number(($('Login settings').first().json.query || {}).fb) || 0 ] }}"}},
      "id": nid('pg'), "name": "Read tracker data", "type": "n8n-nodes-base.postgres", "typeVersion": 2.5, "position": [1680, 300], "executeOnce": True},
     {"parameters": {"jsCode": chat_js}, "id": nid('chat-prep'), "name": "Prepare chat", "type": "n8n-nodes-base.code", "typeVersion": 2, "position": [1920, 300]},
     {"parameters": {"conditions": {"options": {"caseSensitive": True, "leftValue": "", "typeValidation": "loose", "version": 2},

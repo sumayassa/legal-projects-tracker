@@ -20,7 +20,7 @@ const AR_MONTHS = ['يناير', 'فبراير', 'مارس', 'أبريل', 'ما
 const when = (v) => { if (!v) return '—'; const d = new Date(new Date(v).getTime() + 4 * 3600e3); const hh = String(d.getUTCHours()).padStart(2, '0'), mm = String(d.getUTCMinutes()).padStart(2, '0'); return `${d.getUTCDate()} ${AR_MONTHS[d.getUTCMonth()]} ${d.getUTCFullYear()}، ${hh}:${mm}`; };
 const href = (params) => '?' + Object.entries(params).filter(([, v]) => v !== undefined && v !== null && v !== '').map(([k, v]) => `${k}=${encodeURIComponent(v)}`).join('&');
 
-const VIEW = ['projects', 'review', 'project', 'team', 'chat'].includes(Q.view) ? Q.view : 'main';
+const VIEW = ['projects', 'review', 'project', 'team', 'chat', 'feedback'].includes(Q.view) ? Q.view : 'main';
 // Result of a team change posted from this page (team page or project page), shown as a message.
 const teamFlash = () => {
   let r = null;
@@ -292,19 +292,201 @@ function chatView() {
   return page('المحادثات', `<div class="head"><div><h1>المحادثات</h1><p class="sub">أسئلتك للمساعد الذكي وإجاباته، محفوظة ${CHAT.retentionDays || 30} يوماً من آخر رسالة</p></div></div><div class="cvwrap">${side}${main}</div>`);
 }
 
+// ---------- Testers' feedback (7 Dec 2026): «إرسال ملاحظة» on every page, triaged on «ملاحظات الاختبار» ----------
+// About the app itself. Not the chat's 👍/👎 (rates the assistant's answers) nor the agent quality tracker (extraction accuracy).
+// The page the feedback is sent from, with its filters and project, is recorded by itself. Stored in the Feedback table.
+const FEEDBACK = D.feedback || [];
+const FB_OPEN = FEEDBACK.filter((f) => f.status !== 'DONE').length;
+const FB_KIND = { PROBLEM: 'مشكلة', SUGGESTION: 'اقتراح' };
+const FB_PRIORITY = { HIGH: ['عالي', '#F8E3DC', '#B4441B'], MEDIUM: ['متوسط', '#FFF4DB', '#6B4E00'], LOW: ['منخفض', '#F1EFEA', '#5A5A5A'] };
+const FB_STATUS = { NEW: ['جديدة', '#E2E8EE', '#163F5F'], IN_PROGRESS: ['قيد المعالجة', '#FFF4DB', '#6B4E00'], DONE: ['عولجت', '#E6EFE9', '#3C7855'] };
+const fbChip = (map, k) => { const [l, bg, fg] = map[k] || [k, '#EEE', '#333']; return `<span class="chip" style="background:${bg};color:${fg}">${esc(l)}</span>`; };
+// The user-testing checklist (user-testing-feedback.xlsx, «قائمة الاختبار»): [section, [no, what is tested]...].
+const TEST_CHECKS = [
+  ['لوحة المتابعة ومؤشرات الأداء', [[1, 'تظهر الأرقام الرئيسية في الصفحة الرئيسية بشكل صحيح وواضح'], [2, 'مؤشرات الأداء تظهر لكل إدارة على حدة'], [3, 'مستهدف التشريعات المحلية: تشريعي = 20 يوم عمل، غير تشريعي = 5 أيام عمل'], [4, 'يظهر «متوسط» أيام الإنجاز بشكل صحيح'], [5, 'حالة الانتظار «لدى الشؤون القانونية والتشريعات» تُفصَّل حسب القطاع والإدارة']]],
+  ['قائمة المشاريع وصفحة المشروع', [[6, 'البحث والتصفية في قائمة المشاريع يعملان'], [7, 'التواريخ مأخوذة بشكل صحيح من سلسلة البريد'], [8, 'الجولات (المراسلات المتتابعة) تظهر بالترتيب الصحيح'], [9, 'نوع الطلب (تشريعي / غير تشريعي) صحيح ويظهر سبب التصنيف'], [10, 'شرح الفرق بين تشريعي وغير تشريعي واضح في الصفحة'], [11, 'قاعدة «منجز» تُطبَّق بشكل صحيح'], [12, 'تغيير حالة المشروع يعمل ويُسجَّل في سجل التغييرات'], [13, 'تعديل بيانات المشروع يعمل ويُحفظ بشكل صحيح']]],
+  ['قائمة المراجعة', [[14, 'المشاريع التي تحتاج مراجعة تظهر في القائمة'], [15, 'درجة الثقة تظهر لكل حقل'], [16, 'اعتماد البيانات أو تصحيحها من صفحة المراجعة يعمل']]],
+  ['المرفقات', [[17, 'المرفقات تظهر بعناوين واضحة ودون تكرار'], [18, 'محتوى المرفقات مقروء ومستخدم في بيانات المشروع'], [19, 'خيار التعامل مع ملفات PDF الطويلة يظهر ويعمل'], [20, 'تظهر رسالة تنبيه عندما لا يُقرأ المرفق بالكامل'], [21, 'إعادة المحاولة التلقائية للرسائل التي تعذّرت قراءتها تعمل']]],
+  ['فريق العمل', [[22, 'صفحة «من يعمل على ماذا» تُظهر الأشخاص ومشاريعهم بشكل صحيح'], [23, 'ربط أعضاء الفريق بالمشاريع الحالية يعمل'], [24, 'تبويب صناديق البريد المشتركة: الإضافة والتعديل من اللوحة يعملان']]],
+  ['المساعد الذكي (المحادثة)', [[25, 'توسيع نافذة المحادثة يعمل'], [26, 'صفحة المحادثة الكاملة تعمل'], [27, 'سجل المحادثات السابقة محفوظ ويظهر بأسماء واضحة'], [28, 'زر إعادة المحاولة يعمل عند فشل الرد'], [29, 'الأسئلة المقترحة مفيدة وتعمل'], [30, 'تقييم الرد (👍 / 👎) يعمل'], [31, 'إجابات المساعد صحيحة ومفيدة']]],
+  ['الجوال', [[32, 'اللوحة تظهر بشكل جيد على الجوال'], [33, 'صفحة المشروع والمحادثة سهلة الاستخدام على الجوال']]],
+];
+const CHECK_TEXT = Object.fromEntries(TEST_CHECKS.flatMap(([, items]) => items.map(([n, t]) => [n, t])));
+// What was posted in this request (a feedback form), and the database's answer.
+const FB_BODY = typeof req.body === 'object' && req.body ? req.body : {};
+const FB_RESULT = (() => { try { const r = $('Save review').first().json.result; return r && r.form === 'feedback' ? r : null; } catch (e) { return null; } })();
+// The page the tester is on, in words, with its filters (recorded with the feedback).
+function feedbackPageOf() {
+  const holderName = { OPEN: 'المفتوحة', CLOSED: 'المنجزة', OVER: 'المتجاوزة للمؤشر', ...HOLDER_NAME };
+  const typeName = (c) => ((LISTS.types || []).find((t) => t.code === c) || {}).name || c;
+  const deptName = (c) => ((LISTS.departments || []).find((t) => t.code === c) || {}).name || c;
+  if (VIEW === 'projects') {
+    const f = [Q.q && `بحث: ${Q.q}`, Q.type && `النوع: ${typeName(Q.type)}`, Q.dept && `الإدارة: ${deptName(Q.dept)}`, Q.ent && `الجهة: ${Q.ent}`, Q.h && Q.h !== 'ALL' && `الحالة: ${holderName[Q.h] || Q.h}`].filter(Boolean);
+    return { name: 'قائمة المشاريع', detail: f.length ? 'تصفية: ' + f.join('، ') : '' };
+  }
+  if (VIEW === 'project') return { name: 'صفحة المشروع', detail: String(Q.ref || ''), ref: String(Q.ref || '') };
+  if (VIEW === 'review') return { name: 'قائمة المراجعة', detail: Q.id ? `رسالة #${Q.id}` : '' };
+  if (VIEW === 'team') return { name: 'فريق العمل', detail: Q.tab === 'mailboxes' ? 'صناديق البريد المشتركة' : 'الأعضاء' };
+  if (VIEW === 'chat') return { name: 'المحادثات', detail: '' };
+  if (VIEW === 'feedback') return { name: 'ملاحظات الاختبار', detail: '' };
+  return { name: 'لوحة المتابعة', detail: '' };
+}
+// The current page's address without the feedback panel's own parameters, to return to it and to open it again later.
+const FB_HERE = Object.fromEntries(Object.entries(Q).filter(([k]) => !['fbsend', 'logout'].includes(k)));
+const FB_SEND_HREF = href({ ...FB_HERE, fbsend: 1 });
+function feedbackFlash() {
+  const r = FB_RESULT;
+  if (!r) return '';
+  if (r.action === 'new' && r.ok) return `<div class="flash ok" role="status">أُرسلت ملاحظتك (#${esc(r.id)})، شكراً لك. تتابع حالتها في <a href="${href({ view: 'feedback', fb: r.id })}">ملاحظات الاختبار</a>.</div>`;
+  if (r.action === 'update' && r.ok) return `<div class="flash ok" role="status">${r.changed ? `حُفظت الملاحظة #${esc(r.id)}` : 'لم يتغير شيء'}</div>`;
+  return ''; // errors show inside the open panel, with what was typed
+}
+/** «إرسال ملاحظة»: a side panel over whatever page the tester is on (the same panel as the project page's edits). */
+function feedbackSendDrawer() {
+  const failed = FB_RESULT && !FB_RESULT.ok && FB_RESULT.action === 'new';
+  if (String(Q.fbsend || '') !== '1' && !failed) return '';
+  const sent = failed ? FB_BODY : {};
+  const pg = failed ? { name: String(sent.page || ''), detail: '', ref: String(sent.projectRef || '') } : feedbackPageOf();
+  const pageText = failed ? String(sent.page || '') : pg.name + (pg.detail ? ' · ' + pg.detail : '');
+  const back = href(FB_HERE) === '?' ? '?' : href(FB_HERE);
+  const kind = String(sent.kind || 'PROBLEM'), prio = String(sent.priority || 'MEDIUM'), check = String(sent.checkNo || '');
+  const seg = (name, items, cur) => `<div class="seg">${items.map(([v, l]) => `<label><input type="radio" name="${name}" value="${v}"${v === cur ? ' checked' : ''} required><span>${l}</span></label>`).join('')}</div>`;
+  const checks = TEST_CHECKS.map(([sec, items]) => `<optgroup label="${esc(sec)}">${items.map(([n, t]) => `<option value="${n}"${String(n) === check ? ' selected' : ''}>${n} · ${esc(t)}</option>`).join('')}</optgroup>`).join('');
+  const DOC = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/></svg>';
+  return `<div class="dov"><a class="dov-bg" href="${esc(back)}" aria-label="إغلاق" tabindex="-1"></a>
+    <aside class="drawer" role="dialog" aria-modal="true" aria-labelledby="fbtitle"><form id="fbform" method="post" enctype="multipart/form-data" action="${esc(back)}">
+      <input type="hidden" name="csrf" value="${esc(CSRF)}"><input type="hidden" name="feedback_action" value="new">
+      <input type="hidden" name="page" value="${esc(pageText)}"><input type="hidden" name="url" value="${esc(failed ? sent.url || '' : back)}"><input type="hidden" name="projectRef" value="${esc(pg.ref || '')}"><input type="hidden" name="shot" value="">
+      <header><div><div class="dt" id="fbtitle">إرسال ملاحظة</div><div class="small">تصل إلى فريق المشروع وتظهر في «ملاحظات الاختبار»</div></div><a class="dx" href="${esc(back)}" aria-label="إغلاق">×</a></header>
+      <div class="dbody fbform">${failed ? `<div class="flash err" role="alert">لم تُرسل: ${esc(FB_RESULT.error || 'خطأ غير معروف')}${sent.shot || sent.shot_file ? '. أرفق لقطة الشاشة مرة أخرى' : ''}</div>` : ''}
+        <div><div class="flabel">الصفحة <span class="small">(تُسجَّل تلقائياً)</span></div><div class="fbpage">${DOC}<span>${esc(pageText)}</span></div></div>
+        <fieldset><legend class="flabel">النوع</legend>${seg('kind', [['PROBLEM', 'مشكلة'], ['SUGGESTION', 'اقتراح']], kind)}</fieldset>
+        <fieldset><legend class="flabel">الأولوية</legend>${seg('priority', [['HIGH', 'عالي'], ['MEDIUM', 'متوسط'], ['LOW', 'منخفض']], prio)}</fieldset>
+        <label class="field">ما الذي حدث أو ما اقتراحك؟<textarea class="ta" name="comment" required minlength="3" maxlength="4000" autofocus placeholder="مثال: ضغطت «تطبيق» ولم تتغير القائمة">${esc(sent.comment || '')}</textarea></label>
+        <label class="field">بند من قائمة الاختبار (اختياري)<select name="checkNo"><option value="">— بلا بند —</option>${checks}</select></label>
+        <div><div class="flabel">لقطة شاشة (اختيارية)</div>
+          <label class="drop"><input type="file" name="shot_file" accept="image/png,image/jpeg,image/webp"><span class="dropt">اسحب الصورة هنا أو الصقها (Ctrl+V)، أو <u>اختر ملفاً</u></span><span class="fbmeta">PNG أو JPG حتى 5 ميغابايت</span></label>
+          <div class="thumb" hidden><img alt="معاينة لقطة الشاشة"><span class="tn"></span><button type="button" class="btn link fbrm">إزالة</button></div>
+          <div class="fberr flash err" role="alert" hidden></div></div>
+      </div>
+      <footer><button class="btn primary">إرسال الملاحظة</button><a class="btn" href="${esc(back)}">إلغاء</a></footer></form></aside></div>`;
+}
+// Progressive enhancement for the send panel: a chosen, dropped or pasted screenshot is shrunk (at most 1600 px wide)
+// and sent as a data URL; without scripts the file itself is sent.
+const FB_SCRIPT = `(function(){var f=document.getElementById('fbform');if(!f)return;
+f.classList.add('fbjs');var fi=f.querySelector('input[type=file]'),hid=f.elements.shot,th=f.querySelector('.thumb'),drop=f.querySelector('.drop'),er=f.querySelector('.fberr');
+function err(t){er.textContent=t;er.hidden=!t;}
+function clear(){hid.value='';fi.value='';th.hidden=true;drop.hidden=false;err('');}
+function take(file){err('');if(!file)return;if(!/^image\\/(png|jpeg|webp)$/.test(file.type)){err('الملف ليس صورة PNG أو JPG');return;}
+if(file.size>5*1024*1024){err('الصورة أكبر من 5 ميغابايت');return;}
+var u=URL.createObjectURL(file),img=new Image();img.onload=function(){var s=Math.min(1,1600/img.naturalWidth),c=document.createElement('canvas');
+c.width=Math.round(img.naturalWidth*s);c.height=Math.round(img.naturalHeight*s);var x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,c.width,c.height);x.drawImage(img,0,0,c.width,c.height);
+var d=c.toDataURL('image/jpeg',0.85);hid.value=d;th.querySelector('img').src=d;th.querySelector('.tn').textContent=(file.name||'لقطة شاشة')+' · '+Math.max(1,Math.round(d.length*0.75/1024))+' ك.ب';
+th.hidden=false;drop.hidden=true;URL.revokeObjectURL(u);};img.onerror=function(){err('تعذّرت قراءة الصورة');};img.src=u;}
+fi.addEventListener('change',function(){take(fi.files[0]);});
+f.querySelector('.fbrm').addEventListener('click',clear);
+drop.addEventListener('dragover',function(e){e.preventDefault();drop.classList.add('over');});
+drop.addEventListener('dragleave',function(){drop.classList.remove('over');});
+drop.addEventListener('drop',function(e){e.preventDefault();drop.classList.remove('over');take(e.dataTransfer.files[0]);});
+document.addEventListener('paste',function(e){var it=[].slice.call((e.clipboardData||{}).items||[]).find(function(i){return i.kind==='file'&&/^image\\//.test(i.type);});if(it){e.preventDefault();take(it.getAsFile());}});
+f.addEventListener('submit',function(){if(hid.value)fi.disabled=true;var b=f.querySelector('button.primary');setTimeout(function(){b.disabled=true;b.textContent='جارٍ الإرسال…';},0);});})();`;
+const FB_CSS = `
+.nav .links a.fbbtn{margin-top:12px;border:1px solid #4A7393;color:#fff}.nav .links a.fbbtn:hover{background:var(--navy2)}
+.fbform{display:flex;flex-direction:column;gap:16px}.fbform fieldset{border:0;margin:0;padding:0;min-width:0}
+.flabel{font-size:13px;color:var(--muted);margin-bottom:6px;padding:0}
+.fbpage{display:flex;align-items:center;gap:8px;background:#F1EFEA;border-radius:8px;padding:10px 12px;font-size:14px}
+.seg{display:flex;gap:8px;flex-wrap:wrap}.seg label{flex:1 1 0;position:relative;display:flex;align-items:center;justify-content:center;border:1px solid #CFC9BA;border-radius:8px;min-height:44px;font-size:14px;color:var(--ink);cursor:pointer;padding:0 10px;background:#fff}
+.seg input{position:absolute;opacity:0;inset:0;margin:0;cursor:pointer}
+.seg label:has(input:checked){border-color:var(--navy);background:#EAF0F5;color:var(--navy);font-weight:600;box-shadow:inset 0 0 0 1px var(--navy)}
+.seg label:has(input:focus-visible){outline:2px solid var(--navy);outline-offset:2px}
+textarea.ta{font:inherit;font-size:14px;color:var(--ink);border:1px solid #CFC9BA;border-radius:8px;padding:10px;min-height:110px;width:100%;resize:vertical;background:#fff}
+.fbform .field select{min-width:0;width:100%}
+.drop{display:flex;flex-direction:column;align-items:center;gap:4px;border:1.5px dashed #CFC9BA;border-radius:10px;padding:16px;text-align:center;font-size:14px;color:var(--muted);background:#FAF9F6;cursor:pointer}
+.drop.over{border-color:var(--navy);background:#EAF0F5}.drop{position:relative}.fbjs .drop input{position:absolute;width:1px;height:1px;opacity:0;overflow:hidden}.drop input{max-width:100%;font-size:13px}.drop:has(input:focus-visible){outline:2px solid var(--navy);outline-offset:2px}
+.fbmeta{font-size:12.5px;color:var(--muted)}
+.thumb{display:flex;align-items:center;gap:10px;border:1px solid var(--line);border-radius:8px;padding:8px;font-size:13px}.thumb img{width:72px;height:48px;object-fit:cover;border-radius:4px;border:1px solid var(--line2)}.thumb .btn{margin-inline-start:auto;min-height:36px}
+.thumb[hidden],.drop[hidden],.fberr[hidden]{display:none}
+.fbkpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px}.fbkpis .card{padding:14px 16px;text-decoration:none;color:var(--ink)}.fbkpis b{display:block;font-size:24px;color:var(--navy)}.fbkpis span{font-size:13px;color:var(--muted)}
+a.fbk:hover{box-shadow:0 2px 10px rgba(22,63,95,.12);border-color:#B9C5CF}
+.fbbar{display:flex;flex-wrap:wrap;gap:10px;justify-content:space-between;align-items:center}
+.fbt td{vertical-align:top}.fbt .fbc{font-weight:600;color:var(--navy);text-decoration:none}.fbt .fbc:hover{text-decoration:underline}
+.fbd{display:flex;flex-direction:column;gap:14px}.fbd p{margin:4px 0 0;font-size:15px;line-height:1.7;white-space:pre-wrap}
+.fbshot{display:block;max-width:100%;border:1px solid var(--line);border-radius:8px}
+.fbreply{background:#F1EFEA;border-radius:8px;padding:8px 12px;margin-top:6px;font-size:13.5px}
+`;
+/** «ملاحظات الاختبار»: everything testers sent, filtered by status; an item opens in the side panel to set its status and reply. */
+function feedbackView() {
+  const F = String(Q.f || 'open');
+  const filters = [['open', 'المفتوحة', (f) => f.status !== 'DONE'], ['NEW', 'جديدة', (f) => f.status === 'NEW'], ['IN_PROGRESS', 'قيد المعالجة', (f) => f.status === 'IN_PROGRESS'],
+    ['DONE', 'عولجت', (f) => f.status === 'DONE'], ['mine', 'ملاحظاتي', (f) => f.author === USER], ['all', 'الكل', () => true]];
+  const [, , keep] = filters.find(([k]) => k === F) || filters[0];
+  const list = FEEDBACK.filter(keep);
+  const count = (fn) => FEEDBACK.filter(fn).length;
+  const highOpen = count((f) => f.status !== 'DONE' && f.priority === 'HIGH');
+  const kpi = (n, label, f) => `<a class="card fbk" href="${href({ view: 'feedback', f })}"><b>${n}</b><span>${label}</span></a>`;
+  const kpis = `<div class="fbkpis">${kpi(count((f) => f.status === 'NEW'), 'جديدة', 'NEW')}${kpi(count((f) => f.status === 'IN_PROGRESS'), 'قيد المعالجة', 'IN_PROGRESS')}${kpi(count((f) => f.status === 'DONE'), 'عولجت', 'DONE')}<div class="card"><b style="color:${highOpen ? 'var(--warn)' : 'var(--navy)'}">${highOpen}</b><span>عالية الأولوية مفتوحة</span></div></div>`;
+  const pills = `<div class="pills" role="group" aria-label="تصفية حسب الحالة">${filters.map(([k, l, fn]) => `<a class="pill${k === F ? ' on' : ''}" href="${href({ view: 'feedback', f: k === 'open' ? '' : k })}"${k === F ? ' aria-current="true"' : ''}>${l}<span style="opacity:.75;margin-inline-start:6px">${count(fn)}</span></a>`).join('')}</div>`;
+  // Excel: the columns of the workbook's «ملاحظات عامة» sheet, then status, test item, date and reply (CSV with a BOM so Excel reads Arabic).
+  const cell = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+  const rows = [['#', 'الصفحة', 'المشكلة أو الاقتراح', 'النوع', 'الأولوية', 'مرجع لقطة الشاشة', 'اسم المختبِر', 'الحالة', 'بند الاختبار', 'التاريخ', 'الرد']]
+    .concat(FEEDBACK.map((f) => [f.id, f.page, f.comment, FB_KIND[f.kind] || f.kind, (FB_PRIORITY[f.priority] || [f.priority])[0], f.hasShot ? `في المتتبع، ملاحظة #${f.id}` : '',
+      f.author, (FB_STATUS[f.status] || [f.status])[0], f.checkNo ? `${f.checkNo} · ${CHECK_TEXT[f.checkNo] || ''}` : '', when(f.createdAt), f.reply || '']));
+  const csv = '﻿' + rows.map((r) => r.map(cell).join(',')).join('\r\n');
+  const exportBtn = FEEDBACK.length ? `<a class="btn" download="ملاحظات-الاختبار-${TODAY}.csv" href="data:text/csv;charset=utf-8,${encodeURIComponent(csv)}">تنزيل Excel</a>` : '';
+  const table = list.length ? `<section class="card" style="padding:0"><div class="scroll"><table class="cards fbt"><thead><tr><th>الملاحظة</th><th>الصفحة</th><th>النوع</th><th>الأولوية</th><th>الحالة</th><th>من · متى</th></tr></thead><tbody>
+    ${list.map((f) => `<tr><td><a class="fbc" href="${href({ view: 'feedback', f: Q.f, fb: f.id })}">${esc(f.comment.length > 90 ? f.comment.slice(0, 90) + '…' : f.comment)}</a>${f.hasShot ? '<div class="small">📎 لقطة شاشة</div>' : ''}${f.reply ? `<div class="fbreply"><b>رد الفريق:</b> ${esc(f.reply.length > 120 ? f.reply.slice(0, 120) + '…' : f.reply)}</div>` : ''}</td>
+      <td data-l="الصفحة">${esc(f.page)}</td><td data-l="النوع">${esc(FB_KIND[f.kind] || f.kind)}</td><td data-l="الأولوية">${fbChip(FB_PRIORITY, f.priority)}</td><td data-l="الحالة">${fbChip(FB_STATUS, f.status)}</td>
+      <td data-l="من" class="small">${esc(f.author)}<br>${esc(when(f.createdAt))}</td></tr>`).join('')}</tbody></table></div></section>`
+    : `<section class="card"><p class="empty">${FEEDBACK.length ? 'لا توجد ملاحظات بهذه الحالة' : 'لا توجد ملاحظات بعد. أرسل أول ملاحظة من زر «إرسال ملاحظة» في القائمة، من أي صفحة.'}</p>${FEEDBACK.length ? '' : `<a class="btn primary" href="${esc(FB_SEND_HREF)}">إرسال ملاحظة</a>`}</section>`;
+  return page('ملاحظات الاختبار', `<div><h1>ملاحظات الاختبار</h1><p class="sub">ما يرسله المختبِرون من أي صفحة · ${FEEDBACK.length} ${FEEDBACK.length === 1 ? 'ملاحظة' : FEEDBACK.length === 2 ? 'ملاحظتان' : FEEDBACK.length <= 10 ? 'ملاحظات' : 'ملاحظة'}</p></div>
+    ${kpis}<div class="fbbar">${pills}${exportBtn}</div>${table}
+    <p class="note">تُحفظ الملاحظات في قاعدة بيانات المتتبع مع اسم المرسل والصفحة ووقت الإرسال. «تنزيل Excel» يعطي أعمدة ورقة «ملاحظات عامة» نفسها، ومعها الحالة والرد. تقييم إجابات المساعد (👍/👎) يبقى في المحادثات.</p>
+    ${feedbackDetail()}`);
+}
+/** One feedback item in the side panel: what was sent, the screenshot, and its status and reply. */
+function feedbackDetail() {
+  const failed = FB_RESULT && !FB_RESULT.ok && FB_RESULT.action === 'update';
+  const id = Number(failed ? FB_BODY.feedback_id : Q.fb) || 0;
+  const f = FEEDBACK.find((x) => x.id === id);
+  if (!id || (FB_RESULT && FB_RESULT.ok && FB_RESULT.action === 'update')) return '';
+  const back = href({ view: 'feedback', f: Q.f });
+  if (!f) return `<div class="flash err" role="alert">الملاحظة #${id} غير موجودة</div>`;
+  const status = failed ? String(FB_BODY.status || f.status) : f.status;
+  const reply = failed ? String(FB_BODY.reply || '') : f.reply || '';
+  const pageLink = /^\?/.test(String(f.url || '')) ? `<a href="${esc(f.url)}" style="font-weight:600">${esc(f.page)} ↗</a>` : `<span style="font-weight:600">${esc(f.page)}</span>`;
+  return `<div class="dov"><a class="dov-bg" href="${esc(back)}" aria-label="إغلاق" tabindex="-1"></a>
+    <aside class="drawer" role="dialog" aria-modal="true" aria-labelledby="dtitle"><form method="post" action="${esc(href({ view: 'feedback', f: Q.f, fb: f.id }))}">
+      <input type="hidden" name="csrf" value="${esc(CSRF)}"><input type="hidden" name="feedback_action" value="update"><input type="hidden" name="feedback_id" value="${f.id}">
+      <header><div><div class="dt" id="dtitle">ملاحظة #${f.id}</div><div class="small">${esc(f.author)} · ${esc(when(f.createdAt))}</div></div><a class="dx" href="${esc(back)}" aria-label="إغلاق">×</a></header>
+      <div class="dbody fbd">${failed ? `<div class="flash err" role="alert">لم يُحفظ: ${esc(FB_RESULT.error || 'خطأ غير معروف')}</div>` : ''}
+        <div style="display:flex;gap:8px;flex-wrap:wrap">${fbChip(FB_PRIORITY, f.priority)}<span class="chip" style="background:#F1EFEA;color:#5A5A5A">${esc(FB_KIND[f.kind] || f.kind)}</span>${fbChip(FB_STATUS, f.status)}</div>
+        <div><div class="flabel">الصفحة</div>${pageLink}</div>
+        <div><div class="flabel">الملاحظة</div><p>${esc(f.comment)}</p></div>
+        ${f.checkNo ? `<div><div class="flabel">بند الاختبار</div><p style="font-size:14px">${f.checkNo} · ${esc(CHECK_TEXT[f.checkNo] || '')}</p></div>` : ''}
+        ${f.shot ? `<div><div class="flabel">لقطة الشاشة</div><img class="fbshot" src="${esc(f.shot)}" alt="لقطة الشاشة المرفقة بالملاحظة #${f.id}"><a class="small" download="ملاحظة-${f.id}.${/png/.test(f.shot.slice(0, 20)) ? 'png' : 'jpg'}" href="${esc(f.shot)}">تنزيل الصورة</a></div>` : ''}
+        <hr style="border:none;border-top:1px solid var(--line2);margin:4px 0">
+        <label class="field">الحالة<select name="status">${Object.entries(FB_STATUS).map(([k, [l]]) => `<option value="${k}"${k === status ? ' selected' : ''}>${l}</option>`).join('')}</select></label>
+        <label class="field">رد على المختبِر (يظهر له مع الملاحظة)<textarea class="ta" name="reply" maxlength="2000" style="min-height:80px">${esc(reply)}</textarea></label>
+        ${f.updatedBy ? `<div class="small">آخر تحديث: ${esc(f.updatedBy)} · ${esc(when(f.updatedAt))}</div>` : ''}
+      </div>
+      <footer><button class="btn primary">حفظ</button><a class="btn" href="${esc(back)}">إلغاء</a></footer></form></aside></div>`;
+}
+
 // ---------- Side menu and page frame ----------
 const ICON = {
   main: '<rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/>',
   projects: '<path d="M4 6h16M4 12h16M4 18h10"/>',
   review: '<path d="M4 6l8 6 8-6"/><rect x="3" y="5" width="18" height="14" rx="2"/>',
   chat: '<path d="M4 5h16v11H9l-5 4z"/><path d="M8 9.5h8M8 12.5h5"/>',
+  feedback: '<path d="M9 11l3 3 8-8"/><path d="M20 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/>',
   team: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0M16 4.5a3.5 3.5 0 0 1 0 7M18 14a6.5 6.5 0 0 1 3.5 6"/>',
 };
 const navLink = (id, label, badge) => `<a class="${NAV_ON === id ? 'on' : ''}" href="${href({ view: id === 'main' ? '' : id })}"${VIEW === id ? ' aria-current="page"' : ''}><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">${ICON[id]}</svg><span>${label}</span>${badge ? `<span class="badge">${badge}</span>` : ''}</a>`;
 const nav = `<nav class="nav" aria-label="القائمة الرئيسية"><div class="stick">
   <div class="brand"><div class="bt">متتبع المشاريع القانونية</div><div class="bs">الشؤون القانونية والتشريعات</div></div>
   <input type="checkbox" id="menu" class="menu-t"><label for="menu" class="menu-b"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>القائمة${review.length ? `<span class="badge">${review.length}</span>` : ''}</label>
-  <div class="links">${navLink('main', 'لوحة المتابعة')}${navLink('projects', 'المشاريع')}${navLink('review', 'قائمة المراجعة', review.length || '')}${navLink('chat', 'المحادثات', (CHAT.conversations || []).length || '')}${navLink('team', 'فريق العمل')}</div>
+  <div class="links">${navLink('main', 'لوحة المتابعة')}${navLink('projects', 'المشاريع')}${navLink('review', 'قائمة المراجعة', review.length || '')}${navLink('chat', 'المحادثات', (CHAT.conversations || []).length || '')}${navLink('team', 'فريق العمل')}${navLink('feedback', 'ملاحظات الاختبار', FB_OPEN || '')}
+    <a class="fbbtn" href="${esc(FB_SEND_HREF)}"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M4 5h16v11H9l-5 4z"/><path d="M12 8v5M9.5 10.5h5"/></svg><span>إرسال ملاحظة</span></a></div>
   <div class="who"><div class="wn">${esc(USER)}</div><a href="?logout=1">تسجيل الخروج</a></div>
 </div></nav>`;
 
@@ -575,7 +757,7 @@ tr.off td{color:var(--muted)}
   .tbl{max-height:none}
   table.cards td{display:block;border:none;padding:2px 4px}table.cards td[data-l]::before{content:attr(data-l) ": ";color:var(--muted);font-size:12.5px}
 }
-</style></head><body><div class="shell">${nav}<main>${body}</main></div>${VIEW === 'chat' ? '' : chatPanel()}<script>${CHAT_SCRIPT}</script></body></html>`;
+${FB_CSS}</style></head><body><div class="shell">${nav}<main>${feedbackFlash()}${body}</main></div>${VIEW === 'chat' ? '' : chatPanel()}${feedbackSendDrawer()}<script>${CHAT_SCRIPT}${FB_SCRIPT}</script></body></html>`;
 
 // ---------- Landing page (لوحة المتابعة) ----------
 function mainView() {
@@ -853,7 +1035,8 @@ function reviewView() {
 
   let flash = '';
   try {
-    const r = $('Save review').first().json.result || {};
+    const r0 = $('Save review').first().json.result || {};
+    const r = r0.form === 'feedback' ? {} : r0; // feedback sent from this page has its own message
     flash = r.status === 'APPLIED' ? `<div class="flash ok">تم القبول والتطبيق${r.projectRef ? `: ${esc(r.projectRef)}` : ''}</div>`
       : r.status === 'DISMISSED' ? `<form class="flash ok undo" method="post" action="${href({ view: 'review', id: r.id })}"><span>تم رفض الرسالة</span><input type="hidden" name="review" value="${esc(r.id)}"><input type="hidden" name="csrf" value="${esc(CSRF)}"><button class="btn" name="decision" value="restore">تراجع</button><span class="small">التراجع متاح لمدة 15 دقيقة</span></form>`
       : r.status === 'RESTORED' ? '<div class="flash ok">أُعيدت الرسالة إلى قائمة المراجعة</div>'
@@ -1188,5 +1371,5 @@ function mailboxTab(mailboxes, units) {
 }
 
 
-const html = VIEW === 'chat' ? chatView() : VIEW === 'projects' ? projectsView() : VIEW === 'project' ? projectView() : VIEW === 'review' ? reviewView() : VIEW === 'team' ? teamView() : mainView();
+const html = VIEW === 'feedback' ? feedbackView() : VIEW === 'chat' ? chatView() : VIEW === 'projects' ? projectsView() : VIEW === 'project' ? projectView() : VIEW === 'review' ? reviewView() : VIEW === 'team' ? teamView() : mainView();
 return [{ json: { html } }];

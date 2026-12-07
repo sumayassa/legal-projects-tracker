@@ -66,6 +66,7 @@ model User {
   audit      AuditLog[]
   reviewed   InboundEmail[]     @relation("EmailReviewer")
   chats      ChatConversation[]
+  feedback   Feedback[]
 }
 
 model ProjectType {
@@ -416,4 +417,33 @@ model ChatMessage {
   createdAt      DateTime         @default(now())
 
   @@index([conversationId, id])
+}
+
+/// Feedback from testers about the app itself («إرسال ملاحظة» on every page), triaged on «ملاحظات الاختبار».
+/// Not the same as ChatMessage.rating (👍/👎 on the assistant's answers) or the agent quality tracker (extraction accuracy).
+/// author: the sign-in name on the n8n dashboard or the user's email in the app; userId links the tracker user when there is one.
+model Feedback {
+  id             Int       @id @default(autoincrement())
+  author         String
+  userId         Int?
+  user           User?     @relation(fields: [userId], references: [id], onDelete: SetNull)
+  kind           String /// PROBLEM | SUGGESTION
+  priority       String /// HIGH | MEDIUM | LOW
+  status         String    @default("NEW") /// NEW | IN_PROGRESS | DONE
+  /// The page the feedback was sent from, as its name with filters (e.g. «المشاريع · بحث: الجمارك»), and its address to open it again.
+  page           String
+  url            String?
+  projectRef     String?
+  /// Item of the user-testing checklist (1-33), when the tester picked one.
+  checkNo        Int?
+  comment        String
+  screenshot     Bytes?
+  screenshotType String?
+  /// Answer to the tester, shown with their feedback.
+  reply          String?
+  updatedBy      String?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @default(now())
+
+  @@index([status, createdAt])
 }

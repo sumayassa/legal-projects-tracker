@@ -161,5 +161,13 @@ SELECT jsonb_build_object(
     'projects', COALESCE((SELECT jsonb_agg(jsonb_build_object('ref', p.ref, 'title', p.title) ORDER BY p."updatedAt" DESC)
                           FROM "Project" p JOIN "Status" s ON s.id = p."statusId" WHERE NOT p.confidential AND s.holder <> 'CLOSED'), '[]'::jsonb)
   ),
+  -- Testers' feedback («ملاحظات الاختبار»), newest first, without the screenshots; the opened one ($1, ?fb=) brings its screenshot.
+  'feedback', COALESCE((SELECT jsonb_agg(jsonb_build_object('id', f.id, 'author', f.author, 'kind', f.kind, 'priority', f.priority, 'status', f.status,
+                          'page', f.page, 'url', f.url, 'projectRef', f."projectRef", 'checkNo', f."checkNo", 'comment', f.comment,
+                          'hasShot', f.screenshot IS NOT NULL, 'reply', f.reply, 'updatedBy', f."updatedBy",
+                          'createdAt', f."createdAt" AT TIME ZONE current_setting('TimeZone'), 'updatedAt', f."updatedAt" AT TIME ZONE current_setting('TimeZone'),
+                          'shot', CASE WHEN f.id = $1::int AND f.screenshot IS NOT NULL THEN 'data:' || f."screenshotType" || ';base64,' || translate(encode(f.screenshot, 'base64'), E'\n', '') END)
+                          ORDER BY f.id DESC)
+                        FROM (SELECT * FROM "Feedback" ORDER BY id DESC LIMIT 500) f), '[]'::jsonb),
   'emailCounts', COALESCE((SELECT jsonb_object_agg(status, n) FROM (SELECT status::text, count(*) n FROM "InboundEmail" GROUP BY status) c), '{}'::jsonb)
 ) AS data;

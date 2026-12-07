@@ -69,6 +69,19 @@ END $$;
 ALTER TABLE "ChatMessage" ADD COLUMN IF NOT EXISTS "rating" SMALLINT;
 ALTER TABLE "ChatMessage" ADD COLUMN IF NOT EXISTS "ratedAt" TIMESTAMP(3);
 ALTER TABLE "ChatMessage" ADD COLUMN IF NOT EXISTS "suggestions" JSONB;
+-- 7 Dec 2026: testers' feedback from the dashboard («إرسال ملاحظة», «ملاحظات الاختبار»).
+CREATE TABLE IF NOT EXISTS "Feedback" (
+    "id" SERIAL NOT NULL, "author" TEXT NOT NULL, "userId" INTEGER, "kind" TEXT NOT NULL, "priority" TEXT NOT NULL,
+    "status" TEXT NOT NULL DEFAULT 'NEW', "page" TEXT NOT NULL, "url" TEXT, "projectRef" TEXT, "checkNo" INTEGER,
+    "comment" TEXT NOT NULL, "screenshot" BYTEA, "screenshotType" TEXT, "reply" TEXT, "updatedBy" TEXT,
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP, "updatedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT "Feedback_pkey" PRIMARY KEY ("id"));
+CREATE INDEX IF NOT EXISTS "Feedback_status_createdAt_idx" ON "Feedback"("status", "createdAt");
+DO $$ BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'Feedback_userId_fkey') THEN
+    ALTER TABLE "Feedback" ADD CONSTRAINT "Feedback_userId_fkey" FOREIGN KEY ("userId") REFERENCES "User"("id") ON DELETE SET NULL ON UPDATE CASCADE;
+  END IF;
+END $$;
 -- The request kind is now about what is asked (study vs opinion / documents): old wording rules out, new ones in.
 """, old_nature]
 for r in rules:
@@ -78,7 +91,7 @@ sql.append("""DO $$ BEGIN
   IF to_regclass('"_prisma_migrations"') IS NOT NULL THEN
     INSERT INTO "_prisma_migrations" (id, checksum, finished_at, migration_name, started_at, applied_steps_count)
     SELECT gen_random_uuid()::text, 'n8n-upgrade-2026-11-26', now(), m, now(), 1
-    FROM unnest(ARRAY['20261126060000_department_targets', '20261126080000_chat_history', '20261126100000_chat_owner', '20261126120000_chat_feedback']) m
+    FROM unnest(ARRAY['20261126060000_department_targets', '20261126080000_chat_history', '20261126100000_chat_owner', '20261126120000_chat_feedback', '20261207080000_feedback']) m
     WHERE NOT EXISTS (SELECT 1 FROM "_prisma_migrations" WHERE migration_name = m);
   END IF;
 END $$;
@@ -126,7 +139,7 @@ wf = {"name": "Legal tracker · database upgrade 26 Nov 2026 (department targets
      "type": "n8n-nodes-base.postgres", "typeVersion": 2.5, "position": [240, 300]},
     {"parameters": {"width": 560, "height": 320, "content": "## Database upgrade · 26 Nov 2026\n"
         "Response-time targets per department and request kind (إدارة التشريعات المحلية: دراسة التشريعات 20 يوم عمل، طلب رأي أو قوانين أو مستندات 5 أيام), "
-        "who works on what, read from the emails, and saved chat conversations («المحادثات», kept 30 days).\n"
+        "who works on what, read from the emails, saved chat conversations («المحادثات», kept 30 days), shared mailboxes and testers' feedback («ملاحظات الاختبار», 7 Dec).\n"
         "1. **Update database**: pick the tracker's Postgres credential.\n2. Click **Execute workflow** once (safe to run again).\n"
         "3. Then re-import `mailbox-test-postgres.workflow.json` and `dashboard.workflow.json`.\n\n"
         "Includes the 24 Nov upgrade (and the 10/11 Nov changes), so it works even if those were skipped. Needs a database from 9 Nov or later."},

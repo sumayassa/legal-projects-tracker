@@ -301,7 +301,7 @@ test('Who works on what, and the target by department and request kind', async (
   assert.deepStrictEqual(team().map((m) => m.name), ['سارة محمد الكعبي']);
   one(`SELECT tracker_set_project_team(${pid}, ARRAY[${sara}, (SELECT id FROM "TeamMember" WHERE "nameAr" = 'خالد سعيد المنصوري')], ${sara}, 'tracker')`);
   // The dashboard: 20 working days for a legislation study in local legislation; other departments have none yet.
-  const dash = () => one(fs.readFileSync(path.join(ROOT, 'n8n', 'dashboard', 'dashboard-data.sql'), 'utf8').replace(/;\s*$/, ''));
+  const dash = () => one(fs.readFileSync(path.join(ROOT, 'n8n', 'dashboard', 'dashboard-data.sql'), 'utf8').replace(/;\s*$/, '').replace(/\$1::int/g, '0'));
   let p = dash().projects.find((x) => x.ref === result.projectRef);
   assert.deepStrictEqual([p.targetDays, p.targetNote, p.rounds[0].target], [20, null, 20]);
   assert.strictEqual(p.team[0].task, 'دراسة المشروع وإعداد الرد');
@@ -340,7 +340,7 @@ test('Project page «تعديل البيانات»: wrong type, request kind, en
   assert.match(ev[0], /^FIELD_EDITED: عُدّلت البيانات يدوياً \(tracker\): الموضوع: «لائحه المنشات» ← «لائحة المنشآت الصحية» · النوع: «.+» ← «.+» · نوع الطلب: تشريعي ← غير تشريعي · الجهة: «—» ← «.+» · تاريخ الورود أول مرة: 2026-10-30 ← 2026-10-29 · السبب: حسب كتاب الجهة$/);
   assert.match(ev[1], /^TRANSFERRED: أُحيل المشروع من «إدارة التشريعات المحلية» إلى «.+» \(tracker\)$/);
   // The dashboard shows the new values (and the department's target, which this department does not have yet).
-  const dp = one(fs.readFileSync(path.join(ROOT, 'n8n', 'dashboard', 'dashboard-data.sql'), 'utf8').replace(/;\s*$/, '')).projects.find((x) => x.ref === result.projectRef);
+  const dp = one(fs.readFileSync(path.join(ROOT, 'n8n', 'dashboard', 'dashboard-data.sql'), 'utf8').replace(/;\s*$/, '').replace(/\$1::int/g, '0')).projects.find((x) => x.ref === result.projectRef);
   assert.deepStrictEqual([dp.typeCode, dp.officeCode, dp.entity, dp.targetNote], ['REGULATIONS', 'DEPT_DECISIONS', entity, 'NO_KPI']);
   // A first date after the first reply is refused.
   psql(`UPDATE "Round" SET "repliedAt" = '2026-11-05' WHERE "projectId" = ${id} AND number = 1`);
@@ -353,7 +353,7 @@ test('Subjects that arrive as «????»: the dashboard shows the readable subject
     model({ messages: roles('INTERNAL', 'REQUEST'), project: { title: '????? ??? ???? ??????', typeCode: 'LAWS', nature: 'LEGISLATIVE' } }));
   assert.strictEqual(result.status, 'APPLIED', JSON.stringify(result));
   assert.strictEqual(project(result.projectRef).title, 'مشروع قرار بشأن الرسوم الجمركية');
-  const dash = one(fs.readFileSync(path.join(ROOT, 'n8n', 'dashboard', 'dashboard-data.sql'), 'utf8').replace(/;\s*$/, ''));
+  const dash = one(fs.readFileSync(path.join(ROOT, 'n8n', 'dashboard', 'dashboard-data.sql'), 'utf8').replace(/;\s*$/, '').replace(/\$1::int/g, '0'));
   assert.strictEqual(dash.emails.find((e) => e.ref === result.projectRef).subject, 'مشروع قرار بشأن الرسوم الجمركية');
   assert.strictEqual(one(`SELECT to_jsonb(tracker_unreadable('FW: مشروع قرار؟ (60)?'))`), false);
   // Projects saved earlier with a «????» title are renamed by the upgrade, and the change is logged.
@@ -392,11 +392,71 @@ test('«صناديق البريد المشتركة» on «فريق العمل»:
   assert.deepStrictEqual(await post({ team_action: 'mailbox', csrf: 'x', mailbox_id: String(added.id), switch: 'off' }), { ok: true, id: added.id, active: false, form: 'mailbox' });
   assert.strictEqual(row().active, false);
   // The page lists it as switched off, with «تفعيل».
-  const data = one(fs.readFileSync(path.join(ROOT, 'n8n', 'dashboard', 'dashboard-data.sql'), 'utf8').replace(/;\s*$/, ''));
+  const data = one(fs.readFileSync(path.join(ROOT, 'n8n', 'dashboard', 'dashboard-data.sql'), 'utf8').replace(/;\s*$/, '').replace(/\$1::int/g, '0'));
   assert.ok(data.lists.mailboxes.some((m) => m.address === 'dg.office@ecouncil.ae' && !m.active));
   assert.strictEqual(data.lists.mailboxes.find((m) => m.role === 'OPERATIONS').address, 'legaloperations@ecouncil.ae');
   assert.ok((await post({ team_action: 'mailbox', csrf: 'x', mailbox_id: String(added.id), switch: 'on' })).ok);
   assert.strictEqual(row().active, true);
+});
+
+test('«إرسال ملاحظة» from any page and «ملاحظات الاختبار»: saved with the page and screenshot, wrong input refused, status and reply', async () => {
+  const dwf = JSON.parse(fs.readFileSync(path.join(ROOT, 'n8n', 'dashboard.workflow.json'), 'utf8'));
+  const dcode = (n) => dwf.nodes.find((x) => x.name === n).parameters.jsCode;
+  const run = async (n, nodes) => { const $ = (k) => { if (!nodes[k]) throw new Error('Referenced node is unexecuted: ' + k); return { first: () => nodes[k][0], all: () => nodes[k] }; }; return (await new AsyncFunction('$', '$input', '$json', dcode(n))($, { all: () => [], first: () => null }, {})); };
+  const sql = fs.readFileSync(path.join(ROOT, 'n8n', 'dashboard', 'save-review.sql'), 'utf8').replace(/;\s*$/, '');
+  const login = (body, query) => ({ 'Login settings': [{ json: { body, query } }], 'Check login': [{ json: { user: 'سارة', csrf: 'x', ok: true } }] });
+  const post = async (body, query = { view: 'projects' }, extra = {}) => {
+    const r = (await run('Prepare review', { ...login(body, query), ...extra }))[0].json;
+    assert.strictEqual(r.decision, 'feedback');
+    return JSON.parse(psql(`PREPARE f(int, text, jsonb, boolean, text, text) AS ${sql}; EXECUTE f(${r.id}, ${q(r.decision)}, ${q(r.extraction)}, false, ${q(r.reviewer)}, '')`).split('\n').pop());
+  };
+  const page = async (query, body = {}, result) => {
+    const data = one(fs.readFileSync(path.join(ROOT, 'n8n', 'dashboard', 'dashboard-data.sql'), 'utf8').replace(/;\s*$/, '').replace(/\$1::int/g, String(Number(query.fb) || 0)));
+    const nodes = { ...login(body, query), 'Read tracker data': [{ json: { data } }] };
+    if (result) nodes['Save review'] = [{ json: { result } }];
+    return (await run('Build page', nodes))[0].json.html;
+  };
+  // The send panel opens over the page the tester is on and records it with its filters.
+  const panel = await page({ view: 'projects', q: 'الجمارك', h: 'OPEN', fbsend: '1' });
+  assert.match(panel, /id="fbform"/);
+  assert.match(panel, /name="page" value="قائمة المشاريع · تصفية: بحث: الجمارك، الحالة: المفتوحة"/);
+  assert.match(panel, /name="url" value="\?view=projects&amp;q=/);
+  assert.match(panel, /<a class="fbbtn" href="\?view=projects&amp;q=[^"]*&amp;fbsend=1"/);
+  const PNG = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8DwHwAFBQIAX8jx0gAAAABJRU5ErkJggg==';
+  const form = { feedback_action: 'new', csrf: 'x', kind: 'PROBLEM', priority: 'HIGH', page: 'صفحة المشروع · ق-2026-0001', url: '?view=project&ref=ق-2026-0001', projectRef: 'ق-2026-0001',
+    checkNo: '22', comment: 'فريق العمل يظهر «لم يُسند بعد» رغم ذكر اسمي', shot: 'data:image/png;base64,' + PNG };
+  const sent = await post(form, { view: 'project', ref: 'ق-2026-0001' });
+  assert.deepStrictEqual([sent.ok, sent.screenshot, sent.action], [true, true, 'new']);
+  const row = () => one(`SELECT to_jsonb(f) - 'screenshot' || jsonb_build_object('bytes', length(screenshot)) FROM "Feedback" f WHERE id = ${sent.id}`);
+  assert.deepStrictEqual([row().author, row().kind, row().priority, row().status, row().checkNo, row().projectRef, row().screenshotType, row().bytes], ['سارة', 'PROBLEM', 'HIGH', 'NEW', 22, 'ق-2026-0001', 'image/png', 70]);
+  // Wrong input: no comment, no type, a file that is not an image. The panel stays open with what was typed.
+  const noText = await post({ ...form, comment: ' ' });
+  assert.match(noText.error, /اكتب الملاحظة/);
+  assert.match((await post({ ...form, kind: '' })).error, /اختر نوع الملاحظة/);
+  assert.match((await post({ ...form, shot: 'data:text/html;base64,PGI+' })).ok ? 'ok' : 'x', /ok/); // not an image data URL: sent without it
+  const reopened = await page({ view: 'project', ref: 'ق-2026-0001' }, { ...form, comment: ' ' }, noText);
+  assert.match(reopened, /لم تُرسل: اكتب الملاحظة/);
+  assert.match(reopened, /name="page" value="صفحة المشروع · ق-2026-0001"/);
+  // A file sent without the page's script (multipart, no data URL) is taken from the webhook's binary.
+  const viaFile = await post({ ...form, shot: '' }, { view: 'projects' }, { 'Open dashboard': [{ json: {}, binary: { shot_file: { mimeType: 'image/png', data: PNG.repeat(2) } } }] });
+  assert.strictEqual(viaFile.screenshot, true);
+  // Success: a message on the page it was sent from.
+  assert.match(await page({ view: 'projects' }, form, sent), new RegExp(`أُرسلت ملاحظتك \\(#${sent.id}\\)`));
+  // «ملاحظات الاختبار»: listed, counted in the menu, opened in the side panel with its screenshot.
+  const list = await page({ view: 'feedback' });
+  assert.match(list, /فريق العمل يظهر «لم يُسند بعد»/);
+  assert.match(list, /download="ملاحظات-الاختبار-/);
+  const detail = await page({ view: 'feedback', fb: String(sent.id) });
+  assert.match(detail, /<img class="fbshot" src="data:image\/png;base64,iVBOR/);
+  assert.match(detail, /22 · صفحة «من يعمل على ماذا»/);
+  // Status and reply; a wrong status is refused.
+  assert.match((await post({ feedback_action: 'update', csrf: 'x', feedback_id: String(sent.id), status: 'MAYBE' }, { view: 'feedback' })).error, /اختر حالة/);
+  const upd = await post({ feedback_action: 'update', csrf: 'x', feedback_id: String(sent.id), status: 'DONE', reply: 'أُصلح في تحديث اليوم' }, { view: 'feedback' });
+  assert.deepStrictEqual([upd.ok, upd.changed], [true, true]);
+  assert.deepStrictEqual([row().status, row().reply, row().updatedBy], ['DONE', 'أُصلح في تحديث اليوم', 'سارة']);
+  assert.strictEqual((await post({ feedback_action: 'update', csrf: 'x', feedback_id: String(sent.id), status: 'DONE', reply: 'أُصلح في تحديث اليوم' }, { view: 'feedback' })).changed, false);
+  const done = await page({ view: 'feedback', f: 'DONE' });
+  assert.match(done, /رد الفريق:<\/b> أُصلح في تحديث اليوم/);
 });
 
 test('Dashboard chat: saved conversations, automatic title, rename, 30-day retention', async () => {

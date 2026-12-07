@@ -10,6 +10,24 @@ const extraction = {
   // Kept with the dismissed email (finalExtraction) for the agent quality report.
   rejectReason: b.decision === 'dismiss' ? v('rejectReason') : null,
 };
+// «إرسال ملاحظة» (any page) and «ملاحظات الاختبار» (status and reply). The page's script shrinks a chosen or pasted
+// screenshot and sends it as a data URL in `shot`; where scripts are blocked the file itself arrives as the webhook's binary.
+if (b.feedback_action === 'new' || b.feedback_action === 'update') {
+  let shot = '', shotType = '';
+  const m = /^data:(image\/(?:png|jpeg|webp));base64,([A-Za-z0-9+/=\s]+)$/.exec(String(b.shot || ''));
+  if (m) { shotType = m[1]; shot = m[2]; }
+  else if (b.feedback_action === 'new') {
+    try {
+      const f = ($('Open dashboard').first().binary || {}).shot_file;
+      if (f && /^image\/(png|jpeg|webp)$/.test(f.mimeType || '') && /^[A-Za-z0-9+/=]{100,}$/.test(String(f.data || '').slice(0, 200))) { shotType = f.mimeType; shot = f.data; }
+    } catch (e) { /* no file sent */ }
+  }
+  const data = b.feedback_action === 'new'
+    ? { action: 'new', kind: v('kind'), priority: v('priority'), page: v('page'), url: v('url'), projectRef: v('projectRef'), checkNo: v('checkNo'),
+        comment: String(b.comment ?? '').trim(), shot, shotType }
+    : { action: 'update', id: v('feedback_id'), status: v('status'), reply: String(b.reply ?? '').trim() };
+  return [{ json: { id: Number(b.feedback_id) || 0, decision: 'feedback', error: '', extraction: JSON.stringify(data), confidential: false, reviewer: String($('Check login').first().json.user || req.username || '') } }];
+}
 // Team changes from the «فريق العمل» page and the project page's team editor use the same path.
 // «صناديق البريد المشتركة» on the same page.
 if (b.team_action === 'mailbox') {
