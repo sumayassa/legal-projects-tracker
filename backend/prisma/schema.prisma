@@ -25,7 +25,8 @@ enum Holder {
   CLOSED
 }
 
-/// Only relevant for the decree and decision types that have a 5-working-day target when non-legislative.
+/// Request kind (نوع الطلب), for every project type (26 Nov 2026):
+/// LEGISLATIVE (تشريعي) = دراسة تشريع; NON_LEGISLATIVE (غير تشريعي) = طلب رأي تشريعي أو طلب موافاة بقوانين أو مستندات.
 enum Nature {
   LEGISLATIVE
   NON_LEGISLATIVE
@@ -59,11 +60,14 @@ model User {
   createdAt   DateTime @default(now())
 
   teamMember TeamMember?
-  access     ProjectAccess[] @relation("AccessUser")
-  grants     ProjectAccess[] @relation("AccessGrantedBy")
+  access     ProjectAccess[]    @relation("AccessUser")
+  grants     ProjectAccess[]    @relation("AccessGrantedBy")
   events     ProjectEvent[]
   audit      AuditLog[]
-  reviewed   InboundEmail[]  @relation("EmailReviewer")
+  reviewed   InboundEmail[]     @relation("EmailReviewer")
+  chats      ChatConversation[]
+  feedback   Feedback[]
+  preference UserPreference?
 }
 
 model ProjectType {
@@ -74,11 +78,10 @@ model ProjectType {
   layout    String
   refPrefix String  @unique
   sortOrder Int
-  /// true for Emiri decrees, Chairman decisions and Executive Council decisions (nature decides the target)
+  /// Old flag (before 26 Nov 2026 the request kind applied only to decrees and decisions). Every type now has a request kind.
   hasNature Boolean @default(false)
 
   projects Project[]
-  slaRules SlaRule[]
 }
 
 model Status {
@@ -114,6 +117,7 @@ model OrgUnit {
   leadMemberId Int?
   leadMember   TeamMember?  @relation("UnitLead", fields: [leadMemberId], references: [id], onDelete: SetNull)
   members      TeamMember[] @relation("UnitMembers")
+  slaRules     SlaRule[]
 }
 
 model Channel {
@@ -186,6 +190,9 @@ model Project {
   targetDate      DateTime?   @db.Date
   lastAction      String?
   confidential    Boolean     @default(false)
+  /// Who works on what, as read from the emails: [{name, email, task, lead, evidence, memberId, emailId, at}].
+  /// memberId is null for a person not (yet) in the team list; the dashboard shows them so they can be added.
+  workers         Json?
   /// Fields specific to layouts B and C (meeting outputs, the innovative solution, DG approval...)
   extra           Json?
   createdAt       DateTime    @default(now())
@@ -209,6 +216,8 @@ model ProjectMember {
   teamMemberId Int
   teamMember   TeamMember @relation(fields: [teamMemberId], references: [id])
   isLead       Boolean    @default(false)
+  /// What the member works on in this project (from the emails or set by hand), e.g. «دراسة المشروع».
+  task         String?
 
   @@id([projectId, teamMemberId])
 }
@@ -262,16 +271,17 @@ model Holiday {
   nameAr String
 }
 
-/// Response-time target (مؤشر مدة الرد) in working days per round.
-/// The most specific matching rule wins: type + nature, then type alone.
+/// Response-time target (مؤشر مدة الرد) in working days per round, set per department of the legal office
+/// and per request kind (Project.nature): LEGISLATIVE = دراسة تشريع, NON_LEGISLATIVE = طلب رأي تشريعي أو تزويد
+/// بقوانين أو مستندات. A department with no rule uses its sector's rules; with none at all it has no target yet.
 model SlaRule {
-  id          Int         @id @default(autoincrement())
-  typeId      Int
-  type        ProjectType @relation(fields: [typeId], references: [id])
+  id          Int     @id @default(autoincrement())
+  orgUnitId   Int
+  orgUnit     OrgUnit @relation(fields: [orgUnitId], references: [id])
   nature      Nature?
   workingDays Int
 
-  @@unique([typeId, nature])
+  @@unique([orgUnitId, nature])
 }
 
 enum EmailStatus {
@@ -294,6 +304,16 @@ model InboundEmail {
   webLink         String? /// opens the email in Outlook on the web; attachments are opened there
   attachments     Json? /// [{ name, contentType, size }] of the email's files (not inline images)
   recipients      Json? /// [{ address, name, kind: to | cc }]; with fromAddress, used to put team members on the project
+  /// The messages of the email chain, oldest first: [{ n, from, to, cc, date, dateSource, subject, role, chars }]
+  chain           Json?
+  /// Whether the email (body and chain) was read in full: { emailComplete, issues[], messages, chainChars, budget }
+  readCheck       Json?
+  /// Text read from the attachments (Word, PDF, Excel...), as sent to the model
+  attachmentText  String?
+  /// A long PDF read only in part: PENDING (awaiting the user's choice), REQUESTED (full read asked), DONE, DISMISSED
+  pdfReview       String?
+  pdfReviewAt     DateTime?
+  pdfReviewBy     String?
   model           String?
   extraction      Json? /// what the model proposed
   finalExtraction Json? /// what was applied (differs when an assistant edited it)
@@ -332,4 +352,114 @@ model AuditLog {
   at       DateTime @default(now())
 
   @@index([entity, entityId])
+}
+
+/// Known mailboxes and their part in the workflow. «منجز» is set from the email only when OPERATIONS or DG_OFFICE
+/// sends the final outcome to the requesting entity or anyone outside the legal affairs (OPERATIONS, DEPARTMENT_TEAM,
+/// DG_OFFICE and team members are inside). typeCode: the project type this
+/// sender usually sends (a classification signal).
+model MailboxRole {
+  id          Int      @id @default(autoincrement())
+  address     String   @unique
+  names       String[] @default([])
+  role        String /// DEPARTMENT_TEAM | OPERATIONS | DG_OFFICE | SECRETARIAT | ENTITY
+  orgUnitCode String?
+  typeCode    String?
+  note        String?
+  active      Boolean  @default(true)
+}
+
+/// Wording that points to a project type or nature (classification signals given to the model and checked after it).
+model ClassificationRule {
+  id     Int     @id @default(autoincrement())
+  phrase String
+  target String /// TYPE | NATURE
+  value  String /// a ProjectType code, or LEGISLATIVE | NON_LEGISLATIVE
+  weight Int     @default(1)
+  scope  String  @default("ANY") /// ANY | SUBJECT | LETTERHEAD
+  note   String?
+  active Boolean @default(true)
+
+  @@unique([phrase, target, value, scope])
+}
+
+/// Chat assistant conversations (المحادثات). Each belongs to one person and only they can see it (admins too):
+/// userId in the app; owner is their sign-in (email in the app, the sign-in name on the n8n test dashboard, linked
+/// to the user with that email when there is one). Kept for 30 days after the last message. titleSource: QUESTION (from the first question), MODEL (named by the
+/// assistant), USER (renamed by hand, never changed automatically).
+model ChatConversation {
+  id          Int           @id @default(autoincrement())
+  owner       String
+  userId      Int?
+  user        User?         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  title       String
+  titleSource String        @default("QUESTION")
+  createdAt   DateTime      @default(now())
+  updatedAt   DateTime      @default(now())
+  messages    ChatMessage[]
+
+  @@index([owner, updatedAt])
+  @@index([userId, updatedAt])
+}
+
+model ChatMessage {
+  id             Int              @id @default(autoincrement())
+  conversationId Int
+  conversation   ChatConversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  question       String
+  answer         String
+  /// The assistant did not answer in time; kept so the question is not lost, left out of the model's context.
+  failed         Boolean          @default(false)
+  /// 👍 (1) or 👎 (-1) from the person who asked; feeds the agent quality tracker. Null: not rated.
+  rating         Int?             @db.SmallInt
+  ratedAt        DateTime?
+  /// Up to three follow-up questions the assistant suggested with this answer.
+  suggestions    Json?
+  createdAt      DateTime         @default(now())
+
+  @@index([conversationId, id])
+}
+
+/// Feedback from testers about the app itself («إرسال ملاحظة» on every page), triaged on «ملاحظات الاختبار».
+/// Not the same as ChatMessage.rating (👍/👎 on the assistant's answers) or the agent quality tracker (extraction accuracy).
+/// author: the sign-in name on the n8n dashboard or the user's email in the app; userId links the tracker user when there is one.
+model Feedback {
+  id             Int       @id @default(autoincrement())
+  author         String
+  userId         Int?
+  user           User?     @relation(fields: [userId], references: [id], onDelete: SetNull)
+  kind           String /// PROBLEM | SUGGESTION
+  priority       String /// HIGH | MEDIUM | LOW
+  status         String    @default("NEW") /// NEW | IN_PROGRESS | DONE
+  /// The page the feedback was sent from, as its name with filters (e.g. «المشاريع · بحث: الجمارك»), and its address to open it again.
+  page           String
+  url            String?
+  projectRef     String?
+  /// Item of the user-testing checklist (1-33), when the tester picked one.
+  checkNo        Int?
+  comment        String
+  screenshot     Bytes?
+  screenshotType String?
+  /// Answer to the tester, shown with their feedback.
+  reply          String?
+  updatedBy      String?
+  /// Sent to the IT service desk (ITSD) by email: SENT or FAILED (null: not sent), when, to whom, and why it failed.
+  itsdStatus     String?
+  itsdAt         DateTime?
+  itsdTo         String?
+  itsdError      String?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @default(now())
+
+  @@index([status, createdAt])
+}
+
+/// Each person's dashboard language (عربي / English, 7 Dec 2026). owner: the sign-in name on the n8n dashboard or the
+/// user's email in the app (lower case); userId links the tracker user when there is one.
+model UserPreference {
+  owner     String   @id
+  userId    Int?     @unique
+  user      User?    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  language  String   @default("ar") /// ar | en
+  updatedAt DateTime @default(now())
 }

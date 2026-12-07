@@ -1,6 +1,8 @@
 // Checks the sign-in for the dashboard. Settings come from «Login settings»; the request fields
 // (headers, query, body) are passed through by that node.
-// A signed-in browser holds a cookie "tracker_s" = "<expiry>.<HMAC-SHA256(secret, user.expiry)>".
+// Each person has their own sign-in («Login settings»: username/password, plus one "name:password" per line in
+// `users`), so each sees only their own saved chat conversations and their name is logged on their changes.
+// A signed-in browser holds a cookie "tracker_s" = "<expiry>.<name, hex>.<HMAC-SHA256(secret, name.expiry)>".
 // No n8n built-in modules are needed, so this works without NODE_FUNCTION_ALLOW_BUILTIN.
 const cfg = $json;
 const COOKIE = 'tracker_s';
@@ -53,22 +55,30 @@ const headers = cfg.headers || {};
 const cookieAttrs = 'Path=/; HttpOnly; SameSite=None; Secure';
 const clear = `${COOKIE}=; Max-Age=0; ${cookieAttrs}`;
 const cookies = Object.fromEntries(String(headers.cookie || '').split(';').map((c) => c.trim().split('=')).filter((p) => p[0]).map(([k, ...v]) => [k, v.join('=')]));
-const user = String(cfg.username || '');
+// The sign-ins: the main one, then the `users` lines ("name:password"; the name may be an email address).
+const accounts = [[String(cfg.username || '').trim(), String(cfg.password || '')]]
+  .concat(String(cfg.users || '').split(/\r?\n/).map((l) => l.trim()).filter((l) => l && !l.startsWith('#') && l.includes(':'))
+    .map((l) => [l.slice(0, l.indexOf(':')).trim(), l.slice(l.indexOf(':') + 1).trim()]))
+  .filter(([n, pw]) => n && pw && !pw.startsWith('CHANGE'));
+const hexOf = (t) => [...utf8(t)].map((b) => b.toString(16).padStart(2, '0')).join('');
+const fromHex = (h) => { try { return new TextDecoder().decode(new Uint8Array((String(h).match(/../g) || []).map((x) => parseInt(x, 16)))); } catch (e) { return ''; } };
 const hours = Number(cfg.sessionHours) || 12;
-const issue = () => {
+const issue = (user) => {
   const exp = Math.floor(Date.now() / 1000) + hours * 3600;
-  return `${COOKIE}=${exp}.${hmacHex(cfg.sessionSecret, user + '.' + exp)}; Max-Age=${hours * 3600}; ${cookieAttrs}`;
+  return `${COOKIE}=${exp}.${hexOf(user)}.${hmacHex(cfg.sessionSecret, user + '.' + exp)}; Max-Age=${hours * 3600}; ${cookieAttrs}`;
 };
-const csrf = hmacHex(cfg.sessionSecret || '', 'csrf.' + user);
+const csrfOf = (user) => hmacHex(cfg.sessionSecret || '', 'csrf.' + user);
 const body = typeof cfg.body === 'object' && cfg.body ? cfg.body : {};
 const query = cfg.query || {};
 
-if (!cfg.password || !cfg.sessionSecret || String(cfg.password).startsWith('CHANGE')) {
+if (!accounts.length || !cfg.sessionSecret) {
   return [{ json: { ok: false, setCookie: clear, message: 'لم تُضبط كلمة المرور بعد: عدّل عقدة «Login settings» في n8n.' } }];
 }
 if (body.username !== undefined || body.password !== undefined) {
-  if (same(String(body.username || '').trim(), user) && same(String(body.password || ''), cfg.password)) {
-    return [{ json: { ok: true, setCookie: issue(), csrf, reviewAllowed: false } }];
+  const name = String(body.username || '').trim();
+  const acc = accounts.find(([n]) => same(n.toLowerCase(), name.toLowerCase()));
+  if (acc && same(String(body.password || ''), acc[1])) {
+    return [{ json: { ok: true, setCookie: issue(acc[0]), csrf: csrfOf(acc[0]), user: acc[0], reviewAllowed: false } }];
   }
   return [{ json: { ok: false, setCookie: clear, message: 'اسم المستخدم أو كلمة المرور غير صحيحة.' } }];
 }
@@ -76,11 +86,18 @@ if (body.username !== undefined || body.password !== undefined) {
 if (query.logout !== undefined) return [{ json: { ok: false, setCookie: clear, message: 'تم تسجيل الخروج.' } }];
 
 const tok = cookies[COOKIE] || '';
-const [exp, sig] = tok.split('.');
-if (exp && sig && Number(exp) > Date.now() / 1000 && same(sig, hmacHex(cfg.sessionSecret, user + '.' + exp))) {
+const [exp, enc, sig] = tok.split('.');
+const user = fromHex(enc || '');
+// A removed sign-in stops working at once, even with a valid cookie.
+if (exp && sig && user && accounts.some(([n]) => n === user) && Number(exp) > Date.now() / 1000 && same(sig, hmacHex(cfg.sessionSecret, user + '.' + exp))) {
+  const csrf = csrfOf(user);
   const csrfOk = same(String(body.csrf || ''), csrf);
   // A chat question is read-only but calls the model, so it also needs the page's csrf value.
   const question = typeof body.ask === 'string' && csrfOk ? body.ask.trim().slice(0, 500) : '';
-  return [{ json: { ok: true, setCookie: issue(), csrf, reviewAllowed: (body.review !== undefined || body.team_action !== undefined) && csrfOk, question } }];
+  // Renaming, deleting or rating (👍/👎) a saved conversation also needs it.
+  // A question sent from a page whose csrf value no longer matches is not dropped silently: the page says so.
+  const askRejected = typeof body.ask === 'string' && body.ask.trim() !== '' && !csrfOk;
+  const chatAction = csrfOk && ['rename', 'delete', 'rate'].includes(String(body.chat_action || '')) ? String(body.chat_action) : '';
+  return [{ json: { ok: true, setCookie: issue(user), csrf, user, reviewAllowed: (body.review !== undefined || body.team_action !== undefined || body.status_action !== undefined || body.pdf_action !== undefined || body.details_action !== undefined || body.feedback_action !== undefined || body.lang_action !== undefined) && csrfOk, question, askRejected, chatAction } }];
 }
 return [{ json: { ok: false, setCookie: clear, message: tok ? 'انتهت الجلسة، يرجى تسجيل الدخول مجدداً.' : '' } }];

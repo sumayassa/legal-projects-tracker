@@ -6,7 +6,7 @@ import { parseDay } from '../common/calendar.service';
 import { toDay } from '../common/working-days';
 import { PrismaService } from '../prisma/prisma.service';
 import { ParseArrayPipe } from '@nestjs/common';
-import { HolidayDto, ListItemDto, SectorTreeItemDto, SlaRuleDto, TeamMemberDto } from './admin.dto';
+import { HolidayDto, ListItemDto, MailboxDto, SectorTreeItemDto, SlaRuleDto, TeamMemberDto } from './admin.dto';
 
 const LISTS = { entities: 'entity', channels: 'channel', sectors: 'sector' } as const;
 
@@ -42,14 +42,13 @@ export class AdminController {
   @Put('sla-rules')
   @Roles('ADMIN')
   async putRule(@CurrentUser() user: AuthUser, @Body() dto: SlaRuleDto) {
-    const type = await this.prisma.projectType.findUnique({ where: { code: dto.typeCode } });
-    if (!type) throw new BadRequestException('نوع المشروع غير معروف');
+    const unit = await this.prisma.orgUnit.findUnique({ where: { code: dto.orgUnitCode } });
+    if (!unit) throw new BadRequestException('الإدارة غير معروفة');
     const nature = dto.nature ?? null;
-    if (nature && !type.hasNature) throw new BadRequestException('هذا النوع لا يفرّق بحسب الطبيعة');
-    const existing = await this.prisma.slaRule.findFirst({ where: { typeId: type.id, nature } });
+    const existing = await this.prisma.slaRule.findFirst({ where: { orgUnitId: unit.id, nature } });
     const rule = existing
       ? await this.prisma.slaRule.update({ where: { id: existing.id }, data: { workingDays: dto.workingDays } })
-      : await this.prisma.slaRule.create({ data: { typeId: type.id, nature, workingDays: dto.workingDays } });
+      : await this.prisma.slaRule.create({ data: { orgUnitId: unit.id, nature, workingDays: dto.workingDays } });
     await this.audit.log(this.prisma, { userId: user.id, action: 'sla.put', entity: 'SlaRule', entityId: rule.id, before: existing, after: rule });
     return rule;
   }
@@ -98,8 +97,52 @@ export class AdminController {
   @Post('team-members')
   @Roles('ADMIN')
   async addTeamMember(@CurrentUser() user: AuthUser, @Body() dto: TeamMemberDto) {
+    if (dto.email && (await this.prisma.mailboxRole.findFirst({ where: { address: dto.email.toLowerCase(), active: true } }))) {
+      throw new BadRequestException('هذا عنوان بريد مشترك (صندوق بريد إدارة أو العمليات القانونية)، وليس عضواً في الفريق');
+    }
     const row = await this.prisma.teamMember.create({ data: { nameAr: dto.nameAr.trim(), email: dto.email?.toLowerCase(), userId: dto.userId } });
     await this.audit.log(this.prisma, { userId: user.id, action: 'team.add', entity: 'TeamMember', entityId: row.id, after: dto });
     return row;
+  }
+
+  /** Shared mailboxes («صناديق البريد المشتركة»): inside the legal affairs for the «منجز» rule, never team members. */
+  @Get('mailboxes')
+  async mailboxes() {
+    return this.prisma.mailboxRole.findMany({ where: { role: { in: ['OPERATIONS', 'DEPARTMENT_TEAM', 'DG_OFFICE'] } }, orderBy: [{ active: 'desc' }, { address: 'asc' }] });
+  }
+
+  @Post('mailboxes')
+  @Roles('ADMIN')
+  async addMailbox(@CurrentUser() user: AuthUser, @Body() dto: MailboxDto) {
+    const data = await this.mailboxData(dto);
+    if (await this.prisma.mailboxRole.findUnique({ where: { address: data.address } })) throw new BadRequestException('هذا العنوان مسجّل مسبقاً');
+    const row = await this.prisma.mailboxRole.create({ data });
+    await this.audit.log(this.prisma, { userId: user.id, action: 'mailbox.add', entity: 'MailboxRole', entityId: row.id, after: data });
+    return row;
+  }
+
+  /** Edits a mailbox; send active false to switch it off (it is never deleted, so history stays). */
+  @Put('mailboxes/:id')
+  @Roles('ADMIN')
+  async editMailbox(@CurrentUser() user: AuthUser, @Param('id') id: string, @Body() dto: MailboxDto) {
+    const before = await this.prisma.mailboxRole.findUnique({ where: { id: Number(id) } });
+    if (!before) throw new BadRequestException('صندوق البريد غير موجود');
+    const data = await this.mailboxData(dto);
+    const clash = await this.prisma.mailboxRole.findUnique({ where: { address: data.address } });
+    if (clash && clash.id !== before.id) throw new BadRequestException('هذا العنوان مسجّل مسبقاً');
+    const row = await this.prisma.mailboxRole.update({ where: { id: before.id }, data });
+    await this.audit.log(this.prisma, { userId: user.id, action: 'mailbox.edit', entity: 'MailboxRole', entityId: row.id, before, after: data });
+    return row;
+  }
+
+  private async mailboxData(dto: MailboxDto) {
+    const address = dto.address.trim().toLowerCase();
+    if (await this.prisma.teamMember.findFirst({ where: { email: address } })) {
+      throw new BadRequestException('هذا البريد مسجّل لعضو في الفريق؛ صندوق البريد المشترك لا يكون عضواً');
+    }
+    const orgUnitCode = dto.role === 'DEPARTMENT_TEAM' ? dto.orgUnitCode ?? null : null;
+    if (orgUnitCode && !(await this.prisma.orgUnit.findFirst({ where: { code: orgUnitCode, active: true } }))) throw new BadRequestException('الإدارة غير معروفة');
+    const names = [...new Set((dto.names ?? []).map((n) => n.trim()).filter(Boolean))];
+    return { address, role: dto.role, orgUnitCode, names, active: dto.active ?? true };
   }
 }

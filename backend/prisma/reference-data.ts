@@ -42,8 +42,16 @@ export const LEGISLATION_TYPES = [
   'LAWS', 'EMIRI_DECREES', 'RULER', 'CHAIRMAN_DECISIONS', 'COUNCIL_DECISIONS',
   'REGULATIONS', 'POLICIES', 'GUIDES', 'CIRCULARS', 'INTERNAL',
 ];
-export const LEGISLATION_TARGET_DAYS = 20;
-export const NON_LEGISLATIVE_TARGET_DAYS = 5;
+/**
+ * Response-time targets per department and request kind (updated 26 Nov 2026). Only إدارة التشريعات المحلية
+ * has targets so far; other departments show «لا يوجد مؤشر بعد» until theirs are added.
+ *   LEGISLATIVE     = دراسة تشريع: 20 working days
+ *   NON_LEGISLATIVE = طلب رأي تشريعي أو طلب موافاة بقوانين أو مستندات: 5 working days
+ */
+export const DEPARTMENT_TARGETS: { unit: string; nature: 'LEGISLATIVE' | 'NON_LEGISLATIVE'; workingDays: number }[] = [
+  { unit: 'DEPT_LOCAL_LEGISLATION', nature: 'LEGISLATIVE', workingDays: 20 },
+  { unit: 'DEPT_LOCAL_LEGISLATION', nature: 'NON_LEGISLATIVE', workingDays: 5 },
+];
 
 /** The legal office's structure (agreed 9 Nov 2026). Parents are listed before their children. */
 export const ORG_UNITS: { code: string; nameAr: string; level: 'GENERAL' | 'SECTOR' | 'DEPARTMENT'; parent: string | null }[] = [
@@ -54,4 +62,15 @@ export const ORG_UNITS: { code: string; nameAr: string; level: 'GENERAL' | 'SECT
   { code: 'SECTOR_LEGISLATION', nameAr: 'قطاع التشريعات', level: 'SECTOR', parent: 'LEGAL_AFFAIRS' },
   { code: 'DEPT_LOCAL_LEGISLATION', nameAr: 'إدارة التشريعات المحلية', level: 'DEPARTMENT', parent: 'SECTOR_LEGISLATION' },
   { code: 'DEPT_FEDERAL_LEGISLATION', nameAr: 'إدارة التشريعات الاتحادية', level: 'DEPARTMENT', parent: 'SECTOR_LEGISLATION' },
+];
+
+/**
+ * Known mailboxes. «منجز» (rule of 26 Nov 2026): Legal Operations or the DG office sends the final outcome (not a
+ * clarification) to the requesting entity or to anyone outside the legal affairs. The legal affairs' own mailboxes
+ * (OPERATIONS, DEPARTMENT_TEAM, DG_OFFICE) and team members count as inside. Add the DG office mailbox here (or in
+ * the MailboxRole table).
+ */
+export const MAILBOX_ROLES: { address: string; names: string[]; role: string; orgUnitCode?: string; note?: string }[] = [
+  { address: 'legaloperations@ecouncil.ae', names: ['Legal Operations', 'العمليات القانونية'], role: 'OPERATIONS' },
+  { address: 'legislationsteam2@ecouncil.ae', names: ['Legislations Team 2', 'LegislationsTeam2'], role: 'DEPARTMENT_TEAM' },
 ];

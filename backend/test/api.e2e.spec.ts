@@ -28,6 +28,7 @@ describe.skipIf(!DB)('API', () => {
       post: (url: string) => agent.post(url).set('x-dev-user', email),
       patch: (url: string) => agent.patch(url).set('x-dev-user', email),
       put: (url: string) => agent.put(url).set('x-dev-user', email),
+      delete: (url: string) => agent.delete(url).set('x-dev-user', email),
     };
   };
 
@@ -77,7 +78,7 @@ describe.skipIf(!DB)('API', () => {
 
   it('creates a project with a generated reference and round 1', async () => {
     const res = await as('assistant').post('/api/projects')
-      .send({ title: 'قانون تجريبي', typeCode: 'LAWS', firstReceivedAt: '2026-10-01' })
+      .send({ title: 'قانون تجريبي', typeCode: 'LAWS', nature: 'LEGISLATIVE', orgUnitCode: 'DEPT_LOCAL_LEGISLATION', firstReceivedAt: '2026-10-01' })
       .expect(201);
     expect(res.body.ref).toBe('ق-2026-0001');
     expect(res.body.status.code).toBe('UNDER_STUDY');
@@ -88,6 +89,10 @@ describe.skipIf(!DB)('API', () => {
 
     const second = await as('assistant').post('/api/projects').send({ title: 'قانون ثانٍ', typeCode: 'LAWS' }).expect(201);
     expect(second.body.ref).toBe('ق-2026-0002');
+    // No department yet: no target. Another department: no target until its targets are set.
+    expect(second.body).toMatchObject({ responseTarget: null, responseTargetNote: 'NO_DEPARTMENT' });
+    const federal = await as('assistant').post('/api/projects').send({ title: 'قانون اتحادي', typeCode: 'LAWS', orgUnitCode: 'DEPT_FEDERAL_LEGISLATION' }).expect(201);
+    expect(federal.body).toMatchObject({ responseTarget: null, responseTargetNote: 'NO_KPI' });
   });
 
   it('executives can read but not edit', async () => {
@@ -99,13 +104,13 @@ describe.skipIf(!DB)('API', () => {
   it('rejects bad input in Arabic', async () => {
     const res = await as('assistant').post('/api/projects').send({ title: 'x', typeCode: 'LAWS', firstReceivedAt: '01/10/2026' }).expect(400);
     expect(JSON.stringify(res.body)).toContain('YYYY-MM-DD');
-    await as('assistant').post('/api/projects').send({ title: 'x', typeCode: 'LAWS', nature: 'NON_LEGISLATIVE' }).expect(400);
+    await as('assistant').post('/api/projects').send({ title: 'x', typeCode: 'LAWS', nature: 'OTHER' }).expect(400);
     await as('assistant').post('/api/projects').send({ title: 'x', typeCode: 'LAWS', hacker: true }).expect(400);
   });
 
-  it('applies the 5-day target to non-legislative decrees and skips holidays', async () => {
+  it('applies the 5-day target to opinion and document requests and skips holidays', async () => {
     const res = await as('assistant').post('/api/projects')
-      .send({ title: 'مرسوم إداري', typeCode: 'EMIRI_DECREES', nature: 'NON_LEGISLATIVE', firstReceivedAt: '2026-11-03' })
+      .send({ title: 'طلب رأي في مرسوم', typeCode: 'EMIRI_DECREES', nature: 'NON_LEGISLATIVE', orgUnitCode: 'DEPT_LOCAL_LEGISLATION', firstReceivedAt: '2026-11-03' })
       .expect(201);
     expect(res.body.ref).toBe('م-2026-0001');
     expect(res.body.responseTarget).toBe(5);
@@ -130,6 +135,24 @@ describe.skipIf(!DB)('API', () => {
     );
   });
 
+  it('corrects details read wrongly: type and first date, with the first round moved and the edit counted', async () => {
+    const created = await as('assistant').post('/api/projects')
+      .send({ title: 'لائحه المنشات', typeCode: 'LAWS', nature: 'LEGISLATIVE', firstReceivedAt: '2026-11-04' }).expect(201);
+    const ref = encodeURIComponent(created.body.ref);
+    await as('assistant').patch(`/api/projects/${ref}`).send({ typeCode: 'NOPE' }).expect(400);
+    await as('assistant').patch(`/api/projects/${ref}`).send({ firstReceivedAt: '2099-01-01' }).expect(400);
+    const fixed = await as('assistant').patch(`/api/projects/${ref}`)
+      .send({ title: 'لائحة المنشآت الصحية', typeCode: 'REGULATIONS', nature: 'NON_LEGISLATIVE', firstReceivedAt: '2026-11-03' }).expect(200);
+    expect(fixed.body.ref).toBe(created.body.ref);
+    expect(fixed.body.type.code).toBe('REGULATIONS');
+    expect(fixed.body.rounds[0].receivedAt.slice(0, 10)).toBe('2026-11-03');
+    expect(fixed.body.events[0]).toMatchObject({ kind: 'FIELD_EDITED', data: { fields: ['title', 'nature', 'typeId', 'firstReceivedAt'] } });
+    await as('assistant').patch(`/api/projects/${ref}/rounds/1`).send({ repliedAt: '2026-11-05' }).expect(200);
+    await as('assistant').patch(`/api/projects/${ref}`).send({ firstReceivedAt: '2026-11-06' }).expect(400);
+    const q = await as('assistant').get('/api/agent-quality').expect(200);
+    expect(q.body.projectEdits.byField).toMatchObject({ typeId: 1, firstReceivedAt: 1 });
+  });
+
   it('assigns projects to departments, records transfers and breaks the dashboard down by sector', async () => {
     const lookups = await as('exec').get('/api/lookups').expect(200);
     expect(lookups.body.orgUnits).toHaveLength(7);
@@ -148,15 +171,54 @@ describe.skipIf(!DB)('API', () => {
     expect(moved.body.events[0].text).toContain('إدارة التشريعات المحلية');
 
     const bySector = await as('exec').get('/api/projects?unit=SECTOR_LEGISLATION').expect(200);
-    expect(bySector.body.items.map((p: { ref: string }) => p.ref)).toEqual([created.body.ref]);
+    // Earlier tests put two projects in local legislation (one now with the entity) and one in federal legislation.
+    expect(bySector.body.items.map((p: { ref: string }) => p.ref)).toContain(created.body.ref);
+    expect(bySector.body.total).toBe(4);
     const byOther = await as('exec').get('/api/projects?unit=SECTOR_ADVISORY').expect(200);
     expect(byOther.body.total).toBe(0);
 
     const dash = await as('exec').get('/api/dashboard/summary').expect(200);
     const leg = dash.body.byUnit.sectors.find((s: { code: string }) => s.code === 'SECTOR_LEGISLATION');
-    expect(leg).toMatchObject({ open: 1, atOffice: 1 });
-    expect(leg.departments.find((d: { code: string }) => d.code === 'DEPT_FEDERAL_LEGISLATION')).toMatchObject({ open: 1, atOffice: 1 });
-    expect(dash.body.byUnit.unassigned.open).toBe(dash.body.byUnit.open - 1);
+    expect(leg).toMatchObject({ open: 4, atOffice: 3 });
+    expect(leg.departments.find((d: { code: string }) => d.code === 'DEPT_FEDERAL_LEGISLATION')).toMatchObject({ open: 2, atOffice: 2 });
+    expect(dash.body.byUnit.unassigned.open).toBe(dash.body.byUnit.open - 4);
+  });
+
+  it('keeps shared mailboxes: add, refuse a duplicate or a team member address, switch off, never a team member', async () => {
+    const mb = { address: 'Federal.Leg@ECOUNCIL.AE', role: 'DEPARTMENT_TEAM', orgUnitCode: 'DEPT_FEDERAL_LEGISLATION', names: ['Federal Legislations'] };
+    await as('assistant').post('/api/admin/mailboxes').send(mb).expect(403);
+    await as('admin').post('/api/admin/mailboxes').send({ ...mb, orgUnitCode: null }).expect(400);
+    const added = await as('admin').post('/api/admin/mailboxes').send(mb).expect(201);
+    expect(added.body).toMatchObject({ address: 'federal.leg@ecouncil.ae', role: 'DEPARTMENT_TEAM', orgUnitCode: 'DEPT_FEDERAL_LEGISLATION', active: true });
+    await as('admin').post('/api/admin/mailboxes').send(mb).expect(400);
+    await as('admin').post('/api/admin/team-members').send({ nameAr: 'صندوق', email: 'federal.leg@ecouncil.ae' }).expect(400);
+    const off = await as('admin').put(`/api/admin/mailboxes/${added.body.id}`).send({ ...mb, role: 'DG_OFFICE', active: false }).expect(200);
+    expect(off.body).toMatchObject({ role: 'DG_OFFICE', orgUnitCode: null, active: false });
+    const list = await as('exec').get('/api/admin/mailboxes').expect(200);
+    expect(list.body.find((m: { id: number }) => m.id === added.body.id).active).toBe(false);
+  });
+
+  it('takes testers\' feedback with the page and a screenshot; the team sets its status and reply', async () => {
+    const png = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8DwHwAFBQIAX8jx0gAAAABJRU5ErkJggg==';
+    const fb = { kind: 'PROBLEM', priority: 'HIGH', page: 'قائمة المشاريع · تصفية: بحث: الجمارك', url: '?view=projects&q=الجمارك', checkNo: 6, comment: 'التصفية لا تعمل', screenshot: `data:image/png;base64,${png}` };
+    await as('exec').post('/api/feedback').send({ ...fb, kind: 'BUG' }).expect(400);
+    await as('exec').post('/api/feedback').send({ ...fb, comment: 'x' }).expect(400);
+    await as('exec').post('/api/feedback').send({ ...fb, screenshot: 'data:text/html;base64,PGI+' }).expect(400);
+    const big = await as('exec').post('/api/feedback').send({ ...fb, screenshot: `data:image/jpeg;base64,${'A'.repeat(1_000_000)}` }).expect(201);
+    expect(big.body.hasScreenshot).toBe(true);
+    const sent = await as('exec').post('/api/feedback').send(fb).expect(201);
+    expect(sent.body).toMatchObject({ kind: 'PROBLEM', priority: 'HIGH', status: 'NEW', checkNo: 6, hasScreenshot: true });
+    const shot = await as('exec').get(`/api/feedback/${sent.body.id}/screenshot`).expect(200);
+    expect(shot.headers['content-type']).toBe('image/png');
+    expect(shot.body.length).toBe(70);
+    await as('exec').patch(`/api/feedback/${sent.body.id}`).send({ status: 'DONE' }).expect(403);
+    await as('assistant').patch(`/api/feedback/${sent.body.id}`).send({ status: 'MAYBE' }).expect(400);
+    const done = await as('assistant').patch(`/api/feedback/${sent.body.id}`).send({ status: 'DONE', reply: 'أُصلح' }).expect(200);
+    expect(done.body).toMatchObject({ status: 'DONE', reply: 'أُصلح' });
+    const open = await as('exec').get('/api/feedback?status=open').expect(200);
+    expect(open.body.some((f: { id: number }) => f.id === sent.body.id)).toBe(false);
+    const mine = await as('exec').get('/api/feedback?mine=1').expect(200);
+    expect(mine.body.find((f: { id: number }) => f.id === sent.body.id)).toMatchObject({ reply: 'أُصلح', screenshotUrl: `/api/feedback/${sent.body.id}/screenshot` });
   });
 
   it('imports external sectors with departments and breaks «مع القطاع» down by them', async () => {
@@ -230,9 +292,74 @@ describe.skipIf(!DB)('API', () => {
     await as('admin').put('/api/admin/holidays').send({ date: '2026-12-02', nameAr: 'عيد الاتحاد' }).expect(200);
     const list = await as('exec').get('/api/admin/holidays').expect(200);
     expect(list.body.map((h: { date: string }) => h.date)).toContain('2026-12-02');
-    await as('admin').put('/api/admin/sla-rules').send({ typeCode: 'LAWS', nature: 'NON_LEGISLATIVE', workingDays: 5 }).expect(400);
-    const rule = await as('admin').put('/api/admin/sla-rules').send({ typeCode: 'LAWS', workingDays: 20 }).expect(200);
+    await as('admin').put('/api/admin/sla-rules').send({ orgUnitCode: 'NOPE', nature: 'NON_LEGISLATIVE', workingDays: 5 }).expect(400);
+    await as('assistant').put('/api/admin/sla-rules').send({ orgUnitCode: 'DEPT_FEDERAL_LEGISLATION', nature: 'LEGISLATIVE', workingDays: 20 }).expect(403);
+    const rule = await as('admin').put('/api/admin/sla-rules').send({ orgUnitCode: 'DEPT_FEDERAL_LEGISLATION', nature: 'LEGISLATIVE', workingDays: 20 }).expect(200);
     expect(rule.body.workingDays).toBe(20);
+    const lookups = await as('exec').get('/api/lookups').expect(200);
+    expect(lookups.body.slaRules).toEqual(expect.arrayContaining([
+      expect.objectContaining({ orgUnitCode: 'DEPT_LOCAL_LEGISLATION', nature: 'NON_LEGISLATIVE', workingDays: 5 }),
+      expect.objectContaining({ orgUnitCode: 'DEPT_FEDERAL_LEGISLATION', nature: 'LEGISLATIVE', workingDays: 20 }),
+    ]));
+  });
+
+  it('keeps each user\'s chat conversations to that user only, named automatically, for 30 days', async () => {
+    const mine = await as('exec').post('/api/chat/turns').send({ question: 'ما المشاريع المتأخرة؟', answer: 'لا يوجد.', title: 'المشاريع المتأخرة' }).expect(201);
+    expect(mine.body).toMatchObject({ title: 'المشاريع المتأخرة', titleSource: 'MODEL', messages: [{ q: 'ما المشاريع المتأخرة؟', a: 'لا يوجد.', failed: false }] });
+    const id = mine.body.id;
+    // Named after the question until the assistant gives a title; a name set by hand is kept.
+    const theirs = await as('assistant').post('/api/chat/turns').send({ question: 'سؤال المساعد', answer: '', failed: true }).expect(201);
+    expect(theirs.body).toMatchObject({ title: 'سؤال المساعد', titleSource: 'QUESTION' });
+    const named = await as('assistant').post('/api/chat/turns').send({ conversationId: theirs.body.id, question: 'مرة أخرى', answer: 'نعم', title: 'موضوع المساعد' }).expect(201);
+    expect(named.body.title).toBe('موضوع المساعد');
+    await as('exec').patch(`/api/chat/conversations/${id}`).send({ title: 'اسمي' }).expect(200);
+    const again = await as('exec').post('/api/chat/turns').send({ conversationId: id, question: 'والجهات؟', answer: '3', title: 'آخر' }).expect(201);
+    expect(again.body).toMatchObject({ title: 'اسمي', titleSource: 'USER' });
+    expect(again.body.messages).toHaveLength(2);
+
+    // Nobody else sees, continues, renames or deletes it, admins included.
+    expect((await as('exec').get('/api/chat/conversations').expect(200)).body.items.map((c: { id: number }) => c.id)).toEqual([id]);
+    expect((await as('admin').get('/api/chat/conversations').expect(200)).body.items).toEqual([]);
+    await as('admin').get(`/api/chat/conversations/${id}`).expect(404);
+    await as('assistant').post('/api/chat/turns').send({ conversationId: id, question: 'x', answer: 'y' }).expect(404);
+    await as('assistant').patch(`/api/chat/conversations/${id}`).send({ title: 'z' }).expect(404);
+    await as('assistant').delete(`/api/chat/conversations/${id}`).expect(404);
+    expect((await as('exec').get(`/api/chat/conversations/${id}`).expect(200)).body.title).toBe('اسمي');
+
+    // Deleted 30 days after the last message; deleting by hand works for the owner.
+    await prisma.chatConversation.update({ where: { id }, data: { updatedAt: new Date(Date.now() - 31 * 86400e3) } });
+    expect((await as('exec').get('/api/chat/conversations').expect(200)).body).toEqual({ retentionDays: 30, items: [] });
+    await as('assistant').delete(`/api/chat/conversations/${theirs.body.id}`).expect(204);
+    await as('assistant').get(`/api/chat/conversations/${theirs.body.id}`).expect(404);
+  });
+
+  it('rates chat answers (own conversations only), keeps suggested follow-ups, and replaces a retried failed answer', async () => {
+    const fail = await as('exec').post('/api/chat/turns').send({ question: 'كم مشروعاً؟', answer: '', failed: true }).expect(201);
+    const conv = fail.body.id;
+    const failedId = fail.body.messages[0].id;
+    await as('exec').patch(`/api/chat/conversations/${conv}/messages/${failedId}`).send({ rating: 1 }).expect(400);
+    const retried = await as('exec').post('/api/chat/turns')
+      .send({ conversationId: conv, retryOf: failedId, question: 'كم مشروعاً؟', answer: '4', suggestions: ['ما المتأخر منها؟', 'x', 'من يعمل عليها؟'] }).expect(201);
+    expect(retried.body.messages).toHaveLength(1);
+    const msg = retried.body.messages[0];
+    expect(msg).toMatchObject({ a: '4', failed: false, rating: null, suggestions: ['ما المتأخر منها؟', 'من يعمل عليها؟'] });
+    await as('assistant').patch(`/api/chat/conversations/${conv}/messages/${msg.id}`).send({ rating: -1 }).expect(404);
+    await as('exec').patch(`/api/chat/conversations/${conv}/messages/${msg.id}`).send({ rating: 2 }).expect(400);
+    const rated = await as('exec').patch(`/api/chat/conversations/${conv}/messages/${msg.id}`).send({ rating: 1 }).expect(200);
+    expect(rated.body.messages[0].rating).toBe(1);
+    const q = await as('assistant').get('/api/agent-quality').expect(200);
+    expect(q.body.chat).toMatchObject({ helpful: 1, notHelpful: 0, helpfulRate: 100 });
+    await as('exec').patch(`/api/chat/conversations/${conv}/messages/${msg.id}`).send({ rating: 0 }).expect(200);
+    expect((await as('exec').get(`/api/chat/conversations/${conv}`).expect(200)).body.messages[0].rating).toBeNull();
+  });
+
+  it('keeps each user\'s dashboard language (Arabic by default, English on request)', async () => {
+    expect((await as('exec').get('/api/me/preferences').expect(200)).body).toEqual({ language: 'ar' });
+    await as('exec').put('/api/me/preferences').send({ language: 'fr' }).expect(400);
+    expect((await as('exec').put('/api/me/preferences').send({ language: 'en' }).expect(200)).body).toEqual({ language: 'en' });
+    expect((await as('exec').get('/api/me/preferences').expect(200)).body).toEqual({ language: 'en' });
+    expect((await as('admin').get('/api/me/preferences').expect(200)).body).toEqual({ language: 'ar' });
+    await as('exec').put('/api/me/preferences').send({ language: 'ar' }).expect(200);
   });
 
   it('records every change in the audit log', async () => {
@@ -299,6 +426,25 @@ describe.skipIf(!DB)('API', () => {
       expect(p.body.lastAction).toBe('أُرسلت ملاحظات المكتب إلى الجهة');
     });
 
+    it('sets «منجز» from an email only when the workflow verified it (office → outside, final outcome)', async () => {
+      const ref = 'ق-2026-0001';
+      const done = (id: string, completion?: unknown) => signed('post', '/api/agent/email-updates', {
+        email: email(id, 'الرأي النهائي'),
+        extraction: { ...extraction({ intent: 'update_project', matchRef: ref, update: { statusCode: 'FINISHED', receivedAt: null, repliedAt: null, action: 'أُرسل الرأي النهائي' } }), completion },
+      }).expect(200);
+      const held = await done('m-done-1');
+      expect(held.body.status).toBe('PENDING_REVIEW');
+      expect(held.body.reason).toContain('يحتاج تأكيداً');
+      const clarification = await done('m-done-2', { found: false, verified: false, outgoingNotFinal: { n: 2 } });
+      expect(clarification.body.status).toBe('PENDING_REVIEW');
+      const ok = await done('m-done-3', { found: true, verified: true, from: 'Legal Operations', to: 'legal@dof.gov.ae' });
+      expect(ok.body.status).toBe('APPLIED');
+      expect((await as('exec').get(`/api/projects/${encodeURIComponent(ref)}`).expect(200)).body.status.code).toBe('FINISHED');
+      await signed('post', '/api/agent/email-updates', {
+        email: email('m-done-4', 'إعادة'), extraction: extraction({ intent: 'update_project', matchRef: ref, update: { statusCode: 'WITH_ENTITY', receivedAt: null, repliedAt: null, action: 'أُعيد' } }),
+      }).expect(200);
+    });
+
     it('queues low-confidence, unknown-entity, confidential and unreadable emails for review', async () => {
       const low = await signed('post', '/api/agent/email-updates', { email: email('m3'), extraction: extraction({ confidence: 0.4 }) }).expect(200);
       expect(low.body.status).toBe('PENDING_REVIEW');
@@ -344,8 +490,8 @@ describe.skipIf(!DB)('API', () => {
       await as('assistant').post(`/api/review/${low.id}/dismiss`).expect(200);
 
       const q = await as('assistant').get('/api/agent-quality').expect(200);
-      expect(q.body.total).toBe(8);
-      expect(q.body.byStatus).toMatchObject({ APPLIED: 3, IGNORED: 1, DISMISSED: 1, FAILED: 1, PENDING_REVIEW: 2 });
+      expect(q.body.total).toBe(12);
+      expect(q.body.byStatus).toMatchObject({ APPLIED: 5, IGNORED: 1, DISMISSED: 1, FAILED: 1, PENDING_REVIEW: 4 });
       expect(q.body.correctionsByField.entityName).toBe(1);
       expect(q.body.editedRate).toBe(100);
     });
@@ -393,6 +539,27 @@ describe.skipIf(!DB)('API', () => {
       expect(a.body.status).toBe('APPLIED');
       expect(await team(a.body.projectRef)).toEqual([[cc.id, false], [named.id, false]].sort());
       expect(await team(b.body.projectRef)).toEqual([[head.id, true]]);
+    });
+
+    it('reads who works on what: matches team members by short name, keeps their task, lists the others', async () => {
+      const sara = await prisma.teamMember.create({ data: { nameAr: 'سارة محمد الكعبي' } });
+      const res = await signed('post', '/api/agent/email-updates', {
+        email: { ...email('m10who'), bodyText: 'يرجى من الأستاذة سارة الكعبي دراسة المشروع.' },
+        extraction: {
+          ...extraction({ project: { title: 'مشروع من يعمل', typeCode: 'LAWS', entityName: null, channelName: null, nature: 'LEGISLATIVE', departmentCode: 'DEPT_LOCAL_LEGISLATION' } }),
+          assignees: [
+            { name: 'الأستاذة سارة الكعبي', email: null, task: 'دراسة المشروع', lead: true, evidence: 'الرسالة 1: يرجى من الأستاذة سارة الكعبي دراسة المشروع' },
+            { name: 'خالد المنصوري', email: null, task: 'مراجعة الصياغة', lead: false, evidence: 'الرسالة 1' },
+          ],
+        },
+      }).expect(200);
+      const p = await as('exec').get(`/api/projects/${encodeURIComponent(res.body.projectRef)}`).expect(200);
+      expect(p.body.members).toEqual([expect.objectContaining({ id: sara.id, isLead: true, task: 'دراسة المشروع' })]);
+      expect(p.body.workers).toEqual(expect.arrayContaining([
+        expect.objectContaining({ name: 'الأستاذة سارة الكعبي', memberId: sara.id, task: 'دراسة المشروع' }),
+        expect.objectContaining({ name: 'خالد المنصوري', memberId: null, task: 'مراجعة الصياغة' }),
+      ]));
+      expect(p.body).toMatchObject({ responseTarget: 20, responseTargetNote: null });
     });
   });
 });

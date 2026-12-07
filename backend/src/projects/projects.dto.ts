@@ -31,6 +31,10 @@ export class CreateProjectDto {
 export class UpdateProjectDto {
   @IsOptional() @IsString() @IsNotEmpty() @MaxLength(500) title?: string;
   @IsOptional() @IsString() statusCode?: string;
+  /** Corrects the project type; the reference number stays as it is. */
+  @IsOptional() @IsString() @IsNotEmpty() typeCode?: string;
+  /** Corrects the date first received; the first round starts on it too. */
+  @IsOptional() @Matches(DAY, { message: DAY_MSG }) firstReceivedAt?: string;
   @IsOptional() @ValidateIf((_, v) => v !== null) @IsInt() entityId?: number | null;
   @IsOptional() @ValidateIf((_, v) => v !== null) @IsInt() sectorId?: number | null;
   @IsOptional() @ValidateIf((_, v) => v !== null) @IsInt() channelId?: number | null;

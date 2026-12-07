@@ -57,4 +57,17 @@ const onProject = q.view === 'project' ? projects.find((p) => p.ref === String(q
 const where = onProject ? `(المستخدم يسأل من صفحة المشروع ${onProject.ref}: ${onProject.title})\n` : q.view === 'review' ? '(المستخدم يسأل من قائمة المراجعة)\n' : '';
 // The earlier turns of this conversation go with the question, so follow-ups like «وما آخر إجراء فيه؟» work.
 const user = (history.length ? 'المحادثة السابقة:\n' + history.map((t) => `سؤال: ${t.q}\nجواب: ${t.a}`).join('\n\n') + '\n\nالسؤال الجديد:\n' : '') + where + question;
-return [{ json: { question, history, system, user, asked: question.length > 0 } }];
+// A new conversation: the assistant also names it (last line «العنوان: …»), so the saved list has readable titles.
+const conv = /^\d{1,9}$/.test(String(b.conv || '')) ? String(b.conv) : '';
+// Every answer ends with up to three follow-up questions («اقتراحات: …»), shown as buttons under the latest answer.
+const followUps = '\n\nبعد إجابتك أضف سطراً بالصيغة «اقتراحات: سؤال | سؤال | سؤال» فيه سؤالان أو ثلاثة أسئلة متابعة قصيرة (أقل من 10 كلمات لكل سؤال) يمكن الإجابة عنها من البيانات أعلاه، واذكر رقم المرجع فيها عند الحديث عن مشروع بعينه.';
+// English version (7 Dec 2026): the person reads the dashboard in English, so the answer is in English. The two format
+// lines keep their Arabic labels («اقتراحات:», «العنوان:») because «Chat record» reads them; their content is in English.
+let lang = 'ar';
+try { lang = ($('Read tracker data').first().json.data || {}).lang === 'en' ? 'en' : 'ar'; } catch (e) { lang = 'ar'; }
+const english = lang === 'en' ? '\n\nThe person reads the dashboard in English: answer in clear English. Say "average" (the mean), never "median". Keep project references, titles and entity names as they are in the data. Keep the line labels «اقتراحات:» and «العنوان:» exactly in Arabic, but write the suggested questions and the title in English.' : '';
+const titled = system + followUps + english + (conv ? '' : '\nوهذه أول رسالة في محادثة جديدة: أضف بعده سطراً أخيراً بالصيغة «العنوان: …» فيه عنوان قصير للمحادثة من 2 إلى 6 كلمات يصف موضوع السؤال (مثل: العنوان: المشاريع المتأخرة لدى الجهات).');
+// «إعادة المحاولة»: the failed answer this question replaces.
+const retry = /^\d{1,9}$/.test(String(b.retry || '')) ? String(b.retry) : '';
+// big: the chat was enlarged; it stays enlarged after the answer.
+return [{ json: { question, history, system: titled, user, asked: question.length > 0, big: String(b.big || '') === '1', conv, retry } }];

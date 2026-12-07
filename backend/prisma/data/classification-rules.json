@@ -1,0 +1,586 @@
+[
+ {
+  "phrase": "قرار المجلس التنفيذي",
+  "target": "TYPE",
+  "value": "COUNCIL_DECISIONS",
+  "weight": 4,
+  "scope": "ANY",
+  "note": ""
+ },
+ {
+  "phrase": "قرار مجلس تنفيذي",
+  "target": "TYPE",
+  "value": "COUNCIL_DECISIONS",
+  "weight": 4,
+  "scope": "ANY",
+  "note": ""
+ },
+ {
+  "phrase": "مشروع قرار المجلس التنفيذي",
+  "target": "TYPE",
+  "value": "COUNCIL_DECISIONS",
+  "weight": 2,
+  "scope": "ANY",
+  "note": ""
+ },
+ {
+  "phrase": "للعرض على المجلس التنفيذي",
+  "target": "TYPE",
+  "value": "COUNCIL_DECISIONS",
+  "weight": 3,
+  "scope": "ANY",
+  "note": ""
+ },
+ {
+  "phrase": "العرض على المجلس التنفيذي",
+  "target": "TYPE",
+  "value": "COUNCIL_DECISIONS",
+  "weight": 3,
+  "scope": "ANY",
+  "note": ""
+ },
+ {
+  "phrase": "مذكرة للمجلس التنفيذي",
+  "target": "TYPE",
+  "value": "COUNCIL_DECISIONS",
+  "weight": 3,
+  "scope": "ANY",
+  "note": ""
+ },
+ {
+  "phrase": "مذكرة عرض على المجلس التنفيذي",
+  "target": "TYPE",
+  "value": "COUNCIL_DECISIONS",
+  "weight": 3,
+  "scope": "ANY",
+  "note": ""
+ },
+ {
+  "phrase": "موافقة المجلس التنفيذي",
+  "target": "TYPE",
+  "value": "COUNCIL_DECISIONS",
+  "weight": 2,
+  "scope": "ANY",
+  "note": ""
+ },
+ {
+  "phrase": "اعتماد المجلس التنفيذي",
+  "target": "TYPE",
+  "value": "COUNCIL_DECISIONS",
+  "weight": 2,
+  "scope": "ANY",
+  "note": ""
+ },
+ {
+  "phrase": "جدول أعمال المجلس التنفيذي",
+  "target": "TYPE",
+  "value": "COUNCIL_DECISIONS",
+  "weight": 2,
+  "scope": "ANY",
+  "note": ""
+ },
+ {
+  "phrase": "قرار المجلس التنفيذي",
+  "target": "TYPE",
+  "value": "COUNCIL_DECISIONS",
+  "weight": 3,
+  "scope": "SUBJECT",
+  "note": "في الموضوع يرجّح أكثر"
+ },
+ {
+  "phrase": "قرار إداري",
+  "target": "TYPE",
+  "value": "COUNCIL_DECISIONS",
+  "weight": 3,
+  "scope": "ANY",
+  "note": "قرارات المجلس التنفيذي ذات الطابع الإداري (حسب ملاحظة المستخدم 24 نوفمبر)"
+ },
+ {
+  "phrase": "الأمانة العامة للمجلس التنفيذي",
+  "target": "TYPE",
+  "value": "COUNCIL_DECISIONS",
+  "weight": 2,
+  "scope": "LETTERHEAD",
+  "note": "ترويسة الأمانة العامة"
+ },
+ {
+  "phrase": "تفويض الصلاحيات",
+  "target": "TYPE",
+  "value": "COUNCIL_DECISIONS",
+  "weight": 2,
+  "scope": "ANY",
+  "note": "قرارات التفويض تصدر عادة عن المجلس التنفيذي"
+ },
+ {
+  "phrase": "تفويض صلاحيات",
+  "target": "TYPE",
+  "value": "COUNCIL_DECISIONS",
+  "weight": 2,
+  "scope": "ANY",
+  "note": ""
+ },
+ {
+  "phrase": "قرار رئيس المجلس التنفيذي",
+  "target": "TYPE",
+  "value": "CHAIRMAN_DECISIONS",
+  "weight": 6,
+  "scope": "ANY",
+  "note": ""
+ },
+ {
+  "phrase": "قرار رئيس المجلس التنفيذي",
+  "target": "TYPE",
+  "value": "CHAIRMAN_DECISIONS",
+  "weight": 3,
+  "scope": "SUBJECT",
+  "note": ""
+ },
+ {
+  "phrase": "سمو رئيس المجلس التنفيذي",
+  "target": "TYPE",
+  "value": "CHAIRMAN_DECISIONS",
+  "weight": 2,
+  "scope": "ANY",
+  "note": ""
+ },
+ {
+  "phrase": "مرسوم أميري",
+  "target": "TYPE",
+  "value": "EMIRI_DECREES",
+  "weight": 7,
+  "scope": "ANY",
+  "note": ""
+ },
+ {
+  "phrase": "مرسوم اميري",
+  "target": "TYPE",
+  "value": "EMIRI_DECREES",
+  "weight": 7,
+  "scope": "ANY",
+  "note": ""
+ },
+ {
+  "phrase": "مشروع قانون",
+  "target": "TYPE",
+  "value": "LAWS",
+  "weight": 5,
+  "scope": "ANY",
+  "note": ""
+ },
+ {
+  "phrase": "قانون بشأن",
+  "target": "TYPE",
+  "value": "LAWS",
+  "weight": 3,
+  "scope": "ANY",
+  "note": ""
+ },
+ {
+  "phrase": "قانون رقم",
+  "target": "TYPE",
+  "value": "LAWS",
+  "weight": 3,
+  "scope": "ANY",
+  "note": ""
+ },
+ {
+  "phrase": "اللائحة التنفيذية",
+  "target": "TYPE",
+  "value": "REGULATIONS",
+  "weight": 4,
+  "scope": "ANY",
+  "note": ""
+ },
+ {
+  "phrase": "لائحة تنفيذية",
+  "target": "TYPE",
+  "value": "REGULATIONS",
+  "weight": 4,
+  "scope": "ANY",
+  "note": ""
+ },
+ {
+  "phrase": "تعميم",
+  "target": "TYPE",
+  "value": "CIRCULARS",
+  "weight": 3,
+  "scope": "SUBJECT",
+  "note": ""
+ },
+ {
+  "phrase": "محضر اجتماع",
+  "target": "TYPE",
+  "value": "MEETINGS",
+  "weight": 5,
+  "scope": "SUBJECT",
+  "note": ""
+ },
+ {
+  "phrase": "اجتماع لجنة",
+  "target": "TYPE",
+  "value": "MEETINGS",
+  "weight": 3,
+  "scope": "SUBJECT",
+  "note": ""
+ },
+ {
+  "phrase": "جدول أعمال",
+  "target": "TYPE",
+  "value": "MEETINGS",
+  "weight": 2,
+  "scope": "SUBJECT",
+  "note": ""
+ },
+ {
+  "phrase": "دراسة مقارنة",
+  "target": "TYPE",
+  "value": "STUDIES",
+  "weight": 5,
+  "scope": "ANY",
+  "note": ""
+ },
+ {
+  "phrase": "حل قانوني مبتكر",
+  "target": "TYPE",
+  "value": "SOLUTIONS",
+  "weight": 5,
+  "scope": "ANY",
+  "note": ""
+ },
+ {
+  "phrase": "دراسة المشروع",
+  "target": "NATURE",
+  "value": "LEGISLATIVE",
+  "weight": 5,
+  "scope": "ANY",
+  "note": "26 Nov 2026: request kind"
+ },
+ {
+  "phrase": "دراسة مشروع",
+  "target": "NATURE",
+  "value": "LEGISLATIVE",
+  "weight": 5,
+  "scope": "ANY",
+  "note": "26 Nov 2026: request kind"
+ },
+ {
+  "phrase": "لدراسة مشروع",
+  "target": "NATURE",
+  "value": "LEGISLATIVE",
+  "weight": 5,
+  "scope": "ANY",
+  "note": "26 Nov 2026: request kind"
+ },
+ {
+  "phrase": "مراجعة مشروع",
+  "target": "NATURE",
+  "value": "LEGISLATIVE",
+  "weight": 4,
+  "scope": "ANY",
+  "note": "26 Nov 2026: request kind"
+ },
+ {
+  "phrase": "مراجعة المسودة",
+  "target": "NATURE",
+  "value": "LEGISLATIVE",
+  "weight": 4,
+  "scope": "ANY",
+  "note": "26 Nov 2026: request kind"
+ },
+ {
+  "phrase": "مسودة",
+  "target": "NATURE",
+  "value": "LEGISLATIVE",
+  "weight": 2,
+  "scope": "ANY",
+  "note": "26 Nov 2026: request kind"
+ },
+ {
+  "phrase": "مشروع قانون",
+  "target": "NATURE",
+  "value": "LEGISLATIVE",
+  "weight": 3,
+  "scope": "ANY",
+  "note": "26 Nov 2026: request kind"
+ },
+ {
+  "phrase": "مشروع مرسوم",
+  "target": "NATURE",
+  "value": "LEGISLATIVE",
+  "weight": 3,
+  "scope": "ANY",
+  "note": "26 Nov 2026: request kind"
+ },
+ {
+  "phrase": "مشروع قرار",
+  "target": "NATURE",
+  "value": "LEGISLATIVE",
+  "weight": 3,
+  "scope": "ANY",
+  "note": "26 Nov 2026: request kind"
+ },
+ {
+  "phrase": "مشروع لائحة",
+  "target": "NATURE",
+  "value": "LEGISLATIVE",
+  "weight": 3,
+  "scope": "ANY",
+  "note": "26 Nov 2026: request kind"
+ },
+ {
+  "phrase": "مشروع سياسة",
+  "target": "NATURE",
+  "value": "LEGISLATIVE",
+  "weight": 3,
+  "scope": "ANY",
+  "note": "26 Nov 2026: request kind"
+ },
+ {
+  "phrase": "مشروع دليل",
+  "target": "NATURE",
+  "value": "LEGISLATIVE",
+  "weight": 3,
+  "scope": "ANY",
+  "note": "26 Nov 2026: request kind"
+ },
+ {
+  "phrase": "الصيغة النهائية",
+  "target": "NATURE",
+  "value": "LEGISLATIVE",
+  "weight": 2,
+  "scope": "ANY",
+  "note": "26 Nov 2026: request kind"
+ },
+ {
+  "phrase": "الصياغة",
+  "target": "NATURE",
+  "value": "LEGISLATIVE",
+  "weight": 2,
+  "scope": "ANY",
+  "note": "26 Nov 2026: request kind"
+ },
+ {
+  "phrase": "النسخة المحدثة",
+  "target": "NATURE",
+  "value": "LEGISLATIVE",
+  "weight": 2,
+  "scope": "ANY",
+  "note": "26 Nov 2026: request kind"
+ },
+ {
+  "phrase": "الملاحظات على المشروع",
+  "target": "NATURE",
+  "value": "LEGISLATIVE",
+  "weight": 3,
+  "scope": "ANY",
+  "note": "26 Nov 2026: request kind"
+ },
+ {
+  "phrase": "طلب رأي",
+  "target": "NATURE",
+  "value": "NON_LEGISLATIVE",
+  "weight": 4,
+  "scope": "ANY",
+  "note": "26 Nov 2026: request kind"
+ },
+ {
+  "phrase": "طلب الرأي",
+  "target": "NATURE",
+  "value": "NON_LEGISLATIVE",
+  "weight": 4,
+  "scope": "ANY",
+  "note": "26 Nov 2026: request kind"
+ },
+ {
+  "phrase": "إبداء الرأي القانوني",
+  "target": "NATURE",
+  "value": "NON_LEGISLATIVE",
+  "weight": 4,
+  "scope": "ANY",
+  "note": "26 Nov 2026: request kind"
+ },
+ {
+  "phrase": "الرأي القانوني",
+  "target": "NATURE",
+  "value": "NON_LEGISLATIVE",
+  "weight": 3,
+  "scope": "ANY",
+  "note": "26 Nov 2026: request kind"
+ },
+ {
+  "phrase": "رأي تشريعي",
+  "target": "NATURE",
+  "value": "NON_LEGISLATIVE",
+  "weight": 4,
+  "scope": "ANY",
+  "note": "26 Nov 2026: request kind"
+ },
+ {
+  "phrase": "الرأي التشريعي",
+  "target": "NATURE",
+  "value": "NON_LEGISLATIVE",
+  "weight": 4,
+  "scope": "ANY",
+  "note": "26 Nov 2026: request kind"
+ },
+ {
+  "phrase": "استفسار",
+  "target": "NATURE",
+  "value": "NON_LEGISLATIVE",
+  "weight": 3,
+  "scope": "ANY",
+  "note": "26 Nov 2026: request kind"
+ },
+ {
+  "phrase": "الاستفسار عن",
+  "target": "NATURE",
+  "value": "NON_LEGISLATIVE",
+  "weight": 4,
+  "scope": "ANY",
+  "note": "26 Nov 2026: request kind"
+ },
+ {
+  "phrase": "مدى جواز",
+  "target": "NATURE",
+  "value": "NON_LEGISLATIVE",
+  "weight": 4,
+  "scope": "ANY",
+  "note": "26 Nov 2026: request kind"
+ },
+ {
+  "phrase": "مدى إمكانية",
+  "target": "NATURE",
+  "value": "NON_LEGISLATIVE",
+  "weight": 3,
+  "scope": "ANY",
+  "note": "26 Nov 2026: request kind"
+ },
+ {
+  "phrase": "موافاتنا بنسخة",
+  "target": "NATURE",
+  "value": "NON_LEGISLATIVE",
+  "weight": 6,
+  "scope": "ANY",
+  "note": "26 Nov 2026: request kind"
+ },
+ {
+  "phrase": "موافاتهم بنسخة",
+  "target": "NATURE",
+  "value": "NON_LEGISLATIVE",
+  "weight": 6,
+  "scope": "ANY",
+  "note": "26 Nov 2026: request kind"
+ },
+ {
+  "phrase": "تزويدنا بنسخة",
+  "target": "NATURE",
+  "value": "NON_LEGISLATIVE",
+  "weight": 6,
+  "scope": "ANY",
+  "note": "26 Nov 2026: request kind"
+ },
+ {
+  "phrase": "تزويدهم بنسخة",
+  "target": "NATURE",
+  "value": "NON_LEGISLATIVE",
+  "weight": 6,
+  "scope": "ANY",
+  "note": "26 Nov 2026: request kind"
+ },
+ {
+  "phrase": "تزويدنا بالقانون",
+  "target": "NATURE",
+  "value": "NON_LEGISLATIVE",
+  "weight": 6,
+  "scope": "ANY",
+  "note": "26 Nov 2026: request kind"
+ },
+ {
+  "phrase": "موافاتنا بالقوانين",
+  "target": "NATURE",
+  "value": "NON_LEGISLATIVE",
+  "weight": 6,
+  "scope": "ANY",
+  "note": "26 Nov 2026: request kind"
+ },
+ {
+  "phrase": "موافاتنا بالمستندات",
+  "target": "NATURE",
+  "value": "NON_LEGISLATIVE",
+  "weight": 6,
+  "scope": "ANY",
+  "note": "26 Nov 2026: request kind"
+ },
+ {
+  "phrase": "تزويدنا بالمستندات",
+  "target": "NATURE",
+  "value": "NON_LEGISLATIVE",
+  "weight": 6,
+  "scope": "ANY",
+  "note": "26 Nov 2026: request kind"
+ },
+ {
+  "phrase": "نسخة من القانون",
+  "target": "NATURE",
+  "value": "NON_LEGISLATIVE",
+  "weight": 4,
+  "scope": "ANY",
+  "note": "26 Nov 2026: request kind"
+ },
+ {
+  "phrase": "نسخة من القرار",
+  "target": "NATURE",
+  "value": "NON_LEGISLATIVE",
+  "weight": 3,
+  "scope": "ANY",
+  "note": "26 Nov 2026: request kind"
+ },
+ {
+  "phrase": "مشروع القرار",
+  "target": "NATURE",
+  "value": "LEGISLATIVE",
+  "weight": 3,
+  "scope": "ANY",
+  "note": "26 Nov 2026: request kind"
+ },
+ {
+  "phrase": "مشروع القانون",
+  "target": "NATURE",
+  "value": "LEGISLATIVE",
+  "weight": 3,
+  "scope": "ANY",
+  "note": "26 Nov 2026: request kind"
+ },
+ {
+  "phrase": "مشروع المرسوم",
+  "target": "NATURE",
+  "value": "LEGISLATIVE",
+  "weight": 3,
+  "scope": "ANY",
+  "note": "26 Nov 2026: request kind"
+ },
+ {
+  "phrase": "مشروع اللائحة",
+  "target": "NATURE",
+  "value": "LEGISLATIVE",
+  "weight": 3,
+  "scope": "ANY",
+  "note": "26 Nov 2026: request kind"
+ },
+ {
+  "phrase": "المسودة المرفقة",
+  "target": "NATURE",
+  "value": "LEGISLATIVE",
+  "weight": 3,
+  "scope": "ANY",
+  "note": "26 Nov 2026: request kind"
+ },
+ {
+  "phrase": "دراسة ومراجعة",
+  "target": "NATURE",
+  "value": "LEGISLATIVE",
+  "weight": 3,
+  "scope": "ANY",
+  "note": "26 Nov 2026: request kind"
+ }
+]
